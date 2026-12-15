@@ -1,0 +1,109 @@
+---
+// About: what the work is, how a reading becomes a movement, and whose it is.
+import { getCollection, getEntry, render } from 'astro:content';
+import Site from '../layouts/Site.astro';
+import world from '../data/places.json';
+
+const page = (await getEntry('pages', 'about'))!;
+const { Content } = await render(page);
+const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
+const rows = [
+  ...all.map((e) => ({ id: e.data.reading as string, who: e.data.name, href: `/specimens/${e.id}` })),
+  { id: 'quake', who: 'Éntara · to come', href: '' },
+];
+// the places the work reads, north to south
+const places = [...world.places].sort((a, b) => b.lat - a.lat);
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+---
+
+<Site title="About" description={page.data.lede}>
+  <main class="inner">
+    <header>
+      <p class="meta">About</p>
+      <h1>A rigid body, a soft body, and the weather</h1>
+      <p class="lede">{page.data.lede}</p>
+    </header>
+
+    <article class="prose"><Content /></article>
+
+    <section class="path" aria-labelledby="path-h">
+      <p class="meta">From signal to response, now</p>
+      <h2 id="path-h">One reading, one bounded value, one movement</h2>
+      <ol>
+        {rows.map((r) => (
+          <li data-reading={r.id} data-drive={r.id}>
+            <div>
+              <p class="meta quiet"><span data-r="name">Reading</span> · <span data-r="place"></span></p>
+              <p class="big" data-r="value">—</p>
+              <p class="meta quiet" data-r="stamp"></p>
+            </div>
+            <div>
+              <p class="meta quiet"><span data-r="drive-name">Response</span> · simulated</p>
+              <p class="big"><span data-r="drive-value">—</span><span class="rail"><i data-r="drive-bar"></i></span></p>
+            </div>
+            <div>
+              <p class="soft" data-r="drive-says"></p>
+              {r.href ? <a class="meta" href={r.href}>{r.who}</a> : <p class="meta quiet">{r.who}</p>}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <section class="credits">
+      <p class="meta">Credits</p>
+      <dl>
+        <div><dt class="meta quiet">Artist</dt><dd>Mot Lopez</dd></div>
+        <div><dt class="meta quiet">Places</dt><dd>{places.length} places are read, from {places[0].name} at {places[0].lat.toFixed(0)}° N to {places.at(-1)!.name} at {Math.abs(places.at(-1)!.lat).toFixed(0)}° S: {places.map((p) => p.name).join(', ')}. Each can be <a href="/creator">grown from in the Creator</a>.</dd></div>
+        <div><dt class="meta quiet">Weather, this hour and month</dt><dd><a href="https://open-meteo.com/">Open-Meteo</a>, a forecast model's values for each of the {places.length} places: rain, soil water, temperature, humidity, wind, cloud, visibility and the length of the day, for this hour and the thirty days before it</dd></div>
+        <div><dt class="meta quiet">Weather, the year</dt><dd><a href={world.link}>{world.source}</a>, for each place, {day(world.from)} to {day(world.to)}</dd></div>
+        <div><dt class="meta quiet">Sea</dt><dd><a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo Marine</a>, a wave and ocean model's values for the open sea off each place that has one: wave height, sea temperature and sea level</dd></div>
+        <div><dt class="meta quiet">Air</dt><dd><a href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo Air Quality</a>, from the Copernicus atmosphere service: dust, fine particles and UV over each place</dd></div>
+        <div><dt class="meta quiet">Rivers</dt><dd><a href="https://open-meteo.com/en/docs/flood-api">Open-Meteo Flood</a>, from the Global Flood Awareness System: the flow of the river nearest each place, day by day</dd></div>
+        <div><dt class="meta quiet">Ground</dt><dd><a href={world.land.link}>NASA MODIS</a> by way of the ORNL DAAC, for the tree cover (MOD44B) and greenness (MOD13Q1) of the two kilometres about each place; the <a href="https://open-meteo.com/en/docs/elevation-api">Copernicus height model</a> for the rise and fall of the thirteen kilometres about it</dd></div>
+        <div><dt class="meta quiet">Tide</dt><dd><a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=9435380">NOAA CO-OPS station 9435380</a>, South Beach, Oregon: a gauge's own readings, for the exhibition</dd></div>
+        <div><dt class="meta quiet">Earthquakes</dt><dd><a href="https://earthquake.usgs.gov/earthquakes/feed/">USGS earthquake feed</a> for the world, and its <a href="https://earthquake.usgs.gov/fdsnws/event/1/">catalogue</a> for the 300 km about each place</dd></div>
+        <div><dt class="meta quiet">Moon</dt><dd>Calculated from the date and the mean length of a lunar month</dd></div>
+        <div><dt class="meta quiet">Kinds of truth</dt><dd>A gauge's reading is marked observed, a model's value modelled, the moon calculated, and a kept reading archived. Whatever the work makes from them is marked simulated.</dd></div>
+      </dl>
+    </section>
+  </main>
+</Site>
+
+<style>
+  main { padding-top: calc(var(--bar) + clamp(2rem, 6vw, 6rem)); }
+  header { display: grid; gap: 1.4rem; max-width: 66rem; }
+  header h1 { font-size: clamp(3rem, 6vw, 7.4rem); }
+  .prose { margin-top: clamp(3rem, 6vw, 6rem); display: grid; grid-template-columns: minmax(0, 18rem) minmax(0, 40rem); gap: 1.2rem 3.3vw; color: var(--soft); font-size: 1.08rem; }
+  .prose :global(h2) { grid-column: 1; font-size: clamp(1.6rem, 2vw, 2.3rem); letter-spacing: -0.03em; line-height: 1.05; color: var(--paper); padding-top: 1.6rem; border-top: 1px solid var(--edge); }
+  .prose :global(p) { grid-column: 2; }
+  .prose :global(h2 + p) { padding-top: 1.6rem; border-top: 1px solid var(--edge); }
+  .path, .credits { margin-top: clamp(5rem, 9vw, 9rem); }
+  .path h2 { margin-top: 1rem; max-width: 18em; }
+  .path ol { list-style: none; margin: 3rem 0 0; padding: 0; }
+  .path li { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 1rem 3.3vw; padding: 1.6rem 0; border-top: 1px solid var(--edge); align-items: start; }
+  .path li > div { display: grid; gap: 0.4rem; position: relative; }
+  .path li > div + div::before { content: '→'; position: absolute; left: -2.2vw; top: 1.5rem; color: var(--dim); font-family: var(--mono); }
+  .path .big { font: 400 clamp(1.6rem, 2.2vw, 2.4rem)/1.1 var(--display); letter-spacing: -0.03em; display: flex; align-items: center; gap: 1rem; }
+  .rail { flex: 1; max-width: 9rem; height: 2px; background: var(--edge); }
+  .rail i { display: block; height: 100%; width: 0; background: var(--peach); transition: width 1.2s; }
+  .credits dl { margin: 1.6rem 0 0; display: grid; gap: 0; }
+  .credits dl div { display: grid; grid-template-columns: minmax(0, 18rem) 1fr; gap: 3.3vw; padding: 1rem 0; border-top: 1px solid var(--edge); }
+  .credits dd { margin: 0; color: var(--soft); }
+  .credits a { border-bottom: 1px solid var(--edge); }
+  .credits a:hover { border-color: var(--peach); color: var(--paper); }
+  @media (max-width: 880px) {
+    .prose { grid-template-columns: 1fr; }
+    .prose :global(h2), .prose :global(p) { grid-column: 1; }
+    .prose :global(h2 + p) { padding-top: 0; border-top: 0; }
+    .path li { grid-template-columns: 1fr; }
+    .path li > div + div::before { content: none; }
+    .credits dl div { grid-template-columns: 1fr; gap: 0.2rem; }
+  }
+</style>
+
+<script>
+  import { followSignals } from '../signals/read';
+  import { showSignals } from '../signals/show';
+  followSignals((s) => showSignals(s));
+</script>

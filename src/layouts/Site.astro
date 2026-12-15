@@ -1,0 +1,69 @@
+---
+// The frame every public page stands in: the bar, the page, and the credits under it.
+import '@fontsource/cormorant-garamond/400.css';
+import '@fontsource/cormorant-garamond/400-italic.css';
+import '@fontsource-variable/dm-sans';
+import '@fontsource/dm-mono/400.css';
+import '../styles/site.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+  /** a page that is all stage has no credits under it */
+  bare?: boolean;
+}
+const { title, description = 'An artificial ecosystem in which real natural events shape the lives of imagined organisms.', bare = false } = Astro.props;
+const here = Astro.url.pathname;
+const links = [['/exhibition', 'Exhibition'], ['/specimens', 'Specimens'], ['/creator', 'Creator'], ['/about', 'About']];
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#0e0e0f" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title ? `${title} · COEXISTENCE` : 'COEXISTENCE · Mot Lopez'}</title>
+  </head>
+  <body>
+    <header class="bar">
+      <a class="brand" href="/" aria-label="COEXISTENCE, home">COEXISTENCE</a>
+      <nav aria-label="Main">
+        {links.map(([href, name]) => <a href={href} aria-current={here.startsWith(href) ? 'page' : undefined}>{name}</a>)}
+      </nav>
+      <p class="meta quiet now" id="now" aria-live="off"></p>
+    </header>
+    <slot />
+    {!bare && (
+      <footer class="foot">
+        <p class="meta quiet">COEXISTENCE · Mot Lopez</p>
+        <p class="meta quiet">
+          Readings: <a href="https://open-meteo.com/">Open-Meteo</a> · <a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=9435380">NOAA CO-OPS 9435380</a> ·
+          <a href="https://earthquake.usgs.gov/earthquakes/feed/">USGS</a> · moon calculated
+        </p>
+      </footer>
+    )}
+    <script>
+      // the corner of the bar says, one reading at a time, what the world is doing now
+      import { followSignals } from '../signals/read';
+      import type { Signals } from '../signals/types';
+      const el = document.getElementById('now')!;
+      const order = ['rain', 'tide', 'moon', 'humidity', 'quake'];
+      let held: Signals | null = null, i = 0;
+      const say = () => {
+        if (!held) return;
+        const s = held.samples[order[i++ % order.length]];
+        if (!s) return;
+        el.style.opacity = '0';
+        setTimeout(() => {
+          el.replaceChildren(`${s.name} · `, Object.assign(document.createElement('b'), { textContent: s.text }));
+          el.title = `${s.place} · ${s.provider} · ${s.status}`;
+          el.style.opacity = '1';
+        }, 400);
+      };
+      followSignals((s) => { const first = !held; held = s; if (first) say(); });
+      setInterval(say, 7000);
+    </script>
+  </body>
+</html>

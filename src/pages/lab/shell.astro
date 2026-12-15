@@ -1,0 +1,82 @@
+---
+// The shell bench. A working page for growing and judging outer bodies; not part of the public site.
+const numbers = [
+  ['seed', 'seed', 1], ['cells', 'cells', 1], ['grade', 'crowding', 0.05],
+  ['rib', 'rib', 0.001], ['flat', 'ribbon', 0.1], ['web', 'webbing', 0.05],
+  ['inner', 'inner wall', 0.02], ['ports', 'ports', 1],
+  ['spikes', 'spines', 0.01], ['reach', 'spine reach', 0.02],
+  ['s0', 'width', 0.02], ['s1', 'length', 0.02], ['s2', 'depth', 0.02],
+  ['lobes', 'folds', 1], ['fold', 'fold depth', 0.02], ['bump', 'unevenness', 0.01],
+  ['taper', 'taper', 0.02], ['twist', 'twist', 0.05], ['bend', 'lean', 0.02], ['open', 'open end', 0.02],
+  ['res', 'fineness', 8],
+] as const;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Body bench · COEXISTENCE</title>
+    <style>
+      :root { color-scheme: dark; --ink: #e9e3d6; --dim: #8f968f; --line: #2a3432; --ground: #151d1c; --mark: #c4694a; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: #000; color: var(--ink); }
+      body { font: 12px/1.4 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: 0.04em; display: grid; grid-template-columns: 1fr 250px; }
+      canvas { width: 100%; height: 100vh; display: block; }
+      aside { background: var(--ground); border-left: 1px solid var(--line); padding: 18px 16px; overflow-y: auto; height: 100vh; }
+      h1 { font: inherit; text-transform: uppercase; color: var(--mark); margin: 0 0 14px; }
+      label { display: grid; grid-template-columns: 1fr 84px; align-items: center; gap: 8px; padding: 3px 0; text-transform: uppercase; color: var(--dim); }
+      input, select, button { font: inherit; color: var(--ink); background: #0c1211; border: 1px solid var(--line); padding: 5px 6px; width: 100%; min-width: 0; }
+      input:focus-visible, select:focus-visible, button:focus-visible { outline: 1px solid var(--mark); }
+      .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin: 14px 0; }
+      button { text-transform: uppercase; cursor: pointer; }
+      button:hover { border-color: var(--dim); }
+      button[aria-pressed='true'] { border-color: var(--mark); color: var(--mark); }
+      .row.one { grid-template-columns: 1fr; margin-top: 6px; }
+      input[type='range'] { padding: 0; accent-color: var(--mark); }
+      input[type='checkbox'] { width: 16px; height: 16px; justify-self: end; accent-color: var(--mark); }
+      #note { position: fixed; left: 18px; bottom: 16px; color: var(--dim); text-transform: uppercase; }
+      @media (max-width: 720px) {
+        body { grid-template-columns: 1fr; }
+        canvas { height: 56vh; }
+        aside { height: auto; border-left: 0; border-top: 1px solid var(--line); }
+        #note { position: static; padding: 8px 16px; background: var(--ground); }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="bench"></canvas>
+    <aside>
+      <h1>Body bench</h1>
+      <label>study
+        <select id="study">
+          <option value="crown">crown</option>
+          <option value="mantle">mantle</option>
+          <option value="folds">folds</option>
+          <option value="arms">arms</option>
+        </select>
+      </label>
+      <div class="row">
+        <button id="grow">grow</button>
+        <button id="next">next seed</button>
+        <button id="turn">turn</button>
+      </div>
+      <div class="row">
+        <button id="v-whole" aria-pressed="true">whole</button>
+        <button id="v-shell" aria-pressed="false">shell</button>
+        <button id="v-tissue" aria-pressed="false">tissue</button>
+      </div>
+      <label>pressure<input id="pressure" type="range" min="0" max="1" step="0.01" value="0" /></label>
+      <label>left alone<input id="alone" type="checkbox" checked /></label>
+      <div class="row one"><button id="press">press</button></div>
+      {numbers.map(([id, name, step]) => (
+        <label>{name}<input id={`f-${id}`} type="number" step={step} /></label>
+      ))}
+    </aside>
+    <p id="note"></p>
+    <script>
+      import '../../lab/view.ts';
+    </script>
+  </body>
+</html>

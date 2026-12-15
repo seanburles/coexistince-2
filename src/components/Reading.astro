@@ -1,0 +1,23 @@
+---
+// One reading, with room for its trace. Empty until the page has heard from the sources.
+interface Props { id: string; label?: string; trace?: boolean; where?: boolean }
+const { id, label, trace = true, where = true } = Astro.props;
+---
+
+<div class="reading" data-reading={id}>
+  <p class="meta quiet">{label ?? <span data-r="name">Reading</span>}{where && <Fragment> · <span data-r="place"></span></Fragment>}</p>
+  <p class="value" data-r="value">—</p>
+  <p class="meta quiet stamp"><span data-r="stamp">Waiting for a reading</span> · <a data-r="link" href="#" rel="noopener"></a></p>
+  {trace && (
+    <figure hidden>
+      <svg class="trace"></svg>
+      <figcaption class="meta quiet"><span data-r="title"></span> · <span data-r="point"></span></figcaption>
+    </figure>
+  )}
+</div>
+
+<style>
+  figure { margin: 0.9rem 0 0; }
+  figcaption { margin-top: 0.45rem; text-transform: none; letter-spacing: 0.04em; }
+  svg { cursor: crosshair; touch-action: pan-y; }
+</style>

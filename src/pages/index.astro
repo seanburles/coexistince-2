@@ -1,0 +1,167 @@
+---
+// Home: the premise, one moving detail, and a way in.
+import { getCollection } from 'astro:content';
+import Site from '../layouts/Site.astro';
+import Reading from '../components/Reading.astro';
+
+const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
+const lead = all[0];
+const feeds = [
+  ...all.map((e) => ({ id: e.data.reading as string, who: e.data.name, href: `/specimens/${e.id}`, does: e.data.response })),
+  { id: 'quake', who: 'Éntara', href: '', does: 'Each new earthquake is one short impulse through a pool of dark gel. This body is still to be built.' },
+];
+---
+
+<Site>
+  <main>
+    <section class="hero">
+      <div class="stage" id="detail" data-recipe={JSON.stringify(lead.data.recipe)} data-look={JSON.stringify(lead.data.look)} data-inner={lead.data.inner}>
+        <img class="still" src={`/stills/${lead.id}.jpg`} alt="" />
+        <canvas aria-hidden="true"></canvas>
+      </div>
+      <div class="words">
+        <p class="meta">An artificial ecosystem · Mot Lopez</p>
+        <h1>Coexistence</h1>
+        <p class="lede">
+          COEXISTENCE is an artificial ecosystem in which real natural events shape the lives of imagined organisms. Each body pairs a rigid lattice with soft, responsive tissue.
+        </p>
+        <p class="acts"><a class="primary" href="/exhibition">Enter Exhibition</a><a class="second" href="/about">About</a></p>
+      </div>
+      <p class="meta quiet note" data-reading="rain" data-drive="rain">
+        {lead.data.name} · Rain over Forest Park <b data-r="value">—</b> · chamber pressure <b data-r="drive-value">—</b>, simulated
+      </p>
+    </section>
+
+    <section class="inner now">
+      <header>
+        <p class="meta">The world, now</p>
+        <h2>Each body answers to one thing that is really happening.</h2>
+        <p class="lede">These are the readings the work is taking in as you read this, with where each comes from and when it was true.</p>
+      </header>
+      <div class="feeds">
+        {feeds.map((f) => (
+          <article>
+            <Reading id={f.id} />
+            <p class="soft">{f.does}</p>
+            {f.href ? <a class="meta" href={f.href}>{f.who}</a> : <p class="meta quiet">{f.who}</p>}
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section class="inner three">
+      <p class="meta">What makes a specimen</p>
+      <div>
+        <article>
+          <h3>A rigid outer body</h3>
+          <p class="soft">The exoskeleton is a porous lattice: a network of connected ribs and openings shaped around one volume. Its pores decide where the inner body can come out.</p>
+        </article>
+        <article>
+          <h3>A deformable inner body</h3>
+          <p class="soft">The tissue is a separate thing, with its own shape, material and motion: a chamber, a membrane, a strand. It presses against a pore, squeezes through it, and draws back.</p>
+        </article>
+        <article>
+          <h3>A response to the world</h3>
+          <p class="soft">Rain or a tide changes something inside: pressure, or willingness to let go. A neighbour can offer an anchor or take up that pressure, and a meeting can change both.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="inner row">
+      <header>
+        <p class="meta">Specimens</p>
+        <a class="second" href="/specimens">See all</a>
+      </header>
+      <div class="cards">
+        {all.map((e) => (
+          <a href={`/specimens/${e.id}`}>
+            <img src={`/stills/${e.id}.jpg`} alt="" loading="lazy" width="1220" height="1000" />
+            <h3>{e.data.name}</h3>
+            <p class="meta quiet">{e.data.signal}</p>
+          </a>
+        ))}
+      </div>
+    </section>
+  </main>
+</Site>
+
+<style>
+  .hero { position: relative; height: 100dvh; min-height: 640px; display: flex; align-items: center; padding-inline: var(--side); overflow: hidden; }
+  .hero .stage {
+    position: absolute; inset: 0 0 0 36%; background: none; pointer-events: none;
+    /* it fades into the page on the left, and under the bar and the caption, so the words stay readable */
+    -webkit-mask-image: linear-gradient(90deg, #0000, #000 34%), linear-gradient(#0000 4%, #000 26%, #000 78%, #0000 97%);
+    mask-image: linear-gradient(90deg, #0000, #000 34%), linear-gradient(#0000 4%, #000 26%, #000 78%, #0000 97%);
+    -webkit-mask-composite: source-in; mask-composite: intersect;
+  }
+  .hero .still { object-fit: cover; }
+  .words { position: relative; display: grid; gap: 1.6rem; max-width: 40rem; }
+  .words h1 { margin-left: -0.05em; }
+  .acts { display: flex; gap: 1.8rem; align-items: center; margin-top: 0.8rem; }
+  .note { position: absolute; right: var(--side); bottom: 1.8rem; text-align: right; }
+  .note b { font-weight: 400; color: var(--paper); }
+
+  section.inner { margin-top: clamp(5rem, 10vw, 10rem); }
+  .now header { display: grid; gap: 1.2rem; max-width: 52rem; }
+  .feeds { margin-top: 3.4rem; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3rem 2.4vw; }
+  .feeds article { display: grid; gap: 1rem; align-content: start; padding-top: 1.4rem; border-top: 1px solid var(--edge); }
+  .feeds article p.soft { font-size: 0.95rem; }
+  .three > div { margin-top: 2rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3rem 3.3vw; }
+  .three article { display: grid; gap: 1rem; align-content: start; }
+  .row header { display: flex; justify-content: space-between; align-items: center; }
+  .cards { margin-top: 1.6rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem 2vw; }
+  .cards a { display: grid; gap: 0.5rem; }
+  .cards img { aspect-ratio: 1.22; object-fit: cover; width: 100%; mix-blend-mode: screen; transition: scale 0.6s; }
+  .cards a:hover img { scale: 1.03; }
+  @media (max-width: 1300px) { .feeds { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 880px) {
+    .feeds { grid-template-columns: 1fr; }
+    .hero { align-items: flex-end; padding-bottom: 5.5rem; }
+    .hero .stage { inset: 0 0 34% 0; -webkit-mask-image: linear-gradient(#0000 6%, #000 24%, #000 60%, #0000); mask-image: linear-gradient(#0000 6%, #000 24%, #000 60%, #0000); }
+    .note { left: var(--side); right: var(--side); text-align: left; }
+    .three > div { grid-template-columns: 1fr; }
+    .cards { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+
+<script>
+  import * as THREE from 'three';
+  import { createStage, growBody, type Look } from '../stage/stage';
+  import { liveByPressure, recipeOf } from '../stage/life';
+  import type { Recipe } from '../body/shell';
+  import { followSignals } from '../signals/read';
+  import { showSignals } from '../signals/show';
+  import { drive, levels } from '../signals/drive';
+  import type { Signals } from '../signals/types';
+
+  let signals: Signals | null = null;
+  followSignals((s) => { signals = s; showSignals(s); });
+  addEventListener('resize', () => signals && showSignals(signals));
+
+  // one moving detail: the rim of Orilia's broadest port, with a lobe coming out past it
+  const host = document.getElementById('detail')!;
+  try {
+    const stage = createStage(host.querySelector('canvas')!, { motes: true, turn: false, ground: 0x0e0e0f });
+    const body = await growBody(recipeOf<Recipe>(host), 'chambers', JSON.parse(host.dataset.look!) as Look);
+    stage.add(body);
+    stage.fit();
+    const out = body.mark.clone().normalize();
+    const side = out.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.95).setY(0.22).normalize();
+    const look = body.mark.clone().multiplyScalar(0.62);
+    stage.face(side, 0.5, look);
+    stage.controls.enabled = false;
+    liveByPressure(stage, body, () => (signals && drive('rain', signals)?.value) || 0.25, 1.2);
+    stage.each(() => { if (signals) body.feed(levels(signals)); });
+    // the view sways a little about the port, and never leaves it
+    if (!stage.calm) stage.each((_, secs) => {
+      const a = 0.95 + 0.16 * Math.sin(secs * 0.11);
+      side.copy(out).applyAxisAngle(new THREE.Vector3(0, 1, 0), a).setY(0.22 + 0.05 * Math.sin(secs * 0.07)).normalize();
+      stage.face(side, 0.5, look);
+    });
+    // it does not draw while it is out of sight
+    new IntersectionObserver(([e]) => (stage.paused = !e.isIntersecting)).observe(host);
+    host.classList.add('grown');
+  } catch {
+    // the still stays
+  }
+</script>

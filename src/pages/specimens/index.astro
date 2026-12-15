@@ -1,0 +1,45 @@
+---
+// The specimens: each with a still, its name, what it answers to, and the one thing it does.
+import { getCollection } from 'astro:content';
+import Site from '../../layouts/Site.astro';
+
+const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
+---
+
+<Site title="Specimens" description="The published organisms of COEXISTENCE: each a rigid lattice with a soft inner body, answering to one natural source.">
+  <main class="inner">
+    <header>
+      <p class="meta">Specimens</p>
+      <h1>Bodies of the work</h1>
+      <p class="lede">Each is a rigid lattice with a soft body inside it, and each answers to one thing in the world. Orilia and Maévia have their inner bodies. The others are shown as shells while theirs are built.</p>
+    </header>
+    <div class="gallery">
+      {all.map((e) => (
+        <a href={`/specimens/${e.id}`} data-reading={e.data.reading}>
+          <img src={`/stills/${e.id}.jpg`} alt={e.data.exoskeleton} loading="lazy" width="1220" height="1000" />
+          <p class="meta">{e.data.signal} · <span data-r="value"></span></p>
+          <h2>{e.data.name}</h2>
+          <p class="soft">{e.data.action}</p>
+        </a>
+      ))}
+    </div>
+  </main>
+</Site>
+
+<style>
+  main { padding-top: calc(var(--bar) + clamp(2rem, 6vw, 6rem)); }
+  header { display: grid; gap: 1.4rem; max-width: 60rem; }
+  .gallery { margin-top: clamp(3rem, 6vw, 6rem); display: grid; grid-template-columns: repeat(3, 1fr); gap: 5rem 3.3vw; }
+  .gallery a { display: grid; gap: 0.7rem; align-content: start; }
+  .gallery img { aspect-ratio: 1.22; object-fit: cover; width: 100%; mix-blend-mode: screen; transition: scale 0.6s; margin-bottom: 0.6rem; }
+  .gallery a:hover img { scale: 1.03; }
+  .gallery .meta span { color: var(--paper); }
+  @media (max-width: 1100px) { .gallery { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 720px) { .gallery { grid-template-columns: 1fr; gap: 3.4rem; } }
+</style>
+
+<script>
+  import { followSignals } from '../../signals/read';
+  import { showSignals } from '../../signals/show';
+  followSignals((s) => showSignals(s));
+</script>

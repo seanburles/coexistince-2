@@ -1,0 +1,172 @@
+---
+// One specimen: the body on a stage, and beside it what holds it, what moves, and what it answers to.
+import { getCollection } from 'astro:content';
+import Site from '../../layouts/Site.astro';
+import Reading from '../../components/Reading.astro';
+
+export async function getStaticPaths() {
+  const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
+  return all.map((e, i) => ({ params: { slug: e.id }, props: { e, next: all[(i + 1) % all.length] } }));
+}
+const { e, next } = Astro.props;
+const d = e.data;
+const second = ({ rain: 'rainWeek', tide: 'tideTrend', humidity: 'wind' } as Record<string, string>)[d.reading];
+const alive = d.inner !== 'none';
+---
+
+<Site title={d.name} description={d.action} bare>
+  <main id="viewer">
+    <section class="stage" id="stage" data-recipe={JSON.stringify(d.recipe)} data-look={JSON.stringify(d.look)} data-inner={d.inner} data-answers={d.reading} data-slug={e.id} data-view={d.view?.join(',')}>
+      <img class="still" src={`/stills/${e.id}.jpg`} alt={`${d.name}: ${d.exoskeleton}`} />
+      <canvas aria-label={`${d.name}, turning. Drag to turn it, scroll to come closer.`}></canvas>
+      <p class="meta quiet growing">Growing the shell…</p>
+      <div class="seg parts" role="group" aria-label="What is shown">
+        <button data-part="whole" aria-pressed="true">Whole</button>
+        <button data-part="shell" aria-pressed="false">Shell</button>
+        <button data-part="tissue" aria-pressed="false" disabled={!alive} title={alive ? undefined : 'This inner body is still being built'}>Tissue</button>
+      </div>
+      <div class="under">
+        {d.inner === 'chambers' && <button class="seg impulse" id="impulse"><span>Test impulse</span></button>}
+        <div class="tools">
+          <button id="pause" aria-pressed="false" aria-label="Pause" title="Pause"><svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9" /></svg></button>
+          <button id="home" aria-label="Reset the view" title="Reset the view"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.6h2.6" /></svg></button>
+          <button id="save" aria-label="Save a still" title="Save a still"><svg viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7.2l3 3 3-3M3 13h10" /></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <aside>
+      <p class="meta">{d.signal} · {d.place}</p>
+      <h1>{d.name}</h1>
+      <p class="lede">{d.action}</p>
+
+      <dl>
+        <div><dt class="meta quiet">What holds the body</dt><dd>{d.exoskeleton}</dd></div>
+        <div><dt class="meta quiet">What is moving</dt><dd>{d.innerBody}</dd></div>
+        <div><dt class="meta quiet">What it is responding to</dt><dd>{d.response}</dd></div>
+      </dl>
+
+      <section class="live" aria-label="The reading it answers to, now">
+        <Reading id={d.reading} />
+        {second && <Reading id={second} trace={false} />}
+        <div class="drive" data-drive={d.reading}>
+          <p class="meta quiet"><span data-r="drive-name">Response</span> · simulated by the work</p>
+          <p class="amount"><span data-r="drive-value">—</span><span class="rail"><i data-r="drive-bar"></i></span></p>
+          <p class="soft" data-r="drive-says"></p>
+        </div>
+      </section>
+
+      <div class="meet">
+        <p class="meta quiet">In the exhibition</p>
+        <p>{d.encounter}</p>
+        <p class="links"><a class="second" href="/exhibition">Enter Exhibition</a><a class="second" href={`/specimens/${next.id}`}>Next: {next.data.name}</a></p>
+      </div>
+    </aside>
+  </main>
+</Site>
+
+<style>
+  :global(:root) { --bar: 82px; }
+  #viewer { display: grid; grid-template-columns: 1fr clamp(355px, 31vw, 540px); height: 100dvh; min-height: 560px; }
+  .stage { height: 100%; }
+  .parts { position: absolute; left: var(--side); top: calc(var(--bar) + 0.4rem); }
+  .parts button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .under { position: absolute; left: var(--side); right: 1.6rem; bottom: 1.6rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  .under .tools { margin-left: auto; }
+  .impulse { padding: 4px; }
+  .impulse span { height: 36px; padding: 0 1.1rem; display: inline-flex; align-items: center; font-size: 0.86rem; color: var(--paper); }
+  .impulse:hover { border-color: var(--peach); }
+  /* what scrolls up under the bar fades out before it reaches the bar's own words */
+  aside { -webkit-mask-image: linear-gradient(#0000 calc(var(--bar) - 34px), #000 calc(var(--bar) + 6px)); mask-image: linear-gradient(#0000 calc(var(--bar) - 34px), #000 calc(var(--bar) + 6px)); overflow-y: auto; padding: calc(var(--bar) + 1.2rem) clamp(1.5rem, 2.6vw, 3rem) 3rem; border-left: 1px solid var(--edge); display: grid; gap: 2.2rem; align-content: start; }
+  aside h1 { font-size: clamp(3.4rem, 5.4vw, 6.4rem); margin-top: -1.4rem; }
+  aside .lede { margin-top: -1rem; color: var(--paper); }
+  dl { margin: 0; display: grid; gap: 1.3rem; }
+  dt { margin-bottom: 0.3rem; }
+  dd { margin: 0; color: var(--soft); }
+  .live { display: grid; gap: 1.6rem; padding: 1.5rem 0; border-block: 1px solid var(--edge); }
+  .drive .amount { display: flex; align-items: center; gap: 1rem; font: 400 2rem/1 var(--display); margin: 0.3rem 0 0.5rem; }
+  .rail { flex: 1; height: 2px; background: var(--edge); border-radius: 2px; }
+  .rail i { display: block; height: 100%; width: 0; background: var(--peach); border-radius: 2px; transition: width 1.2s; }
+  .meet { display: grid; gap: 0.5rem; color: var(--soft); }
+  .links { display: flex; gap: 1.6rem; flex-wrap: wrap; }
+  .links .second { padding: 0.7rem 0; }
+  :global(body.capture .bar), :global(body.capture .parts), :global(body.capture .under), :global(body.capture .growing), :global(body.capture aside), :global(body.capture astro-dev-toolbar) { display: none; }
+  :global(body.capture #viewer) { grid-template-columns: 1fr; }
+  @media (max-width: 880px) {
+    #viewer { grid-template-columns: 1fr; height: auto; }
+    .stage { height: 68dvh; min-height: 420px; }
+    aside { border-left: 0; border-top: 1px solid var(--edge); padding-top: 2.4rem; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+    aside h1 { margin-top: -1rem; }
+  }
+</style>
+
+<script>
+  import * as THREE from 'three';
+  import { createStage, growBody, type Body, type Inner, type Look, type Part, type Stage } from '../../stage/stage';
+  import { liveByPressure, recipeOf } from '../../stage/life';
+  import type { Recipe } from '../../body/shell';
+  import { followSignals } from '../../signals/read';
+  import { showSignals } from '../../signals/show';
+  import { drive, levels, type Reading } from '../../signals/drive';
+  import type { Signals } from '../../signals/types';
+
+  const host = document.getElementById('stage')!;
+  const answers = host.dataset.answers as Reading;
+  const capture = new URLSearchParams(location.search).has('still');
+  if (capture) document.body.classList.add('capture');
+
+  let signals: Signals | null = null;
+  followSignals((s) => { signals = s; showSignals(s); });
+  addEventListener('resize', () => signals && showSignals(signals));
+
+  let stage: Stage | null = null, body: Body | null = null;
+  try {
+    stage = createStage(host.querySelector('canvas')!, { motes: true, turn: !capture });
+  } catch {
+    // no stage on this device: the still and the words stand in for it
+    host.querySelector('.growing')!.textContent = 'Shown as a still on this device';
+    host.querySelectorAll<HTMLElement>('.parts, .under').forEach((n) => (n.hidden = true));
+  }
+
+  if (stage) {
+    const st = stage;
+    body = await growBody(recipeOf<Recipe>(host), host.dataset.inner as Inner, JSON.parse(host.dataset.look!) as Look);
+    st.add(body);
+    st.fit(capture ? 1.02 : 1.12);
+    // seen a little from the side of its landmark, so a cap that comes out is seen in profile
+    const side = host.dataset.view
+      ? new THREE.Vector3(...host.dataset.view.split(',').map(Number))
+      : body.mark.clone().setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.75).setY(0.28);
+    st.face(side);
+    liveByPressure(st, body, () => (signals && drive(answers, signals)?.value) || 0.25, capture ? 0.2 : 2.5);
+    // whatever grows by a reading is told how the reading stands
+    const grown = body;
+    st.each(() => { if (signals) grown.feed(levels(signals)); });
+    // strands carry their gel the way the tide is going
+    const gel = body.strands;
+    if (gel) st.each(() => { const dr = signals && drive(answers, signals); if (dr) gel.flow = dr.value * 2 - 1; });
+    host.classList.add('grown');
+    if (capture) setTimeout(() => Object.assign(window, { __ready: true }), 3200);
+
+    const parts = [...host.querySelectorAll<HTMLButtonElement>('[data-part]')];
+    for (const b of parts) b.addEventListener('click', () => {
+      body!.show(b.dataset.part as Part);
+      for (const o of parts) o.setAttribute('aria-pressed', String(o === b));
+    });
+    document.getElementById('impulse')?.addEventListener('click', () => body!.tissue?.press(1.1));
+    const pause = document.getElementById('pause')!;
+    pause.addEventListener('click', () => {
+      st.paused = !st.paused;
+      st.controls.autoRotate = !st.paused && !st.calm;
+      pause.setAttribute('aria-pressed', String(st.paused));
+    });
+    document.getElementById('home')!.addEventListener('click', () => st.home());
+    document.getElementById('save')!.addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = st.still();
+      a.download = `coexistence-${host.dataset.slug}.png`;
+      a.click();
+    });
+    Object.assign(window, { __stage: st, __body: body });
+  }
+</script>
