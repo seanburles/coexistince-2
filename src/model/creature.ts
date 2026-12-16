@@ -16,11 +16,22 @@
 // built: a forest's stands tall on roots with threads hanging from it, a mountain's is thrown
 // up into peaks, an island's is opened and fine as coral, a desert's is planed flat.
 //
-// Nothing here is drawn from chance but the seed, which only settles where the cells fall:
-// two bodies from one place are siblings, not strangers.
+// And on chance. A place does not make one body: it makes a kind, and no two of a kind are
+// alike. What the readings decide, they decide for every body of the place: what it lives by,
+// what it is made of, its colour, how large it stands, what grows on it. What they leave open
+// is settled afresh for each body by chance: which of several builds it has (a ball, a
+// spindle, a star, a gourd, a string of beads, a disc, a cup, a crescent, a screw), how long
+// or squat it is, how many cells its wall has and how they are laid out, how spined it is,
+// and a few degrees of its hue. The dice are loaded by the place: steep ground makes a star
+// likelier, wind a spindle, sea a cup. And where a reading stands close to a line (cold
+// enough for a core, or not quite), chance says which side this one fell. Every body says
+// what chance gave it, beside what its readings gave it. Body number 0 of a place is the
+// plain one, with nothing left to chance.
 
-import type { Recipe } from '../body/shell';
-import { scheme, css, lch } from '../body/colour';
+import type { Form, Recipe } from '../body/shell';
+import { rng } from '../body/rng';
+import { scheme, css, lch, toLch } from '../body/colour';
+import { FINISHES, type FinishName } from '../body/bone';
 import type { By, Element, Inner, Levels, Look } from '../stage/stage';
 
 export interface Climate {
@@ -73,7 +84,7 @@ export interface Weather {
   river?: number | null;
 }
 
-export type Span = 'This hour' | 'Last two days' | 'Last thirty days' | 'Its ground' | 'Its year';
+export type Span = 'This hour' | 'Last two days' | 'Last thirty days' | 'Its ground' | 'Its year' | 'By chance';
 
 export interface Reason {
   /** which clock it was read on, what was measured, the figure, and what it did to the body */
@@ -105,8 +116,10 @@ const hueName = (h: number) => HUES.find(([to]) => h < to)![1];
 const n0 = (x: number) => Math.round(x).toLocaleString('en-US');
 
 /**
- * A body for a place. `w` is the weather as it has just been; left out (it could not be
- * had), the year's own means stand in for it, and the body says so.
+ * A body for a place. `turn` is which of the bodies the place could make this one is: 0 is
+ * the plain one, and any other number is a body of its own, the same whenever it is asked
+ * for again. `w` is the weather as it has just been; left out (it could not be had), the
+ * year's own means stand in for it, and the body says so.
  */
 export function creature(place: Place, turn = 0, w: Weather | null = null): Creature {
   const c = place.climate, live = w !== null;
@@ -117,56 +130,113 @@ export function creature(place: Place, turn = 0, w: Weather | null = null): Crea
   const humid = w ? w.humidityDays : c.humidity, wind = w ? w.windDays : c.wind;
   const recent: Span = live ? 'Last thirty days' : 'Its year', days: Span = live ? 'Last two days' : 'Its year';
 
+  // --- chance: what the readings leave open is settled by it, the same way each time for the same number ---
+  const free = turn !== 0, rand = rng(hash(place.id) * 7919 + turn * 104729);
+  /** a figure, more or less: up to `by` of itself either way */
+  const about = (x: number, by: number) => (free ? x * (1 + by * (rand() * 2 - 1)) : x);
+  /** up to `by` either way, to add to a figure */
+  const shift = (by: number) => (free ? by * (rand() * 2 - 1) : 0);
+  /** somewhere between two figures */
+  const within = (lo: number, hi: number) => lo + (hi - lo) * rand();
+  const odds = (p: number) => free && rand() < p;
+  /** of several that could be, the first is the likeliest; the plain body always has the first */
+  const oneOf = <T,>(all: T[]): T | null => (all.length === 0 ? null : !free || all.length === 1 || rand() < 0.55 ? all[0] : all[1 + Math.floor(rand() * (all.length - 1))]);
+
+  const windy = clamp((wind - 4) / 22), damp = clamp((humid - 20) / 72);
+  const L = place.land;
+  // (seventy parts in a hundred under trees is closed forest; 1,800 m of rise and fall in 13 km is high mountain)
+  const canopy = L ? clamp((L.tree ?? 0) / 70) : 0, rugged = L ? clamp(L.relief / 1800) : 0, sea = L ? clamp(L.sea) : 0, bare = L ? clamp(((L.bare ?? 0) - 30) / 60) : 0;
+  const green = L ? clamp(L.greenNow / 0.85) : 0.5;
+
   // --- its year: what kind of body it is ---
   const wetYear = clamp(Math.log(c.rain / 60) / Math.log(60));
   const season = clamp((c.warmest - c.coldest) / 40), swing = clamp((c.longestDay - c.shortestDay) / 24), snowy = clamp(c.snow / 230);
-  const inner: Inner = c.coldest < -5 ? 'core' : c.rain < 700 ? 'strands' : c.wind >= 17 ? 'mantle' : 'chambers';
-  const life = { core: 'a core with vines', strands: 'capillary strands', mantle: 'a mantle', chambers: 'pressure chambers', none: '' }[inner];
+  // (how much of its ground is bare: rock, sand or salt)
+  const dust = bare;
+  // (a place close to one of these lines makes bodies of both kinds: each reading is taken a little more or less than it is)
+  const kind = (cold: number, rain: number, blow: number): Inner => (cold < -5 ? 'core' : rain < 250 && dust > 0.6 ? 'ferro' : rain < 700 ? 'strands' : blow >= 17 ? 'mantle' : 'chambers');
+  const inner = kind(c.coldest + shift(3), about(c.rain, 0.2), c.wind + shift(2.5));
+  const crossed = inner !== kind(c.coldest, c.rain, c.wind);
+  const life = { core: 'a core with vines', ferro: 'a ferrofluid', strands: 'capillary strands', mantle: 'a mantle', chambers: 'pressure chambers', none: '' }[inner];
   reasons.push(
-    inner === 'core' ? { span: 'Its year', measure: 'Coldest month', figure: `${c.coldest.toFixed(1)} °C`, gives: 'Too cold to live against the wall. A second wall stands inside the first, and the life is drawn into a core between them.' }
+    inner === 'ferro' ? { span: 'Its ground', measure: 'Rain in the year, on bare ground', figure: `${n0(c.rain)} mm, ${place.land!.bare}% bare`, gives: 'Almost no water, and bare mineral ground. The life is a black fluid with iron in it, which stands up in spines toward whatever pulls at it.' }
+    : inner === 'core' ? { span: 'Its year', measure: 'Coldest month', figure: `${c.coldest.toFixed(1)} °C`, gives: 'Too cold to live against the wall. A second wall stands inside the first, and the life is drawn into a core between them.' }
     : inner === 'strands' ? { span: 'Its year', measure: 'Rain in the year', figure: `${n0(c.rain)} mm`, gives: 'Too little water to fill chambers. The life is thin strands that carry what there is from arm to arm.' }
     : inner === 'mantle' ? { span: 'Its year', measure: 'Mean wind of the year', figure: `${c.wind.toFixed(1)} km/h`, gives: 'Wind enough to move a body. The life is one thin mantle, open along a seam, that a gust can send a wave through.' }
     : { span: 'Its year', measure: 'Rain in the year', figure: `${n0(c.rain)} mm`, gives: 'Water enough to hold under pressure. The life is bladders pressed together, which fill and come out at the ports.' },
   );
-  const cells = Math.round((95 + 115 * wetYear) * (inner === 'core' ? 0.72 : 1));
-  const lobes = inner === 'strands' ? 3 + Math.round(2 * season) : inner === 'chambers' ? 3 + Math.round(3 * season) : 0;
-  const fold = inner === 'strands' ? 0.5 + 0.12 * season : inner === 'chambers' ? 0.2 + 0.2 * season : 0;
+  if (crossed) reasons.push({ span: 'By chance', measure: 'Which kind of body', figure: `no. ${turn}`, gives: `Its place stands close to the line between two kinds of body, and makes both. This one fell on the side of ${life}.` });
+
+  // --- chance again: its build. The place loads the dice; the throw is this body's own ---
+  const windYear = clamp((c.wind - 6) / 16);
+  type Build = { weight: number; says: string; loaded: string; form: Partial<Form>; stretch?: [number, number, number] };
+  const builds: Build[] = inner === 'strands' ? [
+    { weight: 1.3, says: '', loaded: '', form: {} },
+    { weight: 0.5 + sea, says: 'a dome, its arms hanging from it as scallops', loaded: 'Sea about a place makes that likelier.', form: { taper: -within(0.3, 0.45) }, stretch: [1, within(1.6, 2), 1] },
+    { weight: 0.7, says: 'a clover of fat lobes', loaded: '', form: { lobes: 2 + Math.floor(rand() * 2), fold: within(0.58, 0.66) }, stretch: [1, within(1.15, 1.45), 1] },
+    { weight: 0.5 + rugged, says: 'a wheel of many short arms', loaded: 'Steep ground makes that likelier.', form: { lobes: 6 + Math.floor(rand() * 2), fold: within(0.4, 0.48) } },
+    { weight: 0.5 + windy, says: 'a boat, longer one way than the other and bent along its keel', loaded: 'Wind makes that likelier.', form: { bend: within(0.25, 0.4) }, stretch: [1, 1, within(0.55, 0.7)] },
+  ] : inner === 'mantle' ? [
+    { weight: 1.3, says: '', loaded: '', form: {} },
+    { weight: 0.6 + windy, says: 'a sleeve, open at both ends', loaded: 'Wind makes that likelier.', form: { base: within(0.14, 0.2), taper: -0.1 } },
+    { weight: 0.7, says: 'a sickle, bent along its length', loaded: '', form: { bend: within(0.4, 0.6) } },
+    { weight: 0.7, says: 'a bulb, broad below and drawn to a neck', loaded: '', form: { waist: -within(0.15, 0.25), waistAt: -0.3, taper: -within(0.38, 0.5) }, stretch: [1.2, 0.85, 1.25] },
+    { weight: 0.5 + windy, says: 'wrung along its length, as a cloth is', loaded: 'Wind makes that likelier.', form: { twist: within(1.7, 2.5) } },
+  ] : [
+    { weight: 1.2, says: '', loaded: '', form: {} },
+    { weight: 0.35 + 1.5 * windYear, says: 'a spindle, drawn out to a point at each end', loaded: 'A windy year makes that likelier.', form: { dimple: -within(0.45, 0.75) }, stretch: [0.8, within(1.35, 1.6), 0.8] },
+    { weight: 0.35 + 1.6 * rugged, says: 'a star, with limbs standing out from it every way', loaded: 'Steep ground makes that likelier.', form: { arms: 3 + Math.floor(rand() * 5), armReach: within(0.5, 0.9), armSharp: within(3.5, 9) } },
+    { weight: 0.3 + 1.4 * bare, says: 'a disc, pressed flat, with a belt round it', loaded: 'Bare ground makes that likelier.', form: { dimple: within(0.25, 0.5), waist: -within(0.1, 0.2) }, stretch: [1.15, within(0.5, 0.62), 1.15] },
+    ...(inner === 'core' ? [] : [{ weight: 0.25 + 1.8 * sea, says: 'a cup, wide and open at one end', loaded: 'Sea about a place makes that likelier.', form: { taper: within(0.3, 0.45), open: within(0.2, 0.3), dimple: 0.15 } }]),
+    { weight: 0.35 + 1.3 * season, says: 'a gourd, drawn in at a waist', loaded: 'A year in two unlike halves makes that likelier.', form: { waist: within(0.38, 0.58), waistAt: within(-0.35, 0.35) }, stretch: [0.95, within(1.3, 1.5), 0.95] },
+    { weight: 0.3 + 1.3 * clamp(c.wetDays / 220), says: 'a string of beads', loaded: 'Rain that comes in many spells makes that likelier.', form: { beads: 2 + Math.floor(rand() * 3), bead: within(0.22, 0.36) }, stretch: [0.85, within(1.35, 1.7), 0.85] },
+    { weight: 0.3 + 1.2 * windy, says: 'a crescent, bent along its length', loaded: 'Wind makes that likelier.', form: { bend: within(0.38, 0.6), taper: within(-0.15, 0.15) }, stretch: [0.9, 1.35, 0.9] },
+    { weight: 0.4 + 0.9 * swing, says: 'a screw: its folds wind round it as they run', loaded: 'Days that swing through the year make that likelier.', form: { lobes: 2 + Math.floor(rand() * 3), fold: within(0.3, 0.42), spiral: within(2.5, 4.5), twist: within(0.6, 1.2) } },
+    { weight: 0.45, says: 'a lump, no two sides of it alike', loaded: '', form: { bump: within(0.28, 0.4), arms: 2 + Math.floor(rand() * 2), armReach: within(0.25, 0.4), armSharp: within(2, 3) } },
+  ];
+  const build = (() => {
+    if (!free) return builds[0];
+    let at = rand() * builds.reduce((sum, b) => sum + b.weight, 0);
+    for (const b of builds) { at -= b.weight; if (at <= 0) return b; }
+    return builds[0];
+  })();
+  const cells = Math.round(about(95 + 115 * wetYear, 0.42) * (inner === 'core' ? 0.72 : 1));
+  // (one fold or arm more or less than the year gives, now and then)
+  const yearLobes = inner === 'strands' ? 3 + Math.round(2 * season) : inner === 'chambers' ? 3 + Math.round(3 * season) : 0;
+  const lobes = build.form.lobes ?? (yearLobes ? Math.max(2, yearLobes + (odds(0.4) ? (rand() < 0.5 ? -1 : 1) : 0)) : 0);
+  const fold = build.form.fold ?? (inner === 'strands' ? about(0.5 + 0.12 * season, 0.14) : inner === 'chambers' ? about(0.2 + 0.2 * season, 0.3) : 0);
   reasons.push({ span: 'Its year', measure: 'Warmest month less coldest', figure: `${(c.warmest - c.coldest).toFixed(1)} °C`, gives: lobes ? `${lobes} ${inner === 'strands' ? 'arms' : 'folds'} round the body, ${season > 0.5 ? 'deep, for a year that swings widely' : 'shallow, for a year that is much the same throughout'}, and ${cells} cells in its wall.` : `${cells} cells in its wall, on a surface ${season > 0.5 ? 'much' : 'a little'} marked by the turn of the year.` });
 
   // --- last thirty days: size, spines, hue ---
   // (the month's rain, taken as if it fell all year: 60 mm a year is none, 3,600 mm is all, each doubling counting the same)
   const share = rainMonth / Math.max(4, usual);
   const wetNow = clamp(Math.log(Math.max(1, rainMonth * 12) / 60) / Math.log(60));
-  const scale = 0.66 + 0.5 * wetNow;
-  const ports = inner === 'chambers' ? Math.max(1, Math.round(1 + 3 * wetNow)) : 0;
+  const scale = about(0.66 + 0.5 * wetNow, 0.07);
+  const ports = inner === 'chambers' ? Math.max(1, Math.round(1 + 3 * wetNow) + (odds(0.35) ? (rand() < 0.5 ? -1 : 1) : 0)) : 0;
   const dry = 1 - wetNow;
-  const rib = 0.019 + 0.011 * dry;
-  const spikes = clamp((inner === 'core' ? 0.12 : 0.03) + 0.26 * Math.pow(dry, 1.5) + 0.08 * snowy, 0, 0.4);
-  const reach = 0.3 + 0.17 * dry;
+  const rib = about(0.019 + 0.011 * dry, 0.14);
+  const spikes = clamp(((inner === 'core' ? 0.12 : 0.03) + 0.26 * Math.pow(dry, 1.5) + 0.08 * snowy) * (free ? within(0.3, 1.5) : 1), 0, 0.4);
+  const reach = about(0.3 + 0.17 * dry, 0.3);
   reasons.push({
     span: recent, measure: live ? 'Rain' : 'Rain in a usual month', figure: `${n0(rainMonth)} mm`,
     gives: `${live ? `${share < 0.5 ? 'A lean month' : share > 1.5 ? 'A lush month' : 'A usual month'}, ${share.toFixed(1)} of what a month here brings. ` : ''}The body stands ${scale.toFixed(2)} of the full size${ports ? ` with ${ports} port${ports > 1 ? 's' : ''}` : ''}. ${dry > 0.5 ? `Its ribs are thick, and ${(spikes * 100).toFixed(0)}% of its junctions are drawn out into spines.` : `Its ribs are fine, and only ${(spikes * 100).toFixed(0)}% of its junctions carry spines.`}`,
   });
   const warm = clamp((tempMonth + 5) / 35);
-  const hue = (250 + 165 * warm) % 360;
+  const turned = Math.round(shift(22));
+  const hue = (250 + 165 * warm + turned + 360) % 360;
   reasons.push({
     span: recent, measure: 'Mean temperature', figure: `${tempMonth.toFixed(1)} °C`,
-    gives: `Its hue: ${hueName(hue)}, ${Math.round(hue)}° round the wheel that runs from blue in the cold through violet and rose to amber in the heat.${live && Math.abs(tempMonth - c.temperature) > 4 ? ` The year's mean is ${c.temperature.toFixed(1)} °C: in another season it is another colour.` : ''}`,
+    gives: `Its hue: ${hueName(hue)}, ${Math.round(hue)}° round the wheel that runs from blue in the cold through violet and rose to amber in the heat.${turned ? ` (${Math.abs(turned)}° of that is this body's own, by chance.)` : ''}${live && Math.abs(tempMonth - c.temperature) > 4 ? ` The year's mean is ${c.temperature.toFixed(1)} °C: in another season it is another colour.` : ''}`,
   });
 
   // --- last two days: lean and colour strength ---
-  const windy = clamp((wind - 4) / 22), damp = clamp((humid - 20) / 72);
-  const twist = 0.1 + 0.85 * windy, bend = 0.22 * windy;
+  const twist = 0.1 + 0.85 * windy + shift(0.3), bend = 0.22 * windy;
   reasons.push({ span: days, measure: 'Mean wind', figure: `${wind.toFixed(1)} km/h`, gives: windy > 0.5 ? 'Windy days. The whole body is turned along its length and leans, as a tree does on a headland.' : windy > 0.2 ? 'A light wind. The body is turned a little along its length.' : 'Still days. The body stands nearly straight.' });
-  const strength = 0.3 + 0.7 * damp;
+  const strength = clamp(0.3 + 0.7 * damp + shift(0.08), 0.2, 1);
   const s = scheme(hue, strength);
   reasons.push({ span: days, measure: 'Mean humidity', figure: `${humid.toFixed(0)}%`, gives: damp > 0.6 ? 'Damp air. Its colours are saturated.' : damp > 0.3 ? 'Middling air. Its colours are neither dusty nor full.' : 'Dry air. Its colours are dusty.' });
 
   // --- its ground: how it is built ---
-  const L = place.land;
-  // (seventy parts in a hundred under trees is closed forest; 1,800 m of rise and fall in 13 km is high mountain)
-  const canopy = L ? clamp((L.tree ?? 0) / 70) : 0, rugged = L ? clamp(L.relief / 1800) : 0, sea = L ? clamp(L.sea) : 0, bare = L ? clamp(((L.bare ?? 0) - 30) / 60) : 0;
-  const green = L ? clamp(L.greenNow / 0.85) : 0.5;
   // what grows on it is as green as the land was when the satellite last passed: olive when lean, full green when lush
   const leaf = css(lch(0.62, 0.04 + 0.11 * green, 112 + 38 * green)), leafDeep = css(lch(0.45, 0.04 + 0.1 * green, 118 + 38 * green));
   if (L) {
@@ -177,32 +247,77 @@ export function creature(place: Place, turn = 0, w: Weather | null = null): Crea
     if (L.greenAt) reasons.push({ span: 'Its ground', measure: `Greenness, ${new Date(L.greenAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`, figure: L.greenNow.toFixed(2), gives: `${canopy > 0.3 ? 'The colour of its vines and threads' : 'The colour of what grows on it'}: ${green > 0.7 ? 'full green' : green > 0.4 ? 'a quiet green' : 'a dry olive'}. Through the year it ran from ${L.leanest.toFixed(2)} to ${L.greenest.toFixed(2)}.` });
   }
 
+  // --- what its skeleton is made of: its ground first, then its year; the first that holds decides ---
+  const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
+  type Made = { bone: FinishName; span: Span; measure: string; figure: string; gives: string };
+  const could: Made[] = [];
+  const shore = { span: 'Its ground' as Span, measure: 'Sea about it, and the mean of its year', figure: `${pct(sea)}, ${c.temperature.toFixed(1)} °C` };
+  if (sea > 0.5) could.push(c.temperature > 18
+    ? { bone: 'blown', ...shore, gives: 'Warm sea on every side. Its skeleton is blown glass: clear where it faces you, with fine dark canes running up it.' }
+    : { bone: 'glass', ...shore, gives: 'Cold sea on every side. Its skeleton is glass: clear where it faces you, solid where it turns away.' });
+  // (two finishes that no place has by rule, and some bodies have by chance)
+  if (sea > 0.5 && free) could.push({ bone: 'web', ...shore, gives: 'Sea on every side. Its skeleton is nearly clear, with a white web through it, as a glass sponge’s is.' });
+  if (sea > 0.15) could.push(c.temperature > 18
+    ? { bone: 'foam', ...shore, gives: 'A warm shore. Its skeleton is glossy and takes the colour of sea foam.' }
+    : { bone: 'lace', ...shore, gives: 'A cold shore. Its skeleton is half clear, with white veins through it, as sea ice has.' });
+  if (c.rain < 300 && bare > 0.3) could.push({ bone: 'coiled', span: 'Its year', measure: 'Rain in the year, on bare ground', figure: `${n0(c.rain)} mm, ${L!.bare}% bare`, gives: 'Dry bare ground. Its skeleton is unglazed clay, built up in coils.' });
+  if (c.snow > 60) could.push({ bone: 'porcelain', span: 'Its year', measure: 'Snow in the year', figure: `${n0(c.snow)} cm`, gives: 'Deep snow. Its skeleton is fired white and glossy, as porcelain is.' });
+  if (c.coldest < -10) could.push({ bone: 'pearl', span: 'Its year', measure: 'Coldest month', figure: `${c.coldest.toFixed(1)} °C`, gives: 'Hard frost. Its skeleton is pearl, and shows other colours as it turns.' });
+  if (canopy > 0.7 && c.temperature > 18) could.push({ bone: 'chitin', span: 'Its ground', measure: 'Under trees, and the mean of its year', figure: `${L!.tree}%, ${c.temperature.toFixed(1)} °C`, gives: 'Hot closed forest. Its skeleton is horn with a sheen on it, as a beetle’s case is.' });
+  if (c.rain > 2500) could.push({ bone: 'glazed', span: 'Its year', measure: 'Rain in the year', figure: `${n0(c.rain)} mm`, gives: 'Rain most days. Its skeleton is glazed, and looks wet when it is dry.' });
+  if (c.wetDays >= 120 && c.warmest < 26) could.push({ bone: 'gilled', span: 'Its year', measure: 'Wet days, and the warmest month', figure: `${c.wetDays} days, ${c.warmest.toFixed(1)} °C`, gives: 'Wet often and never hot. Its skeleton is matte and plain above, and the underside of each rib stands in blades, as under a mushroom’s cap.' });
+  if (c.warmest > 30) could.push({ bone: 'reef', span: 'Its year', measure: 'Warmest month', figure: `${c.warmest.toFixed(1)} °C`, gives: 'Hot summers. Its skeleton is matte and pitted, as old coral is.' });
+  if (free && c.wetDays >= 50 && c.wetDays < 120 && bare <= 0.3) could.push({ bone: 'dotted', span: 'Its year', measure: 'Wet days', figure: `${c.wetDays} days`, gives: 'Rain in spells, with dry days between. Its skeleton is glazed pale and speckled, as dry stone is by the first drops.' });
+  // (the first that holds is the plain body's; where more than one holds, some bodies of the place wear another)
+  const made = oneOf(could);
+  if (made && made !== could[0]) made.gives += ' More than one finish holds for its place: this body, by chance, wears this one.';
+  if (made) reasons.push({ span: made.span, measure: made.measure, figure: made.figure, gives: made.gives });
+  // of the colours that finish may take, it takes the one that sits best beside its own life: nearest the pale colour across the wheel from it
+  const boneTint = (() => {
+    const own = made && (FINISHES[made.bone] as { tint?: string[] }).tint;
+    if (!own) return undefined;
+    const want = (hue + 150) % 360, away = (t: string) => { const d = Math.abs(toLch(parseInt(t.slice(1), 16))[2] - want) % 360; return Math.min(d, 360 - d); };
+    return own.reduce((best, t) => (away(t) < away(best) ? t : best));
+  })();
+
   // --- its year again: where the cells crowd, and an open end under a sun that does not set ---
   const grade = clamp((swing - 0.25) * 0.9 + 0.35 * canopy, -0.3, 0.7) * (inner === 'mantle' ? -1 : 1);
   const open = inner === 'mantle' ? 0.2 : inner === 'core' ? 0 : 0.2 * sea;
   reasons.push({ span: 'Its year', measure: 'Shortest and longest day', figure: `${c.shortestDay.toFixed(1)} h, ${c.longestDay.toFixed(1)} h`, gives: swing > 0.6 ? 'From no day at all to no night. The cells crowd hard toward one end of the body.' : swing > 0.2 ? 'The days swing through the year, and the cells crowd toward one end of the body.' : 'Days of nearly one length all year. The cells are spread evenly.' });
 
   const tall = 1 + 0.3 * canopy;
-  const form = {
+  const own = {
     chambers: { stretch: [1, (0.86 + 0.2 * windy) * tall, 1] as [number, number, number], taper: -0.12 * canopy },
     strands: { stretch: [1, 0.5 + 0.12 * windy, 1] as [number, number, number], taper: 0 },
     mantle: { stretch: [0.64, 1.5, 0.48] as [number, number, number], taper: -0.3 },
     core: { stretch: [1, (0.94 + 0.2 * windy) * tall, 1] as [number, number, number], taper: 0.1 * windy },
+    ferro: { stretch: [1, 0.92, 1] as [number, number, number], taper: 0 },
     none: { stretch: [1, 1, 1] as [number, number, number], taper: 0 },
   }[inner];
+  // its build draws it out or presses it flat, and then no two are the same length and breadth
+  const stretch = own.stretch.map((x, k) => about(x * (build.stretch?.[k] ?? 1), 0.13)) as [number, number, number];
+  // (however it is drawn out, it is never longer than the room has place for, nor so long that its ribs are lost)
+  { const most = Math.max(...stretch); if (most > 1.5) for (let k = 0; k < 3; k++) stretch[k] *= 1.5 / most; }
+  const order = odds(0.3) ? within(0.55, 1) : 0, mixed = free ? within(0.2, 1.4) : undefined;
   const recipe: Recipe = {
     seed: hash(place.id) + turn * 101,
-    cells: Math.round(cells * (1 + 0.3 * sea) * (1 - 0.22 * bare)), grade, rib: rib * (1 - 0.2 * sea), flat: 1.8 + 0.3 * damp + 0.6 * bare, web: 0.6 + 0.15 * damp + 0.2 * canopy,
+    cells: Math.round(cells * (1 + 0.3 * sea) * (1 - 0.22 * bare)), grade: clamp(grade + shift(0.2), -0.5, 0.75), rib: rib * (1 - 0.2 * sea), flat: about(1.8 + 0.3 * damp + 0.6 * bare, 0.25), web: about(0.6 + 0.15 * damp + 0.2 * canopy, 0.3),
     inner: inner === 'core' ? 0.66 : inner === 'mantle' ? 0.82 : 0,
     // a forest's body has roots to stand on whatever the weather; a mountain's has peaks
     ports, spikes: Math.max(spikes, 0.11 * canopy, 0.09 * rugged), reach: reach + 0.16 * canopy + 0.1 * rugged,
-    crown: clamp(rugged - 1.1 * canopy, -1, 1),
-    form: { ...form, lobes, fold, bump: 0.06 + 0.05 * season + 0.07 * rugged, twist: inner === 'core' ? twist * 0.4 : twist, bend, open },
+    crown: clamp(rugged - 1.1 * canopy + shift(0.3), -1, 1),
+    ...(order ? { order } : {}), ...(mixed !== undefined ? { mixed } : {}),
+    form: { stretch, taper: own.taper + shift(0.08), lobes, fold, bump: about(0.06 + 0.05 * season + 0.07 * rugged, 0.5), twist: inner === 'core' ? twist * 0.4 : twist, bend: bend + (free ? 0.1 * rand() : 0), open, ...build.form, ...(build.form.twist ? { twist: twist + build.form.twist } : {}), ...(build.form.open ? { open: Math.max(open, build.form.open) } : {}), ...(build.form.taper !== undefined ? { taper: own.taper + build.form.taper } : {}) },
     res: 256,
   };
+  if (free) {
+    const wall = order ? 'Its cells stand in turning rows, as the seeds do in a seed head.' : mixed! > 1 ? 'Its cells are very unlike in size: wide windows in one part of the wall and a fine mesh in another.' : mixed! < 0.5 ? 'Its cells are much of a size all over.' : '';
+    reasons.push({ span: 'By chance', measure: 'Its build', figure: `no. ${turn}`, gives: `${build.says ? `Of the bodies its place could make, this one is ${build.says}. ${build.loaded}` : 'Of the bodies its place could make, this one has the plain build of its kind.'} ${wall} No reading decided these: another body from here would be built otherwise.`.replace(/\s+/g, ' ').trim() });
+  }
 
   // --- the smaller things, each grown by this hour ---
   const elements: Element[] = [];
+  let fungusKind = '';
   const fruit = css(lch(0.58, 0.05 + 0.13 * strength, hue - 55));
   if (inner === 'chambers') {
     elements.push({ kind: 'nuclei', on: 'creases', colour: s.second, count: Math.round(60 + 140 * wetYear), size: 0.032, by: 'wet' });
@@ -222,6 +337,9 @@ export function creature(place: Place, turn = 0, w: Weather | null = null): Crea
     elements.push({ kind: 'cilia', on: 'edge', colour: s.accent, tip: s.second, count: 110, size: 0.21, thick: 0.1, by: 'damp' });
     elements.push({ kind: 'nuclei', on: 'sheet', colour: s.pale, count: 30, size: 0.013 });
     grows.push({ by: 'damp', what: 'The fingers along its edges lengthen, and its folds are held' }, { by: 'wind', what: 'The wave along its seam quickens' });
+  } else if (inner === 'ferro') {
+    elements.push({ kind: 'nuclei', on: 'core', colour: s.second, count: 14, size: 0.022 });
+    grows.push({ by: 'moon', what: 'Its spines stand taller' }, { by: 'wind', what: 'They travel over it faster' });
   } else if (inner === 'core') {
     elements.push({ kind: 'vines', on: 'core', colour: s.accent, tip: s.second, count: Math.round(6 + 4 * (1 - snowy)), size: 0.028, by: 'light' });
     elements.push({ kind: 'cilia', on: 'core', colour: s.tints[1], tip: s.second, count: 60, size: 0.13, by: 'warm' });
@@ -251,17 +369,52 @@ export function creature(place: Place, turn = 0, w: Weather | null = null): Crea
   if (inner === 'chambers') grows.push({ by: 'flow', what: 'The river nearest it is running, and its chambers load' });
   // fungus takes the bone wherever it is wet often and never hot
   if (c.wetDays >= 120 && c.warmest < 26) {
-    elements.push({ kind: 'fungus', on: 'shell', colour: fruit, count: Math.round(20 + c.wetDays / 4), size: 0.065, by: 'wet' });
+    // and what kind fruits there is the place's too
+    const forms: [NonNullable<Element['form']>, string][] = [];
+    if (canopy > 0.5) forms.push(['shelf', 'Under trees, they are brackets, as on a trunk']);
+    if (c.rain > 2500) forms.push(['funnel', 'In so much rain, they are funnels that fill']);
+    if (c.warmest < 14) forms.push(['coral', 'In the cold, they are coral fungi, forked and without caps']);
+    if (c.wind >= 17) forms.push(['bell', 'In the wind, they are bells that stay shut']);
+    if (c.wetDays > 200) forms.push(['parasol', 'Wet two days in three, they are parasols, wide and flat']);
+    forms.push(['cap', 'They are caps on stalks']);
+    const [fungus, kind] = oneOf(forms)!;
+    fungusKind = kind;
+    elements.push({ kind: 'fungus', on: 'shell', colour: fruit, count: Math.round(20 + c.wetDays / 4), size: fungus === 'shelf' ? 0.085 : 0.065, form: fungus, by: 'wet' });
     if (!grows.some((g) => g.by === 'wet')) grows.push({ by: 'wet', what: 'Fungi fruit on the bone' });
     else grows.find((g) => g.by === 'wet')!.what += '. Fungi fruit on the bone';
-    reasons.push({ span: 'Its year', measure: 'Wet days, and the warmest month', figure: `${c.wetDays} days, ${c.warmest.toFixed(1)} °C`, gives: 'Wet often and never hot. Fungi have taken hold in patches on the bone.' });
+    reasons.push({ span: 'Its year', measure: 'Wet days, and the warmest month', figure: `${c.wetDays} days, ${c.warmest.toFixed(1)} °C`, gives: `Wet often and never hot. Fungi have taken hold in patches on the bone. ${fungusKind}.` });
   }
+
+  // steep ground: cups on its ribs, to hold on by
+  if (rugged > 0.75 || (rugged > 0.4 && odds(0.4))) {
+    elements.push({ kind: 'suckers', on: 'shell', colour: s.accent, tip: s.pale, count: Math.round(24 + 40 * rugged), size: 0.05 });
+    reasons.push({ span: 'Its ground', measure: 'Relief about it', figure: `${n0(L!.relief)} m`, gives: 'Steep ground. Cups stand on its ribs, as on the arm of a thing that has to hold on.' });
+  }
+  // no two bodies carry the same number of anything, or at the same size
+  if (free) for (const e of elements) if (e.kind !== 'mist') { e.count = Math.max(4, Math.round(e.count * within(0.6, 1.45))); e.size *= within(0.82, 1.28); }
+  // its hairs: beaded where the sea is about it, banded where the year swings hard, ringed where it is wet most days
+  for (const e of elements) if (e.kind === 'cilia') {
+    if (sea > 0.15 && e.on === 'shell') e.bead = true;
+    if (season > 0.6) e.band = s.second;
+    if (c.wetDays > 200) e.ringed = true;
+  }
+  if (season > 0.6 && elements.some((e) => e.kind === 'cilia')) reasons.push({ span: 'Its year', measure: 'Warmest month against coldest', figure: `${c.warmest.toFixed(1)} °C, ${c.coldest.toFixed(1)} °C`, gives: 'A year that swings hard. Its hairs carry a band below the tip.' });
+  // its tissue: clear jelly with the sea about it, packed cells under closed forest, banded where the year swings hard; otherwise its kind's own
+  const skin: Look['skin'] = inner === 'ferro' ? undefined : sea > 0.4 ? 'jelly' : canopy > 0.6 ? 'cells' : season > 0.75 ? 'banded' : undefined;
+  if (skin) reasons.push(
+    skin === 'jelly' ? { span: 'Its ground', measure: 'Sea about it', figure: pct(sea), gives: 'Sea on most sides. Its tissue is clear jelly, with specks adrift in it.' }
+    : skin === 'cells' ? { span: 'Its ground', measure: 'Under trees', figure: `${L!.tree}%`, gives: 'Closed forest. Its tissue is packed cells, each with its nucleus, as a leaf is.' }
+    : { span: 'Its year', measure: 'Warmest month against coldest', figure: `${c.warmest.toFixed(1)} °C, ${c.coldest.toFixed(1)} °C`, gives: 'A year that swings hard. Its tissue is banded, a band laid down with each turn of it.' },
+  );
 
   const look: Look = inner === 'mantle' ? { tints: [s.tints[0], s.tints[2], s.accent, s.second], elements }
     : inner === 'core' ? { tints: [css(lch(0.38, 0.05 + 0.13 * strength, hue)), s.pale], elements }
+    : inner === 'ferro' ? { tints: [s.deep, s.accent], blob: s.deep, elements }
     : { tints: s.tints, core: s.deep, gel: s.pale, elements };
-  const order: Span[] = ['Last thirty days', 'Last two days', 'Its ground', 'Its year'];
-  reasons.sort((a, b) => order.indexOf(a.span) - order.indexOf(b.span));
+  if (made) { look.bone = made.bone; look.boneTint = boneTint; }
+  if (skin) look.skin = skin;
+  const spans: Span[] = ['Last thirty days', 'Last two days', 'Its ground', 'Its year', 'By chance'];
+  reasons.sort((a, b) => spans.indexOf(a.span) - spans.indexOf(b.span));
   return { recipe, inner, look, scale, life, live, reasons, grows };
 }
 

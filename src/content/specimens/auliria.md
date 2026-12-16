@@ -10,9 +10,17 @@ innerName: grasping filaments
 exoskeleton: A hollow crown with a second wall inside it. Junctions round the far edge are drawn out into spines, each on a tent of the ribs that met there.
 innerBody: An indigo core held in the middle of the two walls, which draws itself in and lets go. Vines are rooted in it. Each leaves through an opening of the inner wall and one of the outer, then goes over one rib and under the next, with a bud at every turn. Pale hairs stand on the core.
 response: The lit part of the moon sets how far the vines are grown. Near the new moon they stop at their own openings. Near the full moon they are out along the ribs. It is worked out from the date, and shown as calculated.
-encounter: It looks for a neighbour with bare ribs and slack in its tissue, holds it, and lets it go. Nothing passes between them.
+encounter: It looks for a neighbour with bare ribs and slack in its tissue, works round to its open side, holds it, and lets it go. From a neighbour that has no use for what it carries, it takes what is there without being offered it, and finds out afterwards whether that was any good to it.
+carries: charge
+needs: [spores, food]
+harmed: [water]
+reaches: vines
+hunts: true
+gives: { kind: suckers, on: shell, colour: '#f0c25e', tip: '#8f7ae0', count: 16, size: 0.035 }
 look:
+  blob: '#e3b65c'
   tints: ['#3b2f8c', '#bfe6e2']
+  bone: pearl
   elements:
     - { kind: vines, on: core, colour: '#35a89c', tip: '#f0c25e', count: 10, size: 0.03, by: moon }
     - { kind: cilia, on: core, colour: '#8f7ae0', tip: '#f3a0b4', count: 70, size: 0.13 }

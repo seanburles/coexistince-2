@@ -10,9 +10,10 @@
 // own body from the moment it is let go.
 
 import * as THREE from 'three';
-import { boneMaterial } from '../body/bone';
+import { boneMaterial, FINISHES } from '../body/bone';
+import { lit, patch } from '../body/light';
 import type { Recipe } from '../body/shell';
-import { growBody, type Body, type Look } from './stage';
+import { growBody, OWN_SKIN, type Body, type Element, type Inner, type Look } from './stage';
 
 export interface Bridge {
   /** how far the tendrils have reached toward their partners, and how far bone has hardened along them, each 0 to 1 */
@@ -88,17 +89,20 @@ export function growBridge(a: Body, b: Body, colours: [string, string], seed = 1
   let k = seed * 9301 + 49297;
   const rand = () => ((k = (k * 233280 + 12345) % 2147483647), (k % 10007) / 10007);
   const ra = rootsOf(a), rb = rootsOf(b), n = Math.min(ra.length, rb.length);
-  const boneMat = boneMaterial();
+  // each body's half hardens into that body's own kind of bone; it sets solid, whatever the body is
+  const boneOf = (body: Body) => boneMaterial({ ...FINISHES[body.look.bone ?? 'raw'], clear: 0 }, { tint: body.look.boneTint, pick: body.recipe.seed });
+  const boneMats = [boneOf(a), boneOf(b)];
   const gelMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.1, sheen: 0.6, sheenColor: 0xffffff, envMapIntensity: 1.3 });
   // gel lets light through, and has a little of its own
-  gelMat.onBeforeCompile = (sh) => {
+  patch(gelMat, 'bridge gel', (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace(
       '#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n{ float turn = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));\n' +
         '  totalEmissiveRadiance += diffuseColor.rgb * (0.55 + pow(turn, 2.0) * 0.9); }',
     );
-  };
-  const half = (body: Body, roots: { at: THREE.Vector3; out: THREE.Vector3 }[], colour: string) => {
+  });
+  lit(gelMat, 'flesh');
+  const half = (body: Body, roots: { at: THREE.Vector3; out: THREE.Vector3 }[], colour: string, boneMat: THREE.Material) => {
     const gel = tubes(n, gelMat, 'color'), bone = tubes(n, boneMat, 'aAO');
     body.group.add(gel.mesh, bone.mesh);
     const base = new THREE.Color(colour);
@@ -111,7 +115,7 @@ export function growBridge(a: Body, b: Body, colours: [string, string], seed = 1
       thread: roots.slice(0, n).map((_, i) => i),
     };
   };
-  const A = half(a, ra, colours[0]), B = half(b, rb, colours[1]);
+  const A = half(a, ra, colours[0], boneMats[0]), B = half(b, rb, colours[1], boneMats[1]);
   // each thread: its own time to set out, its own way of feeling about, its own knots
   const threads = Array.from({ length: n }, () => ({ late: rand(), phase: rand() * 6.283, knot: rand() * 6.283 }));
   /** the tendril of B that each thread ends in */
@@ -249,7 +253,8 @@ export function growBridge(a: Body, b: Body, colours: [string, string], seed = 1
     },
     dispose() {
       for (const h of [A, B]) for (const t of [h.gel, h.bone]) { t.mesh.removeFromParent(); t.mesh.geometry.dispose(); }
-      boneMat.dispose(); gelMat.dispose();
+      for (const m of boneMats) m.dispose();
+      gelMat.dispose();
     },
   };
   return self;
@@ -258,26 +263,44 @@ export function growBridge(a: Body, b: Body, colours: [string, string], seed = 1
 const mixHex = (a: string, b: string, t: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString()}`;
 
 /**
- * A bud of two bodies. Its shell is between its parents' in every measure; its life is the
- * first parent's kind, in colours turned toward the second's. `nth` makes each bud its own.
+ * A bud of two bodies: a new kind of body, not a small copy of either. Its shell is between
+ * its parents' in every measure. Its life inside is one parent's kind, in colours turned
+ * toward the other's; its bone and its skin are the other parent's; and it carries the
+ * small parts of both. Which parent gives which goes turn about, so a second bud is not
+ * the first again. `nth` makes each bud its own.
  */
-export function budOf(a: Body, b: Body, lookA: Look, lookB: Look, nth: number): Promise<Body> {
+export function budOf(a: Body, b: Body, lookA: Look, lookB: Look, nth: number, gifts: [Element | null, Element | null] = [null, null]): Promise<Body> {
+  const flip = nth % 2 === 0;
+  const [one, two] = flip ? [b, a] : [a, b], [L1, L2] = flip ? [lookB, lookA] : [lookA, lookB], gift = gifts[flip ? 0 : 1];
+  const kind: Inner = one.kind === 'none' ? 'chambers' : one.kind;
   const A = a.recipe, B = b.recipe, mid = (x: number, y: number) => (x + y) / 2;
+  // (a mantle and a core each need the second wall they are held in, and a mantle its open end)
+  const walled = kind === 'mantle' || kind === 'core';
   const recipe: Recipe = {
     seed: A.seed * 7 + B.seed * 3 + nth * 17,
     cells: Math.round(mid(A.cells, B.cells) * 0.42), grade: mid(A.grade, B.grade), rib: mid(A.rib, B.rib) * 1.5, flat: mid(A.flat, B.flat), web: mid(A.web, B.web),
-    inner: 0, ports: 1, spikes: mid(A.spikes, B.spikes), reach: mid(A.reach, B.reach),
+    inner: walled ? one.recipe.inner : 0, ports: kind === 'chambers' ? 1 : 0, spikes: mid(A.spikes, B.spikes), reach: mid(A.reach, B.reach),
     form: {
       stretch: [mid(A.form.stretch[0], B.form.stretch[0]), mid(A.form.stretch[1], B.form.stretch[1]), mid(A.form.stretch[2], B.form.stretch[2])],
-      lobes: Math.round(mid(A.form.lobes, B.form.lobes)), fold: mid(A.form.fold, B.form.fold) * 0.8, bump: mid(A.form.bump, B.form.bump),
-      taper: 0, twist: mid(A.form.twist, B.form.twist), bend: mid(A.form.bend, B.form.bend), open: 0,
+      lobes: kind === 'strands' ? Math.max(2, Math.round(mid(A.form.lobes, B.form.lobes))) : Math.round(mid(A.form.lobes, B.form.lobes)), fold: mid(A.form.fold, B.form.fold) * 0.8, bump: mid(A.form.bump, B.form.bump),
+      taper: 0, twist: mid(A.form.twist, B.form.twist), bend: mid(A.form.bend, B.form.bend), open: kind === 'mantle' ? one.recipe.form.open : 0,
     },
     res: 150,
   };
-  const other = lookB.gel ?? lookB.core ?? '#b9d2da';
+  const other = L2.tints?.[0] ?? L2.gel ?? L2.core ?? '#b9d2da';
+  const own = kind === 'chambers' ? L1.tints ?? ['#c8553a', '#d9963a', '#7c3f72', '#b44a63'] : L1.tints;
   const look: Look = {
-    tints: (lookA.tints ?? ['#c8553a', '#d9963a', '#7c3f72', '#b44a63']).map((t, i) => mixHex(t, other, i % 2 ? 0.55 : 0.3)),
-    elements: [{ kind: 'nuclei', on: 'creases', colour: '#f0b45a', count: 40, size: 0.05 }],
+    tints: own?.map((t, i) => mixHex(t, other, i % 2 ? 0.55 : 0.3)),
+    core: L1.core ? mixHex(L1.core, other, 0.35) : undefined, gel: L1.gel, seam: L1.seam,
+    // its bone and its skin are the other parent's
+    bone: L2.bone, boneTint: L2.boneTint, skin: L2.skin ?? OWN_SKIN[two.kind] ?? undefined, marks: L2.marks,
+    elements: [
+      // the small things of the parent whose life it has, fewer and larger, as on anything young
+      ...(L1.elements ?? []).filter((e) => e.on !== 'shell' && e.on !== 'air' && e.kind !== 'vines').map((e) => ({ ...e, count: Math.ceil(e.count * 0.3), size: e.size * 1.4, by: undefined })),
+      // and on its bone, the part the other parent leaves on whatever it gives to
+      ...(gift ? [{ ...gift, on: 'shell' as const, count: Math.ceil(gift.count * 0.7), size: gift.size * 1.5, by: undefined }] : []),
+    ],
   };
-  return growBody(recipe, 'chambers', look);
+  if (kind === 'chambers' && look.elements!.length === 0) look.elements = [{ kind: 'nuclei', on: 'creases', colour: '#f0b45a', count: 40, size: 0.05 }];
+  return growBody(recipe, kind, look);
 }

@@ -3,6 +3,8 @@
 import { getCollection } from 'astro:content';
 import Site from '../../layouts/Site.astro';
 import Reading from '../../components/Reading.astro';
+import Lights from '../../components/Lights.astro';
+import { STUFF } from '../../body/flow';
 
 export async function getStaticPaths() {
   const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
@@ -16,7 +18,7 @@ const alive = d.inner !== 'none';
 
 <Site title={d.name} description={d.action} bare>
   <main id="viewer">
-    <section class="stage" id="stage" data-recipe={JSON.stringify(d.recipe)} data-look={JSON.stringify(d.look)} data-inner={d.inner} data-answers={d.reading} data-slug={e.id} data-view={d.view?.join(',')}>
+    <section class="stage" id="stage" data-carries={d.carries} data-recipe={JSON.stringify(d.recipe)} data-look={JSON.stringify(d.look)} data-inner={d.inner} data-answers={d.reading} data-slug={e.id} data-view={d.view?.join(',')}>
       <img class="still" src={`/stills/${e.id}.jpg`} alt={`${d.name}: ${d.exoskeleton}`} />
       <canvas aria-label={`${d.name}, turning. Drag to turn it, scroll to come closer.`}></canvas>
       <p class="meta quiet growing">Growing the shell…</p>
@@ -25,6 +27,7 @@ const alive = d.inner !== 'none';
         <button data-part="shell" aria-pressed="false">Shell</button>
         <button data-part="tissue" aria-pressed="false" disabled={!alive} title={alive ? undefined : 'This inner body is still being built'}>Tissue</button>
       </div>
+      <div class="lamps"><Lights from={{ [d.carries]: 'what it carries' }} /></div>
       <div class="under">
         {d.inner === 'chambers' && <button class="seg impulse" id="impulse"><span>Test impulse</span></button>}
         <div class="tools">
@@ -59,6 +62,7 @@ const alive = d.inner !== 'none';
       <div class="meet">
         <p class="meta quiet">In the exhibition</p>
         <p>{d.encounter}</p>
+        <p class="meta quiet">Carries {STUFF[d.carries].name.toLowerCase()} · short of {d.needs.map((n) => STUFF[n].name.toLowerCase()).join(' and ')}</p>
         <p class="links"><a class="second" href="/exhibition">Enter Exhibition</a><a class="second" href={`/specimens/${next.id}`}>Next: {next.data.name}</a></p>
       </div>
     </aside>
@@ -71,6 +75,8 @@ const alive = d.inner !== 'none';
   .stage { height: 100%; }
   .parts { position: absolute; left: var(--side); top: calc(var(--bar) + 0.4rem); }
   .parts button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .lamps { position: absolute; right: 1.6rem; top: calc(var(--bar) + 0.4rem); z-index: 4; }
+  .lamps :global(.legend) { left: auto; right: 0; top: 3.4rem; bottom: auto; }
   .under { position: absolute; left: var(--side); right: 1.6rem; bottom: 1.6rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
   .under .tools { margin-left: auto; }
   .impulse { padding: 4px; }
@@ -90,11 +96,13 @@ const alive = d.inner !== 'none';
   .meet { display: grid; gap: 0.5rem; color: var(--soft); }
   .links { display: flex; gap: 1.6rem; flex-wrap: wrap; }
   .links .second { padding: 0.7rem 0; }
-  :global(body.capture .bar), :global(body.capture .parts), :global(body.capture .under), :global(body.capture .growing), :global(body.capture aside), :global(body.capture astro-dev-toolbar) { display: none; }
+  :global(body.capture .lamps), :global(body.capture .bar), :global(body.capture .parts), :global(body.capture .under), :global(body.capture .growing), :global(body.capture aside), :global(body.capture astro-dev-toolbar) { display: none; }
   :global(body.capture #viewer) { grid-template-columns: 1fr; }
   @media (max-width: 880px) {
     #viewer { grid-template-columns: 1fr; height: auto; }
     .stage { height: 68dvh; min-height: 420px; }
+    .lamps { right: auto; left: var(--side); top: calc(var(--bar) + 3.6rem); }
+    .lamps :global(.legend) { right: auto; left: 0; }
     aside { border-left: 0; border-top: 1px solid var(--edge); padding-top: 2.4rem; overflow: visible; -webkit-mask-image: none; mask-image: none; }
     aside h1 { margin-top: -1rem; }
   }
@@ -104,10 +112,13 @@ const alive = d.inner !== 'none';
   import * as THREE from 'three';
   import { createStage, growBody, type Body, type Inner, type Look, type Part, type Stage } from '../../stage/stage';
   import { liveByPressure, recipeOf } from '../../stage/life';
+  import { anyone, individual } from '../../model/individual';
   import type { Recipe } from '../../body/shell';
   import { followSignals } from '../../signals/read';
   import { showSignals } from '../../signals/show';
   import { drive, levels, type Reading } from '../../signals/drive';
+  import { carried, showCarried, wireLights } from '../../stage/lights';
+  import type { Stuff } from '../../body/flow';
   import type { Signals } from '../../signals/types';
 
   const host = document.getElementById('stage')!;
@@ -130,8 +141,12 @@ const alive = d.inner !== 'none';
 
   if (stage) {
     const st = stage;
-    body = await growBody(recipeOf<Recipe>(host), host.dataset.inner as Inner, JSON.parse(host.dataset.look!) as Look);
+    // (one of its kind, and not the same one twice: see individual.ts. A still is of the kind itself)
+    body = await growBody(individual(recipeOf<Recipe>(host), capture ? 0 : anyone()), host.dataset.inner as Inner, JSON.parse(host.dataset.look!) as Look);
     st.add(body);
+    wireLights(st, host);
+    // it comes onto the stage by growing there
+    if (!capture && !st.calm) body.sprout();
     st.fit(capture ? 1.02 : 1.12);
     // seen a little from the side of its landmark, so a cap that comes out is seen in profile
     const side = host.dataset.view
@@ -142,6 +157,16 @@ const alive = d.inner !== 'none';
     // whatever grows by a reading is told how the reading stands
     const grown = body;
     st.each(() => { if (signals) grown.feed(levels(signals)); });
+    // what moves inside it, for the X-ray: most of all what it carries, by the reading it answers to
+    const carries = host.dataset.carries as Stuff;
+    st.each(() => {
+      if (!signals) return;
+      const moving = carried(levels(signals)), own = drive(answers, signals)?.value;
+      for (const k in moving) if (k !== carries) moving[k as Stuff] *= 0.35;
+      if (own !== undefined) moving[carries] = 0.25 + 0.7 * own;
+      grown.flow.levels = moving;
+      showCarried(moving, host);
+    });
     // strands carry their gel the way the tide is going
     const gel = body.strands;
     if (gel) st.each(() => { const dr = signals && drive(answers, signals); if (dr) gel.flow = dr.value * 2 - 1; });

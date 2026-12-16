@@ -45,6 +45,8 @@ export function drawTrace(fig: HTMLElement, s: Sample) {
   const vs = pts.map((p) => p[1]);
   let lo = kind.floor ?? Math.min(...vs), hi = Math.max(kind.top ?? -Infinity, ...vs);
   if (kind.floor === undefined) { const pad = Math.max((hi - lo) * 0.12, 1e-6); lo -= pad; hi += pad; }
+  // (a month with no rain at all still has a scale to be drawn on)
+  if (!(hi > lo)) hi = lo + 1;
   const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
   const X = (t: number) => 2 + ((t - t0) / (t1 - t0)) * (W - 4);
   const Y = (v: number) => base - ((v - lo) / (hi - lo)) * (base - top);

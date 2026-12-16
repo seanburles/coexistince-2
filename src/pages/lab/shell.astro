@@ -1,4 +1,6 @@
 ---
+import { FAMILIES, FINISHES } from '../../body/bone';
+import { SKINS } from '../../body/skin';
 // The shell bench. A working page for growing and judging outer bodies; not part of the public site.
 const numbers = [
   ['seed', 'seed', 1], ['cells', 'cells', 1], ['grade', 'crowding', 0.05],
@@ -10,6 +12,7 @@ const numbers = [
   ['taper', 'taper', 0.02], ['twist', 'twist', 0.05], ['bend', 'lean', 0.02], ['open', 'open end', 0.02],
   ['res', 'fineness', 8],
 ] as const;
+const finishes = Object.entries(FINISHES).map(([id, f]) => [id, `${FAMILIES[f.family]} · ${f.label}`]);
 ---
 
 <html lang="en">
@@ -57,6 +60,17 @@ const numbers = [
           <option value="arms">arms</option>
         </select>
       </label>
+      <label>skeleton
+        <select id="finish">{finishes.map(([id, name]) => <option value={id}>{name}</option>)}</select>
+      </label>
+      <label>tissue
+        <select id="skin">{Object.entries(SKINS).map(([id, s]) => <option value={id} selected={id === 'muscle'}>{s.label}</option>)}</select>
+      </label>
+      <div class="row">
+        <button id="l-room" aria-pressed="true">room</button>
+        <button id="l-black" aria-pressed="false">black</button>
+        <button id="l-xray" aria-pressed="false">x-ray</button>
+      </div>
       <div class="row">
         <button id="grow">grow</button>
         <button id="next">next seed</button>

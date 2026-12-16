@@ -11,6 +11,8 @@ import * as THREE from 'three';
 import { former, type Recipe, type Wall } from './shell';
 import type { Skin } from './tissue';
 import { noise3, rng } from './rng';
+import { lit, patch } from './light';
+import { atRest, skinned, type Dress } from './skin';
 
 export interface Strands {
   mesh: THREE.Mesh;
@@ -65,7 +67,7 @@ const sm = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number): Strands {
+export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number, dress?: Dress): Strands {
   const GEL = gel === undefined ? PEARL : new THREE.Color(gel), GLINT = GEL.clone().lerp(new THREE.Color(0xffffff), 0.6);
   const CORE = core === undefined ? GEL : new THREE.Color(core);
   const form = former(R.form, R.seed);
@@ -182,13 +184,16 @@ export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number):
     emissive: 0x0c1a1e, envMapIntensity: 1.5,
   });
   // gel lets light through: it brightens where it turns away from the eye
-  mat.onBeforeCompile = (sh) => {
+  patch(mat, 'strands', (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace(
       '#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n{ float turn = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));\n' +
         '  totalEmissiveRadiance += diffuseColor.rgb * pow(turn, 2.0) * 0.45; }',
     );
-  };
+  });
+  if (dress) skinned(mat, dress.skin, dress);
+  mat.userData.pearl = 0.3;
+  lit(mat, 'flesh', dress?.glow);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
@@ -326,5 +331,6 @@ export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number):
   };
   strands.dispose = () => { geo.dispose(); mat.dispose(); };
   strands.step(0, 0);
+  atRest(geo);
   return strands;
 }

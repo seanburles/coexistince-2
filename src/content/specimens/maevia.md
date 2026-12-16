@@ -12,8 +12,14 @@ exoskeleton: Three uneven arms on one rigid hub, with a hollow between them. The
 innerBody: A few strands of pearl gel, one along each arm, swollen at their nodes and thin between, meeting in a violet core at the hub. Amber nuclei sit round the nodes, rose cilia sway on the core, and beads of gel travel along the strands.
 response: The sea level at South Beach sets which way the gel moves. A rising tide drives it toward the tips. A falling one draws it back and leaves room for what a neighbour gives.
 encounter: It explores a neighbour with one capillary, and can take up some of Orilia's pressure while it has room.
+carries: food
+needs: [water, spores]
+reaches: strand
+gives: { kind: nuclei, on: shell, colour: '#f0b45a', count: 34, size: 0.032 }
 look:
+  blob: '#4f9bd8'
   core: '#6a3fa0'
+  bone: lace
   elements:
     - { kind: nuclei, on: nodes, colour: '#f0b45a', count: 60, size: 0.03 }
     - { kind: cilia, on: core, colour: '#f29ab0', count: 46, size: 0.2 }

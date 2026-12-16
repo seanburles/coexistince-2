@@ -2,6 +2,7 @@
 // The Creator: choose a place, and the body that a year of its weather makes is grown in
 // front of you. What decided each part of it is written beside it, with the figure.
 import Site from '../layouts/Site.astro';
+import Lights from '../components/Lights.astro';
 import Reading from '../components/Reading.astro';
 import world from '../data/places.json';
 
@@ -44,8 +45,13 @@ const year = `${new Date(world.from).toLocaleDateString('en-US', { month: 'short
       <canvas aria-label="The body grown from the chosen place, turning. Drag to turn it, scroll to come closer."></canvas>
       <p class="meta quiet growing">Growing the shell…</p>
       <p class="meta quiet where" id="where"></p>
+      <p class="meta quiet growth" id="growth" aria-live="polite"></p>
       <div class="under">
-        <button class="seg again" id="again"><span>Grow a sibling</span></button>
+        <div class="grow">
+          <button class="seg again" id="again" title="Another body from the same place: chance settles what the readings leave open"><span>Grow another</span></button>
+          <button class="seg again" id="regrow" title="Watch it grow again"><span>Grow again</span></button>
+        </div>
+        <Lights from={{ water: 'water in the soil', food: 'daylight', charge: 'wind', spores: 'humidity' }} />
         <div class="tools">
           <button id="pause" aria-pressed="false" aria-label="Pause" title="Pause"><svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9" /></svg></button>
           <button id="home" aria-label="Reset the view" title="Reset the view"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.6h2.6" /></svg></button>
@@ -123,6 +129,9 @@ const year = `${new Date(world.from).toLocaleDateString('en-US', { month: 'short
   .stage { height: 100%; }
   .where { position: absolute; left: var(--side); top: calc(var(--bar) + 0.6rem); }
   .under { position: absolute; left: var(--side); right: 1.6rem; bottom: 1.6rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  .growth { position: absolute; left: var(--side); top: calc(var(--bar) + 2.2rem); color: var(--peach); transition: opacity 0.6s; }
+  .growth:empty { opacity: 0; }
+  .grow { display: flex; gap: 0.5rem; flex-wrap: wrap; }
   .again { padding: 4px; }
   .again span { height: 36px; padding: 0 1.1rem; display: inline-flex; align-items: center; font-size: 0.86rem; color: var(--paper); }
   .again:hover { border-color: var(--peach); }
@@ -150,6 +159,7 @@ const year = `${new Date(world.from).toLocaleDateString('en-US', { month: 'short
   .reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.1rem; }
   .reasons :global(li) { display: grid; gap: 0.25rem; padding-top: 1rem; border-top: 1px solid var(--edge); }
   .reasons :global(.span) { color: var(--peach); }
+  .reasons :global(.span.chance) { color: var(--paper); }
   .reasons :global(.fig) { font: 400 1.35rem/1.1 var(--display); color: var(--paper); margin-left: 0.6rem; letter-spacing: -0.02em; text-transform: none; }
   .reasons :global(.gives) { color: var(--soft); }
   .live { padding: 1.5rem 0; border-block: 1px solid var(--edge); }
@@ -187,6 +197,8 @@ const year = `${new Date(world.from).toLocaleDateString('en-US', { month: 'short
   import * as THREE from 'three';
   import { createStage, growBody, type Body, type Levels, type Stage } from '../stage/stage';
   import { creature, levelsAt, type Creature, type Place, type Weather } from '../model/creature';
+  import { FINISHES, type FinishName } from '../body/bone';
+  import { carried, showCarried, wireLights } from '../stage/lights';
   import { clock } from '../signals/read';
   import { showSignals } from '../signals/show';
   import type { Signals } from '../signals/types';
@@ -197,7 +209,9 @@ const year = `${new Date(world.from).toLocaleDateString('en-US', { month: 'short
   const $ = (id: string) => document.getElementById(id)!;
   const query = new URLSearchParams(location.search);
   let place = places.find((p) => p.id === query.get('place')) ?? places[0];
-  let turn = Math.max(0, Math.floor(Number(query.get('seed')) || 0));
+  // which of the bodies its place could make: a number given in the address is kept, so a body can be had again; with none, it is a new one each time
+  const fresh = () => 1 + Math.floor(Math.random() * 99990);
+  let turn = query.has('seed') ? Math.max(0, Math.floor(Number(query.get('seed')) || 0)) : fresh();
 
   let stage: Stage | null = null;
   try {
@@ -207,16 +221,21 @@ const year = `${new Date(world.from).toLocaleDateString('en-US', { month: 'short
     host.querySelector<HTMLElement>('.under')!.hidden = true;
   }
 
+  if (stage) wireLights(stage);
+
   let body: Body | null = null, made: Creature | null = null, levels: Levels = {}, heard: Signals | null = null, asked = 0, wait = 3, sun = 1;
   const LEVEL: Record<string, string> = { swell: 'Swell of the sea', tide: 'Tide, by the sea model', haze: 'Dust and smoke', flow: 'River, against its month', mist: 'Mist', wet: 'Wetness of the ground', damp: 'Dampness of the air', warm: 'Warmth, for this place', light: 'Length of day, for this place', wind: 'Wind', moon: 'Moon' };
 
   // one loop for whichever body is on the stage
   stage?.each((dt) => {
     // the room is darker while it is night at the place
-    const r = stage!.renderer, want = 0.78 + 0.27 * sun;
-    r.toneMappingExposure += (want - r.toneMappingExposure) * (1 - Math.exp(-dt / 1.5));
+    const want = 0.78 + 0.27 * sun;
+    stage!.exposure += (want - stage!.exposure) * (1 - Math.exp(-dt / 1.5));
     if (!body) return;
     body.feed(levels);
+    // what moves inside it, for the X-ray, is this hour's readings too
+    body.flow.levels = carried(levels);
+    showCarried(body.flow.levels);
     const wet = levels.wet ?? 0.5;
     if (body.strands) body.strands.flow = wet * 2 - 1;
     if (body.tissue) {
@@ -262,7 +281,7 @@ const year = `${new Date(world.from).toLocaleDateString('en-US', { month: 'short
     $('reasons').replaceChildren(...c.reasons.map((r) => {
       const li = document.createElement('li'), head = document.createElement('p'), span = document.createElement('span'), fig = document.createElement('span'), gives = document.createElement('p');
       head.className = 'meta quiet';
-      span.className = r.span === 'Its year' ? '' : 'span'; span.textContent = r.span;
+      span.className = r.span === 'Its year' ? '' : r.span === 'By chance' ? 'span chance' : 'span'; span.textContent = r.span;
       head.append(span, ` · ${r.measure}`);
       fig.className = 'fig'; fig.textContent = r.figure; head.append(fig);
       gives.className = 'gives'; gives.textContent = r.gives;
@@ -334,9 +353,15 @@ const year = `${new Date(world.from).toLocaleDateString('en-US', { month: 'short
       heard = s;
     }
     made = creature(at, turn, weatherOf(heard));
+    // (a working aid: ?bone=glass and the like shows the body in a skeleton it was not given)
+    const forced = query.get('bone');
+    if (forced && forced in FINISHES) { made.look.bone = forced as FinishName; made.look.boneTint = undefined; }
     words();
     showHour();
-    history.replaceState(null, '', `?place=${at.id}${turn ? `&seed=${turn}` : ''}`);
+    // (whatever else was asked for in the address is kept)
+    query.set('place', at.id);
+    query.set('seed', String(turn));
+    history.replaceState(null, '', `?${query}`);
     if (!stage) return;
     host.querySelector('.growing')!.textContent = 'Growing the shell…';
     const next = await growBody(made.recipe, made.inner, made.look);
@@ -346,6 +371,8 @@ const year = `${new Date(world.from).toLocaleDateString('en-US', { month: 'short
     // a small body is shown small: the stage is set for the largest, and each stands at its own size
     body.group.scale.setScalar(made.scale / 1.16);
     stage.add(body);
+    // it grows where it stands: lattice, then life, then the small things (unless less motion was asked for)
+    if (!stage.calm && !query.has('still')) body.sprout();
     stage.fit(1.2);
     stage.face(made.inner === 'strands' ? new THREE.Vector3(0.25, 1, 0.55) : made.inner === 'mantle' ? new THREE.Vector3(0.45, 0.25, 1) : body.mark.clone().setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.75).setY(0.28));
     host.classList.add('grown');
@@ -355,7 +382,7 @@ const year = `${new Date(world.from).toLocaleDateString('en-US', { month: 'short
   const choose = (id: string) => {
     const p = places.find((o) => o.id === id);
     if (!p || p === place) return;
-    place = p; turn = 0;
+    place = p; turn = fresh();
     grow(true);
   };
   document.querySelectorAll<HTMLElement>('[data-place]').forEach((b) => b.addEventListener('click', () => choose(b.dataset.place!)));
@@ -365,7 +392,11 @@ const year = `${new Date(world.from).toLocaleDateString('en-US', { month: 'short
     c.addEventListener('pointerenter', () => (over.textContent = c.dataset.says!));
     c.addEventListener('pointerleave', () => (over.textContent = ''));
   });
-  $('again').addEventListener('click', () => { turn++; grow(false); });
+  $('again').addEventListener('click', () => { turn = fresh(); grow(false); });
+  // the same body, from the bead again
+  $('regrow').addEventListener('click', () => { if (body && !body.sprouting) body.sprout(); });
+  // what it is doing as it grows is said as it does it
+  { let said: string | null = null; stage?.each(() => { const now = body?.growth ?? null; if (now !== said) { said = now; $('growth').textContent = now ?? ''; } }); }
   const pause = $('pause');
   pause.addEventListener('click', () => {
     if (!stage) return;

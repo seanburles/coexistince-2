@@ -10,6 +10,9 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { former, type Recipe, type Wall } from './shell';
 import { noise3, rng } from './rng';
+import { lit, patch } from './light';
+import { atRest, skinned, type Dress } from './skin';
+import { normalsInto } from './normals';
 
 export interface Chamber {
   /** the direction of the port it is anchored to */
@@ -57,7 +60,7 @@ const DEEP = new THREE.Color(0x5e150f), OUT = new THREE.Color(0xf0875a), PEARL =
 /** The colours bladders are given when none are asked for: the ones at the ports first, then the ones between. */
 const TINTS = [0xc8553a, 0xd9963a, 0x7c3f72, 0xb44a63];
 
-export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS): Tissue {
+export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress?: Dress): Tissue {
   const base = new THREE.IcosahedronGeometry(1, 56);
   base.deleteAttribute('uv');
   base.deleteAttribute('normal');
@@ -177,6 +180,9 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS): Tiss
 
   const colour = new Float32Array(n * 3);
   geo.setAttribute('color', new THREE.BufferAttribute(colour, 3));
+  // (which way it faces is worked out each frame from where it is: see normals.ts)
+  const normal = new Float32Array(n * 3), faces = geo.getIndex()!.array;
+  geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
 
   // each bladder has a colour of its own, deepest in the creases where it meets its neighbours.
   // The ones behind ports take the first colour; the ones between take the others in turn.
@@ -215,13 +221,18 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS): Tiss
     envMapIntensity: 1.1,
   });
   // light gets into a membrane and comes out at its edges: it glows where it turns away from the eye
-  mat.onBeforeCompile = (sh) => {
+  patch(mat, 'tissue', (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace(
       '#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n{ float turn = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));\n' +
         '  totalEmissiveRadiance += diffuseColor.rgb * pow(turn, 2.4) * 0.55; }',
     );
-  };
+  });
+  // (its skin is drawn from the way each point faces out of the body's middle, so it swells with the bladders)
+  atRest(geo, dirs);
+  if (dress) skinned(mat, dress.skin, dress);
+  mat.userData.pearl = mat.iridescence * 0.55;
+  lit(mat, 'flesh', dress?.glow);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = mesh.receiveShadow = true;
 
@@ -232,13 +243,14 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS): Tiss
     mesh, chambers, pressure: 0, hold: 0, pearl: 0,
     press(amount = 1, at) {
       want = Math.min(1.7, want + amount);
-      lead = at ?? (lead + 1) % Math.max(1, K);
+      // (the lead passes to the next chamber only once the last has let go: pressure never hops from one to another)
+      if (at !== undefined) lead = at; else if (held < 0.08) lead = (lead + 1) % Math.max(1, K);
     },
     apex(k, to) {
       const v = top[k];
       return to.set(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]);
     },
-    skin: { pos, normals: () => geo.getAttribute('normal').array as Float32Array },
+    skin: { pos, normals: () => normal },
     spots(where, count, seed, apart) {
       // taken in a shuffled order, so they fall in loose clumps and not in rows
       const pick = rng(seed), order = Array.from({ length: n }, (_, i) => i);
@@ -291,7 +303,8 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS): Tiss
         }
         // above the wall a cap spreads wider than the opening it came through
         const push = 0.9 * b * lean[v];
-        d.set(x + tan[v * 3] * push, y + tan[v * 3 + 1] * push, z + tan[v * 3 + 2] * push).normalize();
+        d.set(x, y, z);
+        if (push > 0) d.set(x + tan[v * 3] * push, y + tan[v * 3 + 1] * push, z + tan[v * 3 + 2] * push).normalize();
         form.put(d, wallR[v] * rho, out);
         pos[v * 3] = out.x; pos[v * 3 + 1] = out.y; pos[v * 3 + 2] = out.z;
         // stretched thin it lets more light through: deep garnet lying back, coral where it is out
@@ -306,7 +319,8 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS): Tiss
       }
       posAttr.needsUpdate = true;
       geo.getAttribute('color').needsUpdate = true;
-      geo.computeVertexNormals();
+      normalsInto(pos, faces, normal);
+      geo.getAttribute('normal').needsUpdate = true;
     },
     dispose() {
       geo.dispose();

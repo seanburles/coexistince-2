@@ -5,7 +5,7 @@ import type { Recipe, Shell } from './shell';
 
 interface Grown {
   id: number;
-  position: Float32Array; normal: Float32Array; ao: Float32Array; index: Uint32Array;
+  position: Float32Array; normal: Float32Array; ao: Float32Array; axis: Float32Array; born: Float32Array; index: Uint32Array;
   sites: Float32Array; inner: Float32Array; depth: number; group: Int32Array; ports: number[];
   counts: Shell['counts']; ms: Shell['ms'];
 }
@@ -25,6 +25,8 @@ function aside(): Worker {
     geometry.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3));
     geometry.setAttribute('aAO', new THREE.BufferAttribute(m.ao, 1));
+    geometry.setAttribute('aAxis', new THREE.BufferAttribute(m.axis, 3));
+    geometry.setAttribute('aBorn', new THREE.BufferAttribute(m.born, 1));
     geometry.setIndex(new THREE.BufferAttribute(m.index, 1));
     geometry.computeBoundingSphere();
     const dirs = (f: Float32Array) => {

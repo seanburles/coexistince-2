@@ -28,7 +28,8 @@ npm run build      # static pages, plus two server routes for live readings
 |---|---|
 | `src/body/` | How a body is grown: the shell (sites on a sphere, a Voronoi lattice, a distance field, a mesh), the bone finish, tissue, strands, the soft inner bodies, and the smaller things that grow on them |
 | `src/stage/` | The room: lights and camera, one body on a stage, the encounter between two, and the bridge they build when they join |
-| `src/model/creature.ts` | The rules that turn a place's readings into a body, each with its reason in words |
+| `src/model/creature.ts` | The rules that turn a place's readings into a body, each with its reason in words, and the chance that settles what the readings leave open (`?seed=` has the same body again; 0 is the plain one) |
+| `src/model/individual.ts` | A named specimen grown for a visitor is one of its kind, and not the same one twice |
 | `src/signals/` | The sources, read on the server, and the invented levels made from them |
 | `src/pages/api/` | `signals.json` (the exhibition's readings) and `place/[id].json` (one place's readings) |
 | `src/content/` | The named bodies and the About text, as files |
@@ -57,4 +58,4 @@ shown as simulated.
 
 - A content editor and approval route (Galley CMS is planned).
 - Deployment. The build targets Vercel.
-- The fourth body, Éntara, which is to answer to earthquakes.
+- The fifth body, Éntara, which is to answer to earthquakes.

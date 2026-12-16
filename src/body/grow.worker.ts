@@ -8,6 +8,7 @@ self.onmessage = (e: MessageEvent<{ id: number; recipe: Recipe }>) => {
   const position = g.getAttribute('position').array as Float32Array;
   const normal = g.getAttribute('normal').array as Float32Array;
   const ao = g.getAttribute('aAO').array as Float32Array;
+  const axis = g.getAttribute('aAxis').array as Float32Array, born = g.getAttribute('aBorn').array as Float32Array;
   const index = g.getIndex()!.array as Uint32Array;
   const flat = (v: { x: number; y: number; z: number }[]) => {
     const out = new Float32Array(v.length * 3);
@@ -15,6 +16,6 @@ self.onmessage = (e: MessageEvent<{ id: number; recipe: Recipe }>) => {
     return out;
   };
   const sites = flat(s.wall.sites), inner = flat(s.wall.inner);
-  const out = { id: e.data.id, position, normal, ao, index, sites, inner, depth: s.wall.depth, group: s.wall.group, ports: s.wall.ports, counts: s.counts, ms: s.ms };
-  (self as unknown as Worker).postMessage(out, [position.buffer, normal.buffer, ao.buffer, index.buffer, sites.buffer, inner.buffer, s.wall.group.buffer]);
+  const out = { id: e.data.id, position, normal, ao, axis, born, index, sites, inner, depth: s.wall.depth, group: s.wall.group, ports: s.wall.ports, counts: s.counts, ms: s.ms };
+  (self as unknown as Worker).postMessage(out, [position.buffer, normal.buffer, ao.buffer, axis.buffer, born.buffer, index.buffer, sites.buffer, inner.buffer, s.wall.group.buffer]);
 };

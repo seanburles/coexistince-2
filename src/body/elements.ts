@@ -5,11 +5,14 @@
 import * as THREE from 'three';
 import type { Skin } from './tissue';
 import { rng } from './rng';
+import { lit, TOUCH } from './light';
 
 export interface Extra {
   mesh: THREE.Object3D;
   /** how far grown it is to be, 0 to 1. It comes to this slowly: nothing grows in a moment. */
   grow: number;
+  /** say how far grown it is at this moment (a thing just planted is at nothing), from which it grows on */
+  from(now: number): void;
   step(dt: number, secs: number): void;
   dispose(): void;
 }
@@ -25,6 +28,7 @@ export function growNuclei(skin: Skin, spots: number[], colour: number, size: nu
     color: colour, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.1,
     emissive: new THREE.Color(colour).multiplyScalar(0.22), envMapIntensity: 1.3,
   });
+  lit(mat, 'small');
   const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
@@ -33,6 +37,7 @@ export function growNuclei(skin: Skin, spots: number[], colour: number, size: nu
   let g = 1;
   const self: Extra = {
     mesh, grow: 1,
+    from(now) { g = now; },
     step(dt, secs) {
       g = toward(g, self.grow, dt);
       const pos = skin.pos, nor = skin.normals();
@@ -62,25 +67,44 @@ export interface Hairs {
   wave?: number[];
   /** 0 to 1: how far it hangs under its own weight, as moss and wet threads do, and does not stand */
   hang?: number;
+  /** a band of another colour below the tip; a bead at the tip; rings along it, as on a sea slug's horns */
+  band?: number;
+  bead?: boolean;
+  ringed?: boolean;
 }
 
-/** Fine tapering hairs rooted in the skin, each curling its own way and swaying from root to tip. */
+/**
+ * Fine tapering hairs rooted in the skin, each curling its own way and swaying from root to tip.
+ *
+ * They are in water, and feel it. Each hair knows how fast its own root is going through the
+ * room, whether the body is travelling or only turning, and trails behind that: it takes the
+ * lean up over half a second and gives it back as slowly, so a body that turns draws its
+ * hairs round after it, and one that stops lets them swing on and settle. A thread that hangs
+ * hangs toward the floor of the room and not toward the foot of its body, so as the body
+ * turns over, its threads float out from it and fall back.
+ */
 export function growCilia(skin: Skin, spots: number[], colour: number, length: number, seed: number, o: Hairs = {}): Extra {
   const rand = rng(seed), n = spots.length;
-  const pos = new Float32Array(n * RINGS * SIDES * 3), nor = new Float32Array(n * RINGS * SIDES * 3), col = new Float32Array(n * RINGS * SIDES * 3);
+  // (a finger with a band, a bead or rings on it needs more of itself to draw them in)
+  const bead = !!o.bead, ringed = !!o.ringed, rings = bead || ringed || o.band !== undefined ? 14 : RINGS;
+  const belt = o.band !== undefined ? new THREE.Color(o.band) : null;
+  const pos = new Float32Array(n * rings * SIDES * 3), nor = new Float32Array(n * rings * SIDES * 3), col = new Float32Array(n * rings * SIDES * 3);
   const index: number[] = [];
   const base = new THREE.Color(colour), end = new THREE.Color(o.tip ?? colour), mix = new THREE.Color();
   const fat = o.thick ?? 0.055, hang = o.hang ?? 0;
   for (let f = 0; f < n; f++) {
-    for (let i = 0; i < RINGS; i++) {
-      const t = i / (RINGS - 1), lit = o.tip === undefined ? 0.5 + 0.75 * t : 0.8 + 0.3 * t;
+    for (let i = 0; i < rings; i++) {
+      const t = i / (rings - 1), lit = o.tip === undefined ? 0.5 + 0.75 * t : 0.8 + 0.3 * t;
       // (the tip colour comes in over the last third, as on a sea slug's fingers)
-      mix.copy(base).lerp(end, Math.min(1, Math.max(0, (t - 0.55) / 0.35)));
+      mix.copy(base);
+      // (a band sits below the tip, and then the tip colour is only the tip)
+      if (belt) mix.lerp(belt, Math.min(1, Math.max(0, (t - 0.4) / 0.12))).lerp(end, Math.min(1, Math.max(0, (t - 0.76) / 0.08)));
+      else mix.lerp(end, Math.min(1, Math.max(0, (t - 0.55) / 0.35)));
       for (let j = 0; j < SIDES; j++) {
-        const o = ((f * RINGS + i) * SIDES + j) * 3;
+        const o = ((f * rings + i) * SIDES + j) * 3;
         col[o] = mix.r * lit; col[o + 1] = mix.g * lit; col[o + 2] = mix.b * lit;
-        if (i + 1 < RINGS) {
-          const a = (f * RINGS + i) * SIDES + j, b = (f * RINGS + i) * SIDES + ((j + 1) % SIDES);
+        if (i + 1 < rings) {
+          const a = (f * rings + i) * SIDES + j, b = (f * rings + i) * SIDES + ((j + 1) % SIDES);
           index.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
         }
       }
@@ -92,6 +116,7 @@ export function growCilia(skin: Skin, spots: number[], colour: number, length: n
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setIndex(index);
   const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.6, emissive: base.clone().multiplyScalar(0.18), side: THREE.DoubleSide });
+  lit(mat, 'small');
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;
   mesh.frustumCulled = false;
@@ -102,38 +127,83 @@ export function growCilia(skin: Skin, spots: number[], colour: number, length: n
   const lean = spots.map(() => new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5));
   const N = new THREE.Vector3(), S = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3(), E = new THREE.Vector3(), P = new THREE.Vector3();
 
-  let g = 1;
+  const taper = o.tip === undefined ? 0.7 : 0.45;
+  const inv = new THREE.Matrix4(), touch = new THREE.Vector3(), away = new THREE.Vector3();
+  // where each root was in the room a frame ago, and the water going past it, as it has come to feel it
+  const was = new Float32Array(n * 3), flow = new Float32Array(n * 3), R = new THREE.Vector3(), F = new THREE.Vector3(), G = new THREE.Vector3();
+  // (a thread gives to the water far more than a hair that stands, and a fat finger hardly at all)
+  const gives = hang > 0 ? 6.5 : fat >= 0.09 ? 1.3 : 2.6;
+  let g = 1, known = false;
   const self: Extra = {
     mesh, grow: 1,
+    from(now) { g = now; },
     step(dt, secs) {
       g = toward(g, self.grow, dt);
       const sp = skin.pos, sn = skin.normals();
+      // where the visitor's pointer is, in this body's own space: hairs near it are swept from it
+      const felt = TOUCH.power > 0.01;
+      inv.copy(mesh.matrixWorld).invert();
+      if (felt) touch.copy(TOUCH.at).applyMatrix4(inv);
+      // the floor of the room, as this body has it just now; a thread hangs partly to that and partly to its body's own foot
+      G.set(0, -1, 0).transformDirection(inv).multiplyScalar(0.55);
+      G.y -= 0.45;
+      const take = dt > 0 ? 1 - Math.exp(-dt / 0.5) : 0;
       for (let f = 0; f < n; f++) {
         const v = spots[f] * 3, len = long[f] * (0.25 + 0.75 * g);
         N.set(sn[v], sn[v + 1], sn[v + 2]).normalize();
         // it bends in one plane: from straight out toward the side it leans to
         S.copy(lean[f]).addScaledVector(N, -lean[f].dot(N)).normalize();
+        let swept = 0;
+        if (felt) {
+          away.set(sp[v] - touch.x, sp[v + 1] - touch.y, sp[v + 2] - touch.z);
+          swept = TOUCH.power * Math.exp(-away.lengthSq() / 0.1);
+          if (swept > 0.01) S.lerp(away.addScaledVector(N, -away.dot(N)).normalize(), Math.min(1, swept * 1.4)).normalize();
+        }
         W.crossVectors(N, S);
         if (hang > 0 && W.lengthSq() < 1e-6) W.set(1, 0, 0);
         P.set(sp[v], sp[v + 1], sp[v + 2]).addScaledVector(N, -len * 0.06);
-        const step = len / (RINGS - 1);
-        for (let i = 0; i < RINGS; i++) {
-          const t = i / (RINGS - 1);
-          const bend = (curl[f] + 0.55 * Math.sin(secs * pace[f] + phase[f] - t * 2.4)) * t;
+        // how its root is going through the room, and so how the water goes past it
+        {
+          const o = f * 3;
+          R.set(sp[v], sp[v + 1], sp[v + 2]).applyMatrix4(mesh.matrixWorld);
+          if (known && dt > 0) {
+            let vx = (was[o] - R.x) / dt, vy = (was[o + 1] - R.y) / dt, vz = (was[o + 2] - R.z) / dt;
+            const sp2 = vx * vx + vy * vy + vz * vz;
+            // (a body that is set down somewhere else has not swum there: nothing is felt of that)
+            if (sp2 > 64) vx = vy = vz = 0;
+            else if (sp2 > 0.36) { const k = 0.6 / Math.sqrt(sp2); vx *= k; vy *= k; vz *= k; }
+            flow[o] += (vx - flow[o]) * take; flow[o + 1] += (vy - flow[o + 1]) * take; flow[o + 2] += (vz - flow[o + 2]) * take;
+          }
+          was[o] = R.x; was[o + 1] = R.y; was[o + 2] = R.z;
+          const l = Math.hypot(flow[o], flow[o + 1], flow[o + 2]);
+          if (l > 1e-5) F.set(flow[o], flow[o + 1], flow[o + 2]).transformDirection(inv).multiplyScalar(Math.min(1.5, l * gives)); else F.set(0, 0, 0);
+        }
+        const step = len / (rings - 1);
+        for (let i = 0; i < rings; i++) {
+          const t = i / (rings - 1);
+          const bend = (curl[f] + 0.55 * Math.sin(secs * pace[f] + phase[f] - t * 2.4) + 1.3 * swept) * t;
           D.copy(N).multiplyScalar(Math.cos(bend)).addScaledVector(S, Math.sin(bend));
           // a hanging thread leaves as it is rooted and is straight down by its end, swinging a little
-          if (hang > 0) { D.multiplyScalar(1 - hang * Math.min(1, t * 2.2)); D.y -= hang * Math.min(1, t * 2.2); D.x += 0.1 * hang * t * Math.sin(secs * 0.7 + phase[f]); D.normalize(); }
+          if (hang > 0) { D.multiplyScalar(1 - hang * Math.min(1, t * 2.2)).addScaledVector(G, hang * Math.min(1, t * 2.2)); D.x += 0.1 * hang * t * Math.sin(secs * 0.7 + phase[f]); }
+          // and it trails in the water going past it, more toward its end
+          D.addScaledVector(F, Math.min(1, t * 1.6));
+          if (D.lengthSq() < 1e-6) D.copy(N);
+          D.normalize();
           if (i > 0) P.addScaledVector(D, step);
           E.crossVectors(D, W);
-          const r = len * fat * Math.pow(1 - t, o.tip === undefined ? 0.7 : 0.45) + len * 0.005;
+          let r = len * fat * Math.pow(1 - t, taper) + len * 0.005;
+          // a bead: the finger keeps its width, swells just short of its end, and closes
+          if (bead) r = len * fat * ((0.5 + 0.5 * (1 - t)) + 0.85 * Math.exp(-(((t - 0.88) / 0.075) ** 2))) * (i === rings - 1 ? 0.2 : 1);
+          if (ringed && i > 0 && i < rings - 2) r *= i % 2 ? 1.2 : 0.86;
           for (let j = 0; j < SIDES; j++) {
-            const a = (j / SIDES) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), o = ((f * RINGS + i) * SIDES + j) * 3;
+            const a = (j / SIDES) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), o = ((f * rings + i) * SIDES + j) * 3;
             const nx = W.x * ca + E.x * sa, ny = W.y * ca + E.y * sa, nz = W.z * ca + E.z * sa;
             pos[o] = P.x + nx * r; pos[o + 1] = P.y + ny * r; pos[o + 2] = P.z + nz * r;
             nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz;
           }
         }
       }
+      known = true;
       geo.getAttribute('position').needsUpdate = true;
       geo.getAttribute('normal').needsUpdate = true;
     },
@@ -142,52 +212,170 @@ export function growCilia(skin: Skin, spots: number[], colour: number, length: n
   return self;
 }
 
-/**
- * Fungus: small caps on stalks, standing out from whatever they are rooted in, in clumps.
- * They fruit as far as they are grown: after a wet week they are out, in a dry one they are pins.
- */
-export function growFungus(skin: Skin, spots: number[], colour: number, size: number, seed: number): Extra {
+/** Suckers: small cups seated in the skin, rim outward, each opening and closing a little in its own time. */
+export function growSuckers(skin: Skin, spots: number[], colour: number, size: number, seed: number, rim?: number): Extra {
   const rand = rng(seed);
-  // one cap, turned from a profile: a stalk, a skirt under the cap, and a dome over it
-  const profile: [number, number, number][] = [
-    [0.1, 0, 0.5], [0.075, 0.55, 0.62], [0.09, 0.7, 0.7], [0.5, 0.66, 0.32], [0.56, 0.74, 0.8], [0.46, 0.9, 0.95], [0.26, 1.02, 1.05], [0, 1.07, 1.1],
-  ];
-  const T = 10, pos: number[] = [], col: number[] = [], index: number[] = [];
-  const cap = new THREE.Color(colour), pale = new THREE.Color(0xf3ead8);
-  profile.forEach(([r, y, k], i) => {
+  // a cup turned from its profile: a raised lip round a hollow
+  const geo = new THREE.LatheGeometry([[0.001, 0.03], [0.3, 0.05], [0.5, 0.17], [0.68, 0.36], [0.85, 0.43], [1, 0.31], [1.06, 0.1], [1, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 14);
+  const at = geo.getAttribute('position'), col = new Float32Array(at.count * 3);
+  const deep = new THREE.Color(colour).multiplyScalar(0.35), lip = new THREE.Color(rim ?? colour), c = new THREE.Color();
+  for (let i = 0; i < at.count; i++) {
+    const r = Math.hypot(at.getX(i), at.getZ(i));
+    c.copy(deep).lerp(lip, Math.min(1, Math.max(0, (r - 0.35) / 0.45)));
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.24, clearcoat: 0.9, clearcoatRoughness: 0.15, side: THREE.DoubleSide, emissive: lip.clone().multiplyScalar(0.12) });
+  lit(mat, 'small');
+  const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  const big = spots.map(() => size * (0.5 + 0.7 * rand())), phase = spots.map(() => rand() * 6.28);
+  const up = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3(), q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), m = new THREE.Matrix4();
+  let g = 1;
+  const self: Extra = {
+    mesh, grow: 1,
+    from(now) { g = now; },
+    step(dt, secs) {
+      g = toward(g, self.grow, dt);
+      const pos = skin.pos, nor = skin.normals();
+      spots.forEach((v, i) => {
+        const out = Math.min(1, Math.max(0, (g - (i / spots.length) * 0.7) * 4));
+        // it opens wide and flat, then draws in and stands up
+        const open = Math.sin(secs * 0.9 + phase[i]), r = big[i] * out + 1e-5, o = v * 3;
+        N.set(nor[o], nor[o + 1], nor[o + 2]).normalize();
+        q.setFromUnitVectors(up, N);
+        m.compose(P.set(pos[o], pos[o + 1], pos[o + 2]).addScaledVector(N, -r * 0.04), q, S.set(r * (1 + 0.12 * open), r * (1 - 0.22 * open), r * (1 + 0.12 * open)));
+        mesh.setMatrixAt(i, m);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+    dispose() { geo.dispose(); mat.dispose(); },
+  };
+  return self;
+}
+
+export type FungusForm = 'cap' | 'parasol' | 'bell' | 'funnel' | 'shelf' | 'coral';
+
+// Each fruiting body that is turned from a profile: rings of [how wide, how high, how light], from the foot up.
+// The first `stalk` rings are stalk (pale); the rest take the cap's colour. `ruffle` waves the rim.
+const TURNED: Record<Exclude<FungusForm, 'shelf' | 'coral'>, { rings: [number, number, number][]; stalk: number; ruffle?: number }> = {
+  // a stalk, a skirt under the cap, and a dome over it
+  cap: { stalk: 3, rings: [[0.1, 0, 0.5], [0.075, 0.55, 0.62], [0.09, 0.7, 0.7], [0.5, 0.66, 0.32], [0.56, 0.74, 0.8], [0.46, 0.9, 0.95], [0.26, 1.02, 1.05], [0, 1.07, 1.1]] },
+  // tall and thin, with a ring on the stalk and a wide flat cap with a dark boss
+  parasol: { stalk: 5, rings: [[0.07, 0, 0.5], [0.045, 0.42, 0.62], [0.085, 0.47, 0.8], [0.045, 0.52, 0.64], [0.05, 0.76, 0.7], [0.6, 0.71, 0.3], [0.66, 0.76, 0.85], [0.5, 0.85, 1], [0.2, 0.92, 1.05], [0.08, 0.99, 0.62], [0, 1, 0.55]] },
+  // a narrow bonnet on a hair of a stalk
+  bell: { stalk: 3, rings: [[0.035, 0, 0.5], [0.028, 0.5, 0.62], [0.034, 0.56, 0.66], [0.25, 0.4, 0.3], [0.27, 0.48, 0.74], [0.22, 0.72, 0.92], [0.13, 0.93, 1.02], [0.05, 1.03, 1.08], [0, 1.05, 1.08]] },
+  // a trumpet: its gills run down its outside, and its rim is waved
+  funnel: { stalk: 2, ruffle: 0.13, rings: [[0.07, 0, 0.62], [0.06, 0.3, 0.72], [0.11, 0.5, 0.5], [0.32, 0.76, 0.42], [0.52, 0.95, 0.85], [0.58, 1, 1.05], [0.42, 0.93, 0.9], [0.15, 0.8, 0.55], [0, 0.76, 0.4]] },
+};
+
+function turned(form: keyof typeof TURNED, cap: THREE.Color) {
+  const { rings, stalk, ruffle = 0 } = TURNED[form], T = 12, pos: number[] = [], col: number[] = [], index: number[] = [];
+  const pale = new THREE.Color(0xf3ead8);
+  rings.forEach(([r, y, k], i) => {
     for (let j = 0; j < T; j++) {
-      const a = (j / T) * Math.PI * 2;
-      pos.push(Math.cos(a) * r, y, Math.sin(a) * r);
-      // pale stalk, dark gills under the cap, the cap's own colour above
-      const c = i < 3 ? pale.clone().multiplyScalar(k) : cap.clone().multiplyScalar(k);
+      const a = (j / T) * Math.PI * 2, wave = i >= stalk ? 1 + ruffle * Math.sin(a * 5 + 1) * (r > 0.3 ? 1 : 0.3) : 1;
+      pos.push(Math.cos(a) * r * wave, y + (i >= stalk ? ruffle * 0.3 * r * Math.sin(a * 5 + 1) : 0), Math.sin(a) * r * wave);
+      const c = (i < stalk ? pale : cap).clone().multiplyScalar(k);
       col.push(c.r, c.g, c.b);
-      if (i + 1 < profile.length) {
-        const p = i * T + j, q = i * T + ((j + 1) % T);
-        index.push(p, p + T, q, q, p + T, q + T);
-      }
+      if (i + 1 < rings.length) { const p = i * T + j, q = i * T + ((j + 1) % T); index.push(p, p + T, q, q, p + T, q + T); }
     }
   });
+  return { pos, col, index };
+}
+
+/** A bracket: a fan standing straight out of what it grows on, thick at its root and thin at its lobed rim, with rings on top and gills beneath. */
+function shelf(cap: THREE.Color) {
+  const A = 22, R = 7, spread = 1.45, pos: number[] = [], col: number[] = [], index: number[] = [];
+  const rim = cap.clone().lerp(new THREE.Color(0xfff1c8), 0.55), gill = cap.clone().lerp(new THREE.Color(0xf6ecd8), 0.75);
+  for (let i = 0; i <= A; i++) {
+    const th = (i / A - 0.5) * 2 * spread, edge = 1 + 0.1 * Math.cos(th * 5.4) + 0.03 * Math.sin(th * 11 + 1);
+    // (top from the root out to the rim, then back underneath)
+    for (let k = 0; k < 2 * (R + 1); k++) {
+      const under = k > R, rho = (under ? 2 * R + 1 - k : k) / R, r = 0.04 + 0.62 * rho * edge;
+      const top = 0.15 * (1 - rho * rho) - 0.06 * rho * rho * rho + rho * rho * (0.06 * Math.sin(th * 7.3) + 0.035 * Math.sin(th * 13.1 + 2));
+      const z = under ? top - 0.17 * (1 - 0.86 * rho) - (i % 2 ? 0.02 : 0) * Math.sin(Math.PI * Math.min(1, rho)) : top;
+      pos.push(Math.sin(th) * r, Math.cos(th) * r - 0.04, z);
+      const c = under ? gill.clone().multiplyScalar(i % 2 ? 0.62 : 0.95) : cap.clone().lerp(rim, Math.pow(rho, 2.2)).multiplyScalar(0.8 + 0.2 * Math.sin(rho * 21 + Math.sin(th * 3) * 1.5));
+      col.push(c.r, c.g, c.b);
+      if (i < A && k + 1 < 2 * (R + 1)) { const p = i * 2 * (R + 1) + k, q = p + 2 * (R + 1); index.push(p, q, p + 1, p + 1, q, q + 1); }
+    }
+  }
+  return { pos, col, index };
+}
+
+/** Coral fungus: three trunks that fork, and fork again at their tips. */
+function coral(cap: THREE.Color) {
+  const pos: number[] = [], col: number[] = [], index: number[] = [], S = 5;
+  let seed = 7;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const foot = cap.clone().multiplyScalar(0.7), tip = cap.clone().lerp(new THREE.Color(0xfff3dc), 0.6);
+  const U = new THREE.Vector3(), W = new THREE.Vector3(), c = new THREE.Color();
+  const seg = (a: THREE.Vector3, b: THREE.Vector3, ra: number, rb: number) => {
+    const d = b.clone().sub(a).normalize(), at = pos.length / 3;
+    U.crossVectors(d, Math.abs(d.y) < 0.9 ? W.set(0, 1, 0) : W.set(1, 0, 0)).normalize();
+    W.crossVectors(d, U);
+    for (const [p, r] of [[a, ra], [b, rb]] as [THREE.Vector3, number][]) for (let k = 0; k < S; k++) {
+      const an = (k / S) * Math.PI * 2;
+      pos.push(p.x + (U.x * Math.cos(an) + W.x * Math.sin(an)) * r, p.y + (U.y * Math.cos(an) + W.y * Math.sin(an)) * r, p.z + (U.z * Math.cos(an) + W.z * Math.sin(an)) * r);
+      c.copy(foot).lerp(tip, Math.min(1, p.y * p.y));
+      col.push(c.r, c.g, c.b);
+    }
+    for (let k = 0; k < S; k++) { const p = at + k, q = at + ((k + 1) % S); index.push(p, p + S, q, q, p + S, q + S); }
+  };
+  const grow = (p: THREE.Vector3, d: THREE.Vector3, len: number, r: number, depth: number) => {
+    let cur = p;
+    for (let k = 0; k < 2; k++) {
+      d = d.clone().add(new THREE.Vector3((rnd() - 0.5) * 0.3, 0.22, (rnd() - 0.5) * 0.3)).normalize();
+      const next = cur.clone().addScaledVector(d, len / 2);
+      seg(cur, next, r * (1 - 0.12 * k), r * (0.88 - 0.12 * k));
+      cur = next;
+    }
+    const kids = 2 + (rnd() < 0.3 ? 1 : 0), turn = rnd() * 6.283, u = new THREE.Vector3(-d.y, d.x, 0.001).normalize(), w = new THREE.Vector3().crossVectors(d, u);
+    for (let k = 0; k < kids; k++) {
+      const a = turn + (k / kids) * 6.283, nd = d.clone().addScaledVector(u, Math.cos(a) * 0.5).addScaledVector(w, Math.sin(a) * 0.5).normalize();
+      if (depth === 0) seg(cur, cur.clone().addScaledVector(nd, len * 0.42), r * 0.62, r * 0.12); else grow(cur, nd, len * 0.74, r * 0.7, depth - 1);
+    }
+  };
+  for (let t = 0; t < 3; t++) { const a = (t / 3) * 6.283 + 0.4; grow(new THREE.Vector3(Math.cos(a) * 0.03, 0, Math.sin(a) * 0.03), new THREE.Vector3(Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3).normalize(), 0.42, 0.06, 1); }
+  return { pos, col, index };
+}
+
+/**
+ * Fungus: fruiting bodies standing out from whatever they are rooted in, in clumps. They
+ * fruit as far as they are grown: after a wet week they are out, in a dry one they are pins.
+ * `form` is the kind: caps on stalks, parasols, bonnets, trumpets, brackets, or coral.
+ */
+export function growFungus(skin: Skin, spots: number[], colour: number, size: number, seed: number, form: FungusForm = 'cap'): Extra {
+  const rand = rng(seed);
+  const cap = new THREE.Color(colour);
+  const { pos, col, index } = form === 'shelf' ? shelf(cap) : form === 'coral' ? coral(cap) : turned(form, cap);
+  // (a bracket is wider than a cap is, and coral taller)
+  const large = form === 'shelf' ? 1.35 : form === 'coral' ? 1.5 : form === 'bell' ? 0.85 : 1;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(index);
   geo.computeVertexNormals();
-  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, sheen: 0.8, sheenColor: cap, emissive: cap.clone().multiplyScalar(0.16) });
+  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, sheen: 0.8, sheenColor: cap, emissive: cap.clone().multiplyScalar(0.16), side: form === 'shelf' || form === 'funnel' ? THREE.DoubleSide : THREE.FrontSide });
+  lit(mat, 'small');
   const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
-  const big = spots.map(() => size * (0.45 + 0.75 * rand())), tilt = spots.map(() => new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.5));
-  const up = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3(), q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), m = new THREE.Matrix4();
+  const big = spots.map(() => size * large * (0.45 + 0.75 * rand())), tilt = spots.map(() => new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(form === 'shelf' ? 0.25 : 0.5)), roll = spots.map(() => rand() * Math.PI * 2);
+  const up = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3(), q = new THREE.Quaternion(), r = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), m = new THREE.Matrix4();
   let g = 1;
   const self: Extra = {
     mesh, grow: 1,
+    from(now) { g = now; },
     step(dt, secs) {
       g = toward(g, self.grow, dt);
       const sp = skin.pos, sn = skin.normals();
       spots.forEach((v, i) => {
         const o = v * 3;
         N.set(sn[o], sn[o + 1], sn[o + 2]).add(tilt[i]).normalize();
-        q.setFromUnitVectors(up, N);
+        q.setFromUnitVectors(up, N).multiply(r.setFromAxisAngle(up, roll[i]));
         // a pin first, then the stalk lengthens and the cap opens
         const out = Math.min(1, Math.max(0.12, (g - (i / spots.length) * 0.5) * 2.2));
         const h = big[i] * out, w = big[i] * (0.35 + 0.65 * out * out) * (1 + 0.03 * Math.sin(secs * 0.8 + i));
@@ -230,6 +418,7 @@ export function growVines(routes: THREE.Vector3[][], colour: number, tip: number
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setIndex(index);
   const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.7, sheen: 0.5, sheenColor: end, emissive: base.clone().multiplyScalar(0.12) });
+  lit(mat, 'small');
   const stems = new THREE.Mesh(geo, mat);
   stems.castShadow = stems.receiveShadow = true;
   stems.frustumCulled = false;
@@ -241,6 +430,7 @@ export function growVines(routes: THREE.Vector3[][], colour: number, tip: number
   });
   const budGeo = new THREE.IcosahedronGeometry(1, 2);
   const budMat = new THREE.MeshPhysicalMaterial({ color: tip, roughness: 0.2, clearcoat: 1, emissive: end.clone().multiplyScalar(0.3) });
+  lit(budMat, 'small');
   const beads = new THREE.InstancedMesh(budGeo, budMat, Math.max(1, buds.length));
   beads.castShadow = true;
   beads.frustumCulled = false;
@@ -259,6 +449,7 @@ export function growVines(routes: THREE.Vector3[][], colour: number, tip: number
   };
   const self: Extra = {
     mesh: group, grow: 1,
+    from(now) { g = now; },
     step(dt, secs) {
       g = toward(g, self.grow, dt);
       for (let f = 0; f < n; f++) {
@@ -397,6 +588,7 @@ export function growMist(at: (d: THREE.Vector3, s: number, out: THREE.Vector3) =
   let g = 0;
   const self: Extra = {
     mesh, grow: 0,
+    from(now) { g = now; },
     step(dt, secs) {
       // (unlike the rest, mist may be wholly gone)
       g += (Math.min(1, Math.max(0, self.grow)) - g) * (1 - Math.exp(-dt / 4));

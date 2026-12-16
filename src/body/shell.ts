@@ -29,6 +29,23 @@ export interface Form {
   open: number;
   /** how much of the near end is left open as well; left out, none. A form open at both ends is a sleeve. */
   base?: number;
+  // What follows makes other kinds of body out of the same ball. All of it may be left out.
+  /** how far the folds wind round the body as they run along it; left out, a little */
+  spiral?: number;
+  /** a waist drawn in round the body (above 0) or a belt standing out from it (below), and where along it, -1 to 1 */
+  waist?: number;
+  waistAt?: number;
+  /** how many beads the body is drawn into along its length, and how deep the necks between them go */
+  beads?: number;
+  bead?: number;
+  /** its two ends pressed in (above 0), as an apple's are, or drawn out to points (below), as a spindle's */
+  dimple?: number;
+  /** limbs standing out from it every way: how many, how far, and how narrow (the higher, the narrower) */
+  arms?: number;
+  armReach?: number;
+  armSharp?: number;
+  /** a slow S along its length */
+  sway?: number;
 }
 
 export interface Recipe {
@@ -52,6 +69,10 @@ export interface Recipe {
   reach: number;
   /** where the spines gather: 1 at the top, as peaks; -1 at the base, as roots; 0 or left out, all round */
   crown?: number;
+  /** how the cells are laid out: scattered (0 or left out), or toward 1 in the turning rows of a seed head */
+  order?: number;
+  /** how unlike in size the cells are from one patch of the wall to the next; left out, a little */
+  mixed?: number;
   form: Form;
   /** how finely the field is sampled along the body's longest side */
   res: number;
@@ -126,13 +147,45 @@ const SEG = 7;
 export function former(form: Form, seed: number) {
   const [sx, sy, sz] = form.stretch;
   const phase = (seed % 97) * 0.37;
-  const radius = (d: THREE.Vector3) => {
+  const wind = form.spiral ?? 1.4;
+  // its limbs, where it has them: spread evenly every way, and the whole set turned as the seed has it
+  const limbs: THREE.Vector3[] = [];
+  if (form.arms && form.armReach) {
+    const pick = rng(seed + 977), turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(pick() * 6.283, pick() * 6.283, pick() * 6.283));
+    for (let i = 0; i < form.arms; i++) {
+      const y = form.arms === 1 ? 1 : 1 - (2 * (i + 0.5)) / form.arms, c = Math.sqrt(1 - y * y), a = i * 2.399963;
+      limbs.push(new THREE.Vector3(Math.cos(a) * c, y, Math.sin(a) * c).applyQuaternion(turn));
+    }
+  }
+  const sharp = form.armSharp ?? 6;
+  const plain = (d: THREE.Vector3) => {
     const az = Math.atan2(d.z, d.x);
     const band = Math.pow(Math.max(0, 1 - d.y * d.y), 0.6);
     const uneven = 0.72 + 0.28 * noise3(Math.cos(az) * 1.3 + 7, Math.sin(az) * 1.3 + 7, 0.5, seed);
-    const lobe = form.lobes > 0 ? Math.cos(form.lobes * az + phase + d.y * 1.4) * band * uneven : 0;
-    return 1 + form.fold * lobe + form.bump * noise3(d.x * 1.6 + 11, d.y * 1.6 + 11, d.z * 1.6 + 11, seed + 1);
+    const lobe = form.lobes > 0 ? Math.cos(form.lobes * az + phase + d.y * wind) * band * uneven : 0;
+    let r = 1 + form.fold * lobe + form.bump * noise3(d.x * 1.6 + 11, d.y * 1.6 + 11, d.z * 1.6 + 11, seed + 1);
+    if (form.waist) { const t = (d.y - (form.waistAt ?? 0)) / 0.36; r *= 1 - form.waist * Math.exp(-t * t); }
+    if (form.beads && form.bead) r *= 1 - form.bead * (0.5 + 0.5 * Math.cos(form.beads * Math.PI * (d.y + 1)));
+    if (form.dimple) r *= 1 - form.dimple * Math.pow(Math.abs(d.y), 2.5);
+    if (limbs.length) {
+      let most = 0;
+      for (const l of limbs) { const c = d.dot(l); if (c > most) most = c; }
+      r *= 1 + form.armReach! * Math.pow(most, sharp);
+    }
+    return Math.max(0.2, r);
   };
+  // (a body drawn into limbs or beads holds about as much as the ball it was made from, and never reaches out of the room)
+  let fit = 1;
+  if (form.waist || form.bead || form.dimple || limbs.length) {
+    const d = new THREE.Vector3();
+    let cube = 0, most = 0;
+    for (let i = 0; i < 500; i++) {
+      const y = 1 - (2 * (i + 0.5)) / 500, c = Math.sqrt(1 - y * y), a = i * 2.399963, r = plain(d.set(Math.cos(a) * c, y, Math.sin(a) * c));
+      cube += r * r * r; most = Math.max(most, r);
+    }
+    fit = Math.min(1 / Math.cbrt(cube / 500), 1.7 / most);
+  }
+  const radius = (d: THREE.Vector3) => plain(d) * fit;
   /** a point `rr` out from the middle along `d`, after the form has been applied */
   const put = (d: THREE.Vector3, rr: number, out: THREE.Vector3) => {
     let x = d.x * rr * sx;
@@ -144,7 +197,7 @@ export function former(form: Form, seed: number) {
     const a = form.twist * u, ca = Math.cos(a), sa = Math.sin(a);
     const tx = x * ca - z * sa;
     z = x * sa + z * ca;
-    x = tx + form.bend * u * u;
+    x = tx + form.bend * u * u + (form.sway ? form.sway * Math.sin(u * Math.PI) : 0);
     return out.set(x, y, z);
   };
   const place = (d: THREE.Vector3, s: number, lift: number, out: THREE.Vector3) => put(d, radius(d) * s + lift, out);
@@ -166,6 +219,23 @@ function scatter(n: number, rand: Rand, dense: (d: THREE.Vector3) => number): TH
       if (out[i].distanceToSquared(d) < m * m) { ok = false; break; }
     }
     if (ok) { out.push(d); gap.push(g); }
+  }
+  return out;
+}
+
+/**
+ * Points on a ball in the turning rows of a seed head, each a golden angle round from the last:
+ * a wall laid out so is all one size of cell, in spirals. `order` (0..1) is how strictly the
+ * rows are kept; `grade` crowds them toward one end.
+ */
+function rows(n: number, rand: Rand, order: number, grade: number): THREE.Vector3[] {
+  const out: THREE.Vector3[] = [], loose = (1 - order) * 0.5 * Math.sqrt((4 * Math.PI) / n);
+  const turn = rand() * Math.PI * 2;
+  for (let i = 0; i < n; i++) {
+    let y = 1 - (2 * (i + 0.5)) / n;
+    y += 0.42 * grade * (1 - y * y);
+    const c = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.399963 + turn;
+    out.push(new THREE.Vector3(Math.cos(a) * c + (rand() - 0.5) * loose, y + (rand() - 0.5) * loose, Math.sin(a) * c + (rand() - 0.5) * loose).normalize());
   }
   return out;
 }
@@ -219,13 +289,13 @@ function network(R: Recipe) {
   const ribs: Rib[] = [];
   const dense = (d: THREE.Vector3) => {
     const along = 1 + R.grade * 1.6 * d.y;
-    const patch = 1 + 0.55 * noise3(d.x * 2.3 + 3, d.y * 2.3 + 3, d.z * 2.3 + 3, R.seed + 5);
+    const patch = 1 + (R.mixed ?? 0.55) * noise3(d.x * 2.3 + 3, d.y * 2.3 + 3, d.z * 2.3 + 3, R.seed + 5);
     return Math.max(0.3, along * patch);
   };
 
   const joined: [number, number][] = [];
   const ports: number[] = [];
-  const outer = scatter(R.cells, rand, dense);
+  const outer = R.order ? rows(R.cells, rand, Math.min(1, R.order), R.grade) : scatter(R.cells, rand, dense);
   wall(outer, 1, nodes, ribs, 0);
   const outerNodes = nodes.length, outerRibs = ribs.length;
   let inner: THREE.Vector3[] = [];
@@ -538,6 +608,93 @@ function shade(F: Field, pos: Float32Array, nor: Float32Array): Float32Array {
   return out;
 }
 
+/**
+ * The order the lattice grows in. It starts at its lowest junction and runs out along the
+ * ribs, each junction reached by the shortest way to it. For every point of the skin this
+ * gives the point on the middle line of its rib that it thickens out from (`axis`), and
+ * when the growing reaches it, from 0 at the start to 1 at the last tip (`born`).
+ */
+function growth(nodes: Node[], ribs: Rib[], all: Line[], position: Float32Array) {
+  // how long each rib is, and how far along it each of its points lies
+  const far: Float32Array[] = all.map((L) => {
+    const f = new Float32Array(L.n);
+    for (let i = 1; i < L.n; i++) f[i] = f[i - 1] + Math.hypot(L.p[i * 3] - L.p[i * 3 - 3], L.p[i * 3 + 1] - L.p[i * 3 - 2], L.p[i * 3 + 2] - L.p[i * 3 - 1]);
+    return f;
+  });
+  const reach = new Float64Array(nodes.length).fill(Infinity), low = new Float64Array(nodes.length).fill(Infinity);
+  const at: number[][] = nodes.map(() => []);
+  ribs.forEach((e, i) => {
+    at[e.a].push(i); at[e.b].push(i);
+    low[e.a] = Math.min(low[e.a], all[i].p[1]); low[e.b] = Math.min(low[e.b], all[i].p[(all[i].n - 1) * 3 + 1]);
+  });
+  // from the lowest junction outward; a part that no rib joins to the rest starts later, from its own lowest
+  let most = 0;
+  for (;;) {
+    let root = -1;
+    for (let i = 0; i < nodes.length; i++) if (reach[i] === Infinity && at[i].length > 0 && (root < 0 || low[i] < low[root])) root = i;
+    if (root < 0) break;
+    reach[root] = most * 0.3;
+    const open = new Set<number>([root]);
+    while (open.size > 0) {
+      let u = -1;
+      for (const k of open) if (u < 0 || reach[k] < reach[u]) u = k;
+      open.delete(u);
+      for (const i of at[u]) {
+        const v = ribs[i].a === u ? ribs[i].b : ribs[i].a, d = reach[u] + far[i][all[i].n - 1];
+        if (d < reach[v]) { reach[v] = d; open.add(v); }
+      }
+    }
+    for (let i = 0; i < nodes.length; i++) if (reach[i] !== Infinity) most = Math.max(most, reach[i]);
+  }
+  most = Math.max(most, 1e-6);
+  // when the growing reaches each point of each rib: from whichever end it comes to first
+  const when: Float32Array[] = all.map((L, i) => {
+    const w = new Float32Array(L.n), len = far[i][L.n - 1];
+    for (let k = 0; k < L.n; k++) w[k] = Math.min(reach[ribs[i].a] + far[i][k], reach[ribs[i].b] + len - far[i][k]) / most;
+    return w;
+  });
+  // the points of every rib, kept by where they are, so the nearest to a point of the skin is found without looking at them all
+  const H = 0.07, cells = new Map<number, number[]>();
+  const key = (x: number, y: number, z: number) => ((Math.floor(x / H) + 512) * 1024 + Math.floor(y / H) + 512) * 1024 + Math.floor(z / H) + 512;
+  all.forEach((L, i) => {
+    for (let k = 0; k < L.n; k++) {
+      const c = key(L.p[k * 3], L.p[k * 3 + 1], L.p[k * 3 + 2]);
+      let list = cells.get(c);
+      if (!list) cells.set(c, (list = []));
+      list.push(i * 32 + k);
+    }
+  });
+  const n = position.length / 3, axis = new Float32Array(n * 3), born = new Float32Array(n);
+  for (let v = 0; v < n; v++) {
+    const x = position[v * 3], y = position[v * 3 + 1], z = position[v * 3 + 2];
+    let best = -1, near = Infinity;
+    for (let ring = 1; ring <= 3 && best < 0; ring++) {
+      for (let a = -ring; a <= ring; a++) for (let b = -ring; b <= ring; b++) for (let c = -ring; c <= ring; c++) {
+        const list = cells.get(key(x + a * H, y + b * H, z + c * H));
+        if (!list) continue;
+        for (const id of list) {
+          const L = all[id >> 5], k = id & 31, d = (L.p[k * 3] - x) ** 2 + (L.p[k * 3 + 1] - y) ** 2 + (L.p[k * 3 + 2] - z) ** 2;
+          if (d < near) { near = d; best = id; }
+        }
+      }
+    }
+    if (best < 0) { axis[v * 3] = x; axis[v * 3 + 1] = y; axis[v * 3 + 2] = z; born[v] = 1; continue; }
+    // the nearest place on the two stretches of the rib that meet at that point
+    const i = best >> 5, k = best & 31, L = all[i];
+    let ax = L.p[k * 3], ay = L.p[k * 3 + 1], az = L.p[k * 3 + 2], w = when[i][k], d2 = near;
+    for (const j of [k - 1, k]) {
+      if (j < 0 || j + 1 >= L.n) continue;
+      const px = L.p[j * 3], py = L.p[j * 3 + 1], pz = L.p[j * 3 + 2], qx = L.p[j * 3 + 3] - px, qy = L.p[j * 3 + 4] - py, qz = L.p[j * 3 + 5] - pz;
+      const u = Math.min(1, Math.max(0, ((x - px) * qx + (y - py) * qy + (z - pz) * qz) / Math.max(1e-9, qx * qx + qy * qy + qz * qz)));
+      const cx = px + qx * u, cy = py + qy * u, cz = pz + qz * u, d = (cx - x) ** 2 + (cy - y) ** 2 + (cz - z) ** 2;
+      if (d <= d2) { d2 = d; ax = cx; ay = cy; az = cz; w = when[i][j] + (when[i][j + 1] - when[i][j]) * u; }
+    }
+    axis[v * 3] = ax; axis[v * 3 + 1] = ay; axis[v * 3 + 2] = az;
+    born[v] = w;
+  }
+  return { axis, born };
+}
+
 export function growShell(R: Recipe): Shell {
   const t0 = performance.now();
   const net = network(R);
@@ -555,6 +712,9 @@ export function growShell(R: Recipe): Shell {
   geometry.computeBoundingSphere();
   const t3 = performance.now();
   geometry.setAttribute('aAO', new THREE.BufferAttribute(shade(field, skin.position, geometry.getAttribute('normal').array as Float32Array), 1));
+  const grown = growth(net.nodes, net.ribs, all, skin.position);
+  geometry.setAttribute('aAxis', new THREE.BufferAttribute(grown.axis, 3));
+  geometry.setAttribute('aBorn', new THREE.BufferAttribute(grown.born, 1));
   const t4 = performance.now();
 
   return {

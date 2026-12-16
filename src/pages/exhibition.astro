@@ -1,49 +1,77 @@
 ---
 // The exhibition: two bodies in a dark, liquid room, living by what the world is doing, and
-// now and then meeting. Presence shows it. Data points out what is going on. Origin says
-// where each reading comes from. Museum mode leaves only the room and its captions.
+// now and then meeting. Which two is different each visit, and what they can be to one
+// another depends on what each carries and what each is short of. Presence shows it. Data
+// points out what is going on. Origin says where each reading comes from. Museum mode
+// leaves only the room and its captions.
 import { getCollection } from 'astro:content';
 import Site from '../layouts/Site.astro';
+import Lights from '../components/Lights.astro';
 import { REPLAYS } from '../signals/replays';
+import { STUFF } from '../body/flow';
 
-const all = await getCollection('specimens');
-const pair = ['orilia', 'maevia'].map((id) => all.find((e) => e.id === id)!);
-const sims = ['Pressure', 'Room'];
+const all = (await getCollection('specimens')).filter((e) => e.data.inner !== 'none').sort((x, y) => x.data.order - y.data.order);
+// the readings each is shown with: the one it answers to first
+const READS: Record<string, string[]> = { rain: ['rain'], tide: ['tide'], moon: ['moon'], humidity: ['humidity', 'wind'], quake: ['quake'] };
+const cast = all.map((e) => ({
+  id: e.id, name: e.data.name, signal: e.data.signal, reading: e.data.reading, inner: e.data.inner,
+  recipe: e.data.recipe, look: e.data.look, carries: e.data.carries, needs: e.data.needs, gives: e.data.gives ?? null,
+  harmed: e.data.harmed, reaches: e.data.reaches, hunts: e.data.hunts,
+}));
+const pairs = all.flatMap((x, i) => all.slice(i + 1).map((y) => ({ id: `${x.id}-${y.id}`, name: `${x.data.name} × ${y.data.name}` })));
+const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.name} carries it`]));
 ---
 
-<Site title="Exhibition" description="Two bodies in a dark, liquid room. Real rain, a real tide and the moon decide whether they draw back, pass a little, exchange, join into one skeleton, or leave a bud." bare>
+<Site title="Exhibition" description="Two bodies in a dark, liquid room, a different two each visit. Real rain, tide, air and moon decide whether they draw back, pass a little, exchange, join into one skeleton, or leave a bud; and one of them hunts." bare>
   <main class="stage" id="room">
-    <img class="still" src="/stills/exhibition.jpg" alt="Orilia, a folded ivory lattice with coral chambers, beside Maévia, a three-armed lattice with strands of pale gel." />
-    <canvas aria-label="Orilia and Maévia in the room. Drag to look around, scroll to come closer, select a body to open its profile."></canvas>
-    <p class="meta quiet growing">Growing two shells…</p>
+    <img class="still" hidden data-src="/stills/exhibition.jpg" alt="Orilia, a folded ivory lattice with coral chambers, beside Maévia, a three-armed lattice with strands of pale gel." />
+    <canvas aria-label="Two bodies in the room. Drag to look around, scroll to come closer, select a body to open its profile."></canvas>
 
-    <div class="seg modes" role="group" aria-label="How much is explained">
-      <button data-mode="presence" aria-pressed="true">Presence</button>
-      <button data-mode="data" aria-pressed="false">Data</button>
-      <button data-mode="origin" aria-pressed="false">Origin</button>
+    <div class="loading" id="loading" role="status">
+      <p class="meta quiet">Exhibition</p>
+      <h2 id="load-names">Two bodies</h2>
+      <p class="soft" id="load-line">Growing their skeletons from their recipes…</p>
+      <span class="rail"><i id="load-bar"></i></span>
+    </div>
+
+    <div class="top">
+      <div class="lamps"><Lights from={carriedBy} /></div>
+      <div class="seg modes" role="group" aria-label="How much is explained">
+        <button data-mode="presence" aria-pressed="true">Presence</button>
+        <button data-mode="data" aria-pressed="false">Data</button>
+        <button data-mode="origin" aria-pressed="false">Origin</button>
+      </div>
+      <div class="seg who">
+        <label class="pick">
+          <span class="sr">Which two bodies</span>
+          <select id="pair">{pairs.map((p) => <option value={p.id}>{p.name}</option>)}</select>
+        </label>
+        <button id="again" title="Two others, chosen by chance">Another two</button>
+      </div>
     </div>
 
     <div class="tags">
     <svg class="leaders" aria-hidden="true"><line id="lead-0"></line><line id="lead-1"></line><line id="lead-m"></line></svg>
-    {pair.map((e, i) => (
-      <div class="tag body" id={`tag-${i}`} data-recipe={JSON.stringify(e.data.recipe)} data-look={JSON.stringify(e.data.look)} data-inner={e.data.inner} data-slug={e.id}>
+    {all.map((e) => (
+      <div class="tag body" id={`tag-${e.id}`} hidden>
         <a class="meta" href={`/specimens/${e.id}`}>{e.data.name}</a>
-        {i === 0 ? (
-          <p data-reading="rain">Rain <b data-r="value">—</b><br /><span class="when" data-r="stamp"></span></p>
-        ) : (
-          <p data-reading="tide">Tide <b data-r="value">—</b> · <span data-r="note"></span><br /><span class="when" data-r="stamp"></span></p>
-        )}
-        <p class="sim"><span>{sims[i]}</span><span class="rail"><i id={`bar-${i}`}></i></span><b id={`sim-${i}`}>—</b></p>
+        {READS[e.data.reading].map((r, i) => (
+          <p data-reading={r}><span data-r="name"></span> <b data-r="value">—</b>{r === 'tide' && <Fragment> · <span data-r="note"></span></Fragment>}{i === 0 && <Fragment><br /><span class="when" data-r="stamp"></span></Fragment>}</p>
+        ))}
+        <p class="sim"><span>{STUFF[e.data.carries].name} to give</span><span class="rail"><i data-s="give" style={`background:${STUFF[e.data.carries].colour}`}></i></span><b data-s="give-n">—</b></p>
+        <p class="sim"><span>Room</span><span class="rail"><i data-s="room"></i></span><b data-s="room-n">—</b></p>
+        <p class="took" data-s="took" hidden></p>
+        <p class="took state" data-s="state" hidden></p>
         <p class="when">simulated by the work</p>
       </div>
     ))}
     <div class="tag event" id="tag-m" hidden>
       <p class="meta" id="ev-name">Exchange</p>
-      <p>Orilia → Maévia <b id="ev-gave">0.00</b></p>
-      <p>Maévia → Orilia <b id="ev-back">0.00</b></p>
+      <p><span id="ev-fwd"></span> <b id="ev-gave">0.00</b></p>
+      <p><span id="ev-rev"></span> <b id="ev-back">0.00</b></p>
       <p class="sim" id="ev-reach" hidden><span>Tendrils</span><span class="rail"><i id="bar-reach"></i></span><b id="ev-reached">0%</b></p>
       <p class="sim" id="ev-bone" hidden><span>Shared bone</span><span class="rail"><i id="bar-bone"></i></span><b id="ev-shared">0%</b></p>
-      <p class="when">tissue passed · simulated</p>
+      <p class="when">what passed · simulated</p>
     </div>
     </div>
 
@@ -51,8 +79,8 @@ const sims = ['Pressure', 'Room'];
       <ol class="steps" aria-hidden="true">
         {['Rest', 'Approach', 'Contact', 'Outcome', 'Recovery'].map((s) => <li>{s}</li>)}
       </ol>
-      <h2 id="phase">Drifting</h2>
-      <p id="line">Each keeps its own time. Rain loads Orilia’s chambers; the tide moves Maévia’s gel.</p>
+      <h2 id="phase">Growing</h2>
+      <p id="line">Each grows where it stands: bone first, from its lowest junction outward, then what lives inside it.</p>
       <p class="meta quiet" id="under">Live conditions</p>
     </section>
 
@@ -75,13 +103,18 @@ const sims = ['Pressure', 'Room'];
     <button class="seg leave" id="leave" hidden><span>Leave museum mode</span></button>
 
     <aside id="origin" hidden aria-label="Where the readings come from">
-      {pair.map((e) => (
-        <section data-reading={e.data.reading}>
+      <section>
+        <p class="meta">These two</p>
+        <p class="soft" id="fit"></p>
+      </section>
+      {all.map((e) => (
+        <section data-reading={e.data.reading} data-of={e.id} hidden>
           <p class="meta">{e.data.name} · {e.data.signal}</p>
           <p class="big"><span data-r="value">—</span></p>
           <p class="meta quiet"><span data-r="place"></span> · <a data-r="link" href="#" rel="noopener"></a></p>
           <p class="meta quiet" data-r="stamp"></p>
           <p class="soft">{e.data.response}</p>
+          <p class="soft">Carries {STUFF[e.data.carries].name.toLowerCase()}. Short of {e.data.needs.map((n) => STUFF[n].name.toLowerCase()).join(' and ')}.{e.data.harmed.length > 0 && ` Harmed by ${e.data.harmed.map((n) => STUFF[n].name.toLowerCase()).join(' and ')}.`}{e.data.hunts && ' It hunts.'}</p>
           <p><a class="meta" href={`/specimens/${e.id}`}>Open {e.data.name}</a></p>
         </section>
       ))}
@@ -94,20 +127,35 @@ const sims = ['Pressure', 'Room'];
         {REPLAYS.map((r) => (
           <p class="soft"><b>{r.name}</b> · <time datetime={r.signals.at}>{r.signals.at.slice(0, 16).replace('T', ' ')} UTC</time><br />{r.about}</p>
         ))}
+        <p class="soft">The same hour is a different meeting for each two bodies.</p>
       </section>
     </aside>
+    <script is:inline type="application/json" id="cast" set:html={JSON.stringify(cast)} />
   </main>
 </Site>
 
 <style>
   :global(:root) { --bar: 82px; }
   #room { height: 100dvh; min-height: 560px; }
-  .modes { position: absolute; left: 50%; top: calc(var(--bar) + 0.2rem); translate: -50% 0; z-index: 5; }
+  .top { position: absolute; left: var(--side); right: var(--side); top: calc(var(--bar) + 0.2rem); z-index: 5; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 0.6rem; pointer-events: none; }
+  .top > * { pointer-events: auto; }
+  .lamps { justify-self: start; position: relative; }
+  .lamps :global(.legend) { left: 0; top: 3.4rem; bottom: auto; }
+  .who { justify-self: end; align-items: center; }
   .controls { position: absolute; right: var(--side); bottom: 1.6rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; z-index: 5; }
   .pick select { appearance: none; font: inherit; font-size: 0.86rem; color: var(--paper); background: transparent; border: 0; height: 36px; padding: 0 1rem; border-radius: 40px; cursor: pointer; }
   .pick select option { color: #181514; }
   .leave { position: absolute; right: var(--side); top: 1.6rem; z-index: 6; }
   .leave span { height: 36px; padding: 0 1rem; display: inline-flex; align-items: center; font-size: 0.86rem; }
+
+  /* while the two are being grown: their names, and how far along */
+  .loading { position: absolute; inset: 0; z-index: 7; display: grid; place-content: center; justify-items: center; gap: 0.9rem; padding: 0 var(--side); text-align: center; background: radial-gradient(#1d1d20, #0b0c0f 78%); transition: opacity 0.9s, visibility 0.9s; }
+  #room.grown .loading, #room.failed .loading { opacity: 0; visibility: hidden; }
+  .loading h2 { font-size: clamp(2.6rem, 5.4vw, 5.6rem); }
+  .loading .rail { width: min(18rem, 60vw); height: 2px; margin-top: 0.6rem; background: var(--edge); overflow: hidden; border-radius: 2px; }
+  .loading .rail i { display: block; height: 100%; width: 5%; background: var(--peach); border-radius: 2px; transition: width 1.4s cubic-bezier(0.2, 0.7, 0.2, 1); animation: breathe 1.8s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: 0.45; } }
+  #room.failed .still { opacity: 1; }
 
   .caption { position: absolute; left: var(--side); bottom: 1.6rem; max-width: min(30rem, 46vw); display: grid; gap: 0.5rem; pointer-events: none; z-index: 4; }
   .caption h2 { font-size: clamp(2rem, 3vw, 3.4rem); }
@@ -121,34 +169,49 @@ const sims = ['Pressure', 'Room'];
   .leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
   .leaders line { stroke: var(--soft); stroke-width: 1; opacity: 0; }
   .tag { position: absolute; left: 0; top: 0; z-index: 4; width: 15.5rem; padding: 0.75rem 0.9rem; font: 0.76rem/1.55 var(--mono); letter-spacing: 0.02em; color: var(--paper); background: var(--panel); border: 1px solid var(--edge); border-radius: 9px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; visibility: hidden; transition: opacity 0.4s; }
+  .tag[hidden] { display: none; }
   .tag b { font-weight: 400; color: var(--peach); }
   .tag .when { color: var(--dim); }
   .tag .sim { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.45rem; }
+  .tag .sim + .sim { margin-top: 0.1rem; }
+  .tag .sim span:first-child { min-width: 5.4rem; }
   .tag .rail { flex: 1; height: 2px; background: var(--edge); }
   .tag .rail i { display: block; height: 100%; width: 0; background: var(--peach); transition: width 0.5s; }
-  .tag.event { width: 13.5rem; }
+  .tag .took { margin-top: 0.4rem; color: var(--soft); }
+  .tag .took :global(i) { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 0.4rem; }
+  .tag .state { margin-top: 0.1rem; color: var(--peach); }
+  .tag.event { width: 15rem; }
   #room[data-mode='data'] .tag:not([hidden]), #room[data-mode='data'] .leaders line { opacity: 1; visibility: visible; }
   #room[data-mode='data'] .leaders :global(line.off) { opacity: 0; }
 
   #origin { position: absolute; right: var(--side); top: calc(var(--bar) + 3.4rem); bottom: 5.4rem; width: min(390px, 93vw); overflow-y: auto; z-index: 6; padding: 1.4rem 1.5rem; display: grid; gap: 1.6rem; align-content: start; background: var(--panel); border: 1px solid var(--edge); border-radius: 16px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
   #origin section { display: grid; gap: 0.35rem; }
+  #origin section[hidden] { display: none; }
   #origin section + section { padding-top: 1.4rem; border-top: 1px solid var(--edge); }
   #origin .big { font: 400 2rem/1.1 var(--display); letter-spacing: -0.03em; }
   #origin ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.5rem; font-size: 0.92rem; }
   #origin b { font-weight: 600; color: var(--paper); }
 
-  :global(body.museum .bar), :global(body.museum) .modes, :global(body.museum) .controls, :global(body.museum) #origin { display: none; }
-  :global(body.still astro-dev-toolbar), :global(body.still .bar), :global(body.still) .modes, :global(body.still) .controls, :global(body.still) .caption, :global(body.still) .growing { display: none; }
+  :global(body.museum .bar), :global(body.museum) .top, :global(body.museum) .controls, :global(body.museum) #origin { display: none; }
+  :global(body.still astro-dev-toolbar), :global(body.still .bar), :global(body.still) .top, :global(body.still) .controls, :global(body.still) .caption, :global(body.still) .loading { display: none; }
 
+  @media (max-width: 1180px) {
+    .top { grid-template-columns: auto 1fr; }
+    .modes { justify-self: end; }
+    .who { grid-column: 1 / -1; justify-self: start; }
+  }
   @media (max-width: 880px) {
+    .top { grid-template-columns: 1fr; justify-items: start; gap: 0.4rem; }
+    .modes, .who { justify-self: start; grid-column: auto; }
+    .lamps :global(.legend) { position: static; margin-top: 0.4rem; width: auto; }
     .caption { max-width: none; right: var(--side); bottom: 8.4rem; }
     .caption p:not(.meta) { font-size: 0.92rem; }
     .steps { display: none; }
     .controls { left: var(--side); justify-content: flex-start; }
     #museum { display: none; }
-    /* on a narrow screen the labels do not follow: they sit in a row under the bar */
+    /* on a narrow screen the labels do not follow: they sit in a row under the switches */
     .leaders { display: none; }
-    .tags { display: flex; flex-wrap: wrap; gap: 0.4rem; position: absolute; left: var(--side); right: var(--side); top: calc(var(--bar) + 3.6rem); z-index: 4; pointer-events: none; }
+    .tags { display: flex; flex-wrap: wrap; gap: 0.4rem; position: absolute; left: var(--side); right: var(--side); top: calc(var(--bar) + 9.6rem); z-index: 4; pointer-events: none; }
     .tag, .tag.event { position: static; width: auto; flex: 1 1 8.5rem; display: none; padding: 0.55rem 0.7rem; font-size: 0.7rem; pointer-events: auto; }
     .tag .when { display: none; }
     #room[data-mode='data'] .tag:not([hidden]) { display: block; }
@@ -157,34 +220,130 @@ const sims = ['Pressure', 'Room'];
 
 <script>
   import * as THREE from 'three';
-  import { createStage, growBody, type Body, type Inner, type Look } from '../stage/stage';
+  import { createStage, growBody, type Body, type Element, type Inner, type Look } from '../stage/stage';
+  import { anyone, individual } from '../model/individual';
   import { budOf, growBridge } from '../stage/join';
-  import { recipeOf } from '../stage/life';
-  import { meet, type Encounter, type Phase, type World } from '../stage/encounter';
+  import { meet, type Encounter, type Phase, type Terms, type World } from '../stage/encounter';
+  import type { Outcome } from '../stage/rule';
+  import type { Way } from '../stage/reach';
+  import { wireLights, showCarried } from '../stage/lights';
+  import { STUFF, STUFFS, type Stuff } from '../body/flow';
   import type { Recipe } from '../body/shell';
   import { followSignals, clock } from '../signals/read';
   import { showSignals } from '../signals/show';
-  import { drive, levels } from '../signals/drive';
+  import { drive, levels, type Reading } from '../signals/drive';
   import { REPLAYS } from '../signals/replays';
   import type { Signals } from '../signals/types';
+
+  interface Cast { id: string; name: string; signal: string; reading: Reading; inner: Inner; recipe: Recipe; look: Look; carries: Stuff; needs: Stuff[]; gives: Element | null; harmed: Stuff[]; reaches: Way; hunts: boolean }
 
   const room = document.getElementById('room')!;
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const asked = new URLSearchParams(location.search);
   if (asked.has('still')) document.body.classList.add('still');
 
+  // which two. Asked for by name, they are those two; otherwise two are chosen by chance, and never the two that were here last
+  const cast = JSON.parse($('cast').textContent!) as Cast[];
+  const PAIRS = cast.flatMap((x, i) => cast.slice(i + 1).map((y) => `${x.id}-${y.id}`));
+  const remembered = () => { try { return localStorage.getItem('coexistence:pair'); } catch { return null; } };
+  let key = asked.get('pair') ?? '';
+  if (!PAIRS.includes(key)) key = PAIRS.find((p) => p.split('-').reverse().join('-') === key) ?? '';
+  // (a still, and an old link to a replay, are of the first two)
+  if (!key && (asked.has('still') || asked.has('replay'))) key = PAIRS[0];
+  if (!key) { const rest = PAIRS.filter((p) => p !== remembered()); key = rest[Math.floor(Math.random() * rest.length)]; }
+  try { localStorage.setItem('coexistence:pair', key); } catch { /* it is only a preference */ }
+  // Which is the one that reaches (the second). A hunter is, with anything that has no use for what it carries.
+  // Otherwise, where only one is short of what the other carries, that one reaches for it. Otherwise:
+  // a body of strands before a mantle, a mantle before a core, a core before chambers
+  const RANK: Record<Inner, number> = { strands: 3, mantle: 2, core: 1, ferro: 1, chambers: 0, none: 0 };
+  const [x, y] = key.split('-').map((id) => cast.find((c) => c.id === id)!);
+  const wants = (c: Cast, of: Cast) => c.needs.includes(of.carries);
+  const prey = (h: Cast, o: Cast) => h.hunts && !o.hunts && !wants(o, h);
+  const [A, B] = prey(x, y) ? [y, x] : prey(y, x) ? [x, y]
+    : wants(x, y) !== wants(y, x) ? (wants(x, y) ? [y, x] : [x, y])
+    : RANK[x.inner] > RANK[y.inner] ? [y, x] : [x, y];
+  const hunts = prey(B, A);
+  const colourOf = (c: Cast) => (c.inner === 'strands' ? c.look.gel ?? '#b9d2da' : c.look.tints?.[0] ?? c.look.core ?? '#c8553a');
+  // (filaments are the colour of the vines it has, if it has vines; swimmers the colours of its edge)
+  const vine = B.look.elements?.find((e) => e.kind === 'vines');
+  const fx = (c: Cast, s: Stuff) => (c.needs.includes(s) ? 1 : c.harmed.includes(s) ? -1 : 0);
+  const terms: Terms = {
+    stuff: [A.carries, B.carries], fwd: wants(B, A), back: wants(A, B), gifts: [A.gives, B.gives],
+    colours: [colourOf(A), B.reaches === 'vines' && vine ? vine.colour : colourOf(B)],
+    way: B.reaches, accent: (B.reaches === 'vines' ? vine?.tip : B.look.tints?.[2]) ?? '#f0c25e', hunts, effect: [fx(B, A.carries), fx(A, B.carries)],
+  };
+  const sa = STUFF[A.carries].name.toLowerCase(), sb = STUFF[B.carries].name.toLowerCase(), cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+  // (moisture passes; spores pass)
+  const verb = (stuff: string, one: string, many = one.slice(0, -1)) => (stuff.endsWith('s') ? many : one);
+  const PART: Record<Element['kind'], string> = { fungus: 'small fungi', nuclei: 'beads', cilia: 'fingers', suckers: 'cups', vines: 'vines', drape: 'threads', mist: 'mist' };
+  const partA = A.gives ? PART[A.gives.kind] : '', partB = B.gives ? PART[B.gives.kind] : '';
+  // how the second reaches, in words
+  const arm = B.reaches === 'strand' && B.inner !== 'strands';
+  const REACH: Record<Way, { limb: string; out: string; short: string; hold: string; along: string; back: string; part: string; draw: string }> = {
+    strand: {
+      limb: arm ? 'arm of gel' : 'strand', out: `puts out ${arm ? 'an arm of gel' : 'one strand'} to it`, short: `Its ${arm ? 'arm of gel' : 'strand'} comes part of the way and stops.`,
+      hold: `The ${arm ? 'arm' : 'strand'} touches and holds.`, along: `along the ${arm ? 'arm' : 'strand'} a bead at a time`, back: `back along the same ${arm ? 'arm' : 'strand'}`,
+      part: `The ${arm ? 'arm' : 'strand'} thins, breaks and springs back.`, draw: `The ${arm ? 'arm' : 'strand'} draws back.`,
+    },
+    vines: {
+      limb: 'filaments', out: 'lets its filaments out to it, one after another', short: 'Its filaments come part of the way, feel about, and stop.',
+      hold: 'Each filament finds a rib, curls round it, and holds.', along: 'down the filaments, a bead along one and then along another', back: 'back along the same filaments',
+      part: 'The filaments uncurl from the ribs and are drawn in.', draw: 'The filaments are drawn in.',
+    },
+    drop: {
+      limb: 'drop', out: 'swells a drop of itself out through a port, and lets it across on a thread', short: 'The drop comes part of the way on its thread and stops.',
+      hold: `The drop closes over part of ${A.name} and holds it inside.`, along: 'into the drop, where it turns, a bead at a time', back: 'down the thread and out through the drop',
+      part: 'The drop opens, lets go, and is drawn home along its thread with what it took.', draw: 'The drop is drawn home.',
+    },
+    swarm: {
+      limb: 'swimmers', out: 'lets a cloud of small swimmers go, scraps of itself', short: 'The swimmers go part of the way, mill about, and turn back.',
+      hold: `The swimmers settle on ${A.name} and feel over it.`, along: 'across with the swimmers, a grain to each', back: 'out with the swimmers, a grain to each',
+      part: 'The swimmers leave off and go home, the last of them slowly.', draw: 'The swimmers go home.',
+    },
+  };
+  const R = REACH[terms.way];
+  // what taking it in does to the one that takes it
+  const does = (k: number, who: string, what: string) => (k > 0 ? `${who} was short of ${what}, and is fed by it` : k < 0 ? `${cap(what)} ${verb(what, 'harms', 'harm')} ${who}, and it is poisoned` : `${who} has no use for ${what}`);
+  const wets = terms.way === 'drop' && terms.effect[1] < 0 ? ` The drop wets whatever it holds, and ${sb} ${verb(sb, 'harms', 'harm')} ${A.name}.` : '';
+  const FIT = hunts
+    ? `${B.name} hunts. ${A.name} has no use for the ${sb} it carries, so it does not trade: it paces about ${A.name}, and takes ${sa} without being offered it. ${does(terms.effect[0], B.name, sa)}.`
+    : terms.fwd && terms.back
+    ? `They fit both ways. ${A.name} carries ${sa}, which ${B.name} is short of; ${B.name} carries ${sb}, which ${A.name} is short of. Anything can happen between them, and they are of the few that can join.`
+    : terms.fwd ? `They fit one way. ${A.name} carries ${sa}, which ${B.name} is short of, and ${B.name} reaches for it. ${B.name} has nothing ${A.name} needs, so whatever passes goes one way.${wets}`
+    : terms.back ? `They fit one way. ${B.name} carries ${sb}, which ${A.name} is short of. ${A.name} has nothing ${B.name} needs, so whatever passes goes one way.`
+    : `They do not fit. ${A.name} carries ${sa} and ${B.name} carries ${sb}, and neither is short of it. They can touch; nothing will pass.`;
+
+  // the page, for these two
+  $('load-names').textContent = `${A.name} × ${B.name}`;
+  $('fit').textContent = FIT;
+  $<HTMLSelectElement>('pair').value = key;
+  room.querySelector('canvas')!.setAttribute('aria-label', `${A.name} and ${B.name} in the room. Drag to look around, scroll to come closer, select a body to open its profile.`);
+  for (const c of [A, B]) { $(`tag-${c.id}`).hidden = false; room.querySelector<HTMLElement>(`#origin [data-of='${c.id}']`)!.hidden = false; }
+  $('ev-fwd').textContent = `${A.name} → ${B.name} · ${sa}`;
+  $('ev-rev').textContent = `${B.name} → ${A.name} · ${sb}`;
+  // (what cannot pass between these two is not listed)
+  $('ev-fwd').parentElement!.hidden = !terms.fwd && !hunts;
+  $('ev-rev').parentElement!.hidden = !terms.back;
+  const go = (pair: string | null) => { const q = new URLSearchParams(location.search); if (pair) q.set('pair', pair); else q.delete('pair'); location.search = q.toString(); };
+  $('pair').addEventListener('change', (e) => go((e.target as HTMLSelectElement).value));
+  $('again').addEventListener('click', () => go(null));
+
   // the conditions the two live under: what the sources say now, or a kept hour being replayed
   let live: Signals | null = null, replay = REPLAYS.find((r) => r.id === asked.get('replay')) ?? null;
   const conditions = () => replay?.signals ?? live;
+  /** how much a body has of what it carries, 0 to 1, by the reading it answers to */
+  const has = (c: Cast, s: Signals | null) => (s && drive(c.reading, s)?.value) ?? (live && drive(c.reading, live)?.value) ?? 0.3;
   const world = (): World => {
     const s = conditions();
-    const p = s && drive('rain', s), t = s && drive('tide', s);
     return {
-      pressure: p?.value ?? 0.25,
-      // a falling tide draws the gel back and leaves room; a rising one fills the strands
-      room: t ? 1 - t.value : 0.5,
+      // (for a hunt: how far the hunter's reach is out, and how slack the other is. See rule.ts)
+      pressure: hunts ? has(B, s) : has(A, s),
+      // what is full has no room: the room of the second is whatever it has not got
+      room: hunts ? 1 - has(A, s) : 1 - has(B, s),
       // the moon of the hour being played: a replay carries its own
       moon: s?.samples.moon?.value ?? live?.samples.moon?.value ?? 0,
+      // gusts of the hour being played; where they are not known it is taken as still
+      gust: s?.samples.gust?.value ?? 0,
       under: replay ? `Archive replay · readings of ${clock(replay.signals.at)}` : 'Live conditions',
     };
   };
@@ -217,49 +376,88 @@ const sims = ['Pressure', 'Room'];
   addEventListener('keydown', (e) => { if (e.key === 'Escape') museum(false); });
   if (asked.has('museum')) museum(true);
 
-  const NAMES = { fusion: 'Fusion', offspring: 'Fusion and a bud', exchange: 'Exchange', transfer: 'Partial transfer', withdrawal: 'Withdrawal' };
-  const STEP: Record<Phase, number> = { rest: 0, approach: 1, reach: 1, contact: 2, give: 3, answer: 3, join: 3, joined: 3, divide: 3, part: 3, recover: 4 };
+  const NAMES: Record<Outcome, string> = { fusion: 'Fusion', offspring: 'Fusion and a bud', exchange: 'Exchange', circling: 'Circling', gift: `A gift of ${sb}`, transfer: 'Partial transfer', withdrawal: 'Withdrawal', refusal: 'Held, and let go', taking: `${cap(sa)} taken` };
+  const gusts = () => `${(conditions()?.samples.gust?.value ?? 0).toFixed(0)} km/h`;
+  const STEP: Record<Phase, number> = { rest: 0, approach: 1, circle: 3, reach: 1, contact: 2, give: 3, answer: 3, join: 3, joined: 3, divide: 3, part: 3, recover: 4 };
   const fused = (e: Encounter) => e.outcome === 'fusion' || e.outcome === 'offspring';
-  const two = (x: number) => x.toFixed(2);
+  const two = (n: number) => n.toFixed(2);
+  const offer = A.inner === 'chambers' ? `${A.name} holds a lobe out through its broadest port.` : `${A.name} turns the place it touches with toward ${B.name}, and holds still.`;
   const WORDS: Record<Phase, [string, (e: Encounter) => string]> = {
-    rest: ['Drifting', () => 'Each keeps its own time. Rain loads Orilia’s chambers; the tide moves Maévia’s gel.'],
-    approach: ['Approaching', (e) =>
-      `Orilia has ${two(e.pressure)} of pressure and Maévia ${two(e.room)} of room: ` +
-      (e.outcome === 'offspring' ? 'far more than one can hold, room in the other, and a moon more than half lit.'
-        : e.outcome === 'fusion' ? 'far more than one can hold, and room in the other. Enough to join.'
-        : e.outcome === 'exchange' ? 'plenty on both sides.' : e.outcome === 'transfer' ? 'enough for a little to pass.' : 'too little to give, or nowhere for it to go.')],
-    reach: ['Reaching', (e) => e.outcome === 'withdrawal'
-      ? 'Orilia holds a lobe out through its broadest port. Maévia’s strand comes part of the way and stops.'
-      : 'Orilia holds a lobe out through its broadest port. Maévia puts out one strand to it.'],
-    contact: ['Contact', () => 'The strand touches the lobe and holds.'],
-    give: ['Orilia gives', () => 'Tissue passes along the strand a bead at a time, and spreads into Maévia’s branches, each in its own time.'],
-    answer: ['Maévia answers', () => 'Pearl gel comes back along the same strand and settles in Orilia as pale veins.'],
+    rest: [hunts ? 'Pacing' : 'Drifting', () => hunts
+      ? `${A.name} keeps its own time, by ${A.signal.toLowerCase()}. ${B.name} does not keep its place: it paces about ${A.name}, to and fro, watching it.`
+      : `Each keeps its own time: ${A.name} by ${A.signal.toLowerCase()}, ${B.name} by ${B.signal.toLowerCase()}. ${FIT.split('. ')[0]}.`],
+    approach: [hunts ? 'Stalking' : 'Approaching', (e) => {
+      const forward = `${A.name} has ${two(e.pressure)} of ${sa} to give and ${B.name} ${two(e.room)} of room: `;
+      const backward = `${B.name} has ${two(1 - e.room)} of ${sb} to give and ${A.name} ${two(1 - e.pressure)} of room: `;
+      const hunting = `${B.name}’s reach is ${two(e.pressure)} out, by ${B.signal.toLowerCase()}, and ${A.name} is ${two(e.room)} slack: `;
+      switch (e.outcome) {
+        case 'taking': return hunting + `enough to take from. It works round to ${A.name}’s open side, and ${A.name} does not turn to it.`;
+        case 'offspring': return forward + 'far more than one can hold, room in the other, and a moon more than half lit.';
+        case 'fusion': return forward + 'far more than one can hold, and room in the other. Enough to join.';
+        case 'exchange': return forward + 'plenty on both sides.';
+        case 'circling': return `${hunts ? hunting : terms.fwd ? forward : backward}but the gusts are ${gusts()}, and nothing can be held out in that.`;
+        case 'gift': return backward + (terms.fwd ? `this time it is ${B.name} that has more than it can hold.` : 'enough for some to pass.');
+        case 'transfer': return forward + 'enough for a little to pass.';
+        case 'refusal': return `Neither is short of what the other carries. ${B.name} comes over all the same.`;
+        default: return hunts ? hunting + 'its reach is not far enough out to hold anything.'
+          : terms.fwd ? forward + 'something to give, and nowhere for it to go.' : backward + (1 - e.room <= 0.15 ? 'too little to give.' : 'and no room to take it.');
+      }
+    }],
+    circle: ['Circling', () => `Gusts of ${gusts()}. Each puts something out, and the wind takes it. They are swung once round one another, each keeping its open side toward the other. Nothing passes.`],
+    reach: [hunts ? 'Striking' : 'Reaching', (e) => e.outcome === 'withdrawal' ? `${hunts ? `${A.name} goes on as it was.` : offer} ${R.short}`
+      : e.outcome === 'taking' ? `${A.name} holds nothing out. ${B.name} ${R.out}, quickly.`
+      : e.outcome === 'refusal' ? `${B.name} ${R.out}, the whole way.`
+      : `${offer} ${B.name} ${R.out}.`],
+    contact: [hunts ? 'Held' : 'Contact', (e) => e.outcome === 'refusal'
+      ? `${R.hold} ${A.name} feels it. Neither has anything the other is short of.`
+      : e.outcome === 'taking' ? `${R.hold} ${A.name} is held still.` : R.hold],
+    give: [hunts ? `${B.name} takes` : `${A.name} gives`, (e) => e.outcome === 'taking'
+      ? `${cap(sa)} ${verb(sa, 'is', 'are')} wrung out of ${A.name} and ${verb(sa, 'goes', 'go')} ${R.along}. ${does(terms.effect[0], B.name, sa)}.`
+      : `${cap(sa)} ${verb(sa, 'passes', 'pass')} ${R.along}, and ${verb(sa, 'spreads')} through ${B.name}.${terms.effect[0] > 0 ? ` It is what ${B.name} was short of.` : ''}${wets} The X-ray shows where ${verb(sa, 'it goes', 'they go')}.`],
+    answer: [`${B.name} answers`, (e) => e.outcome === 'gift'
+      ? `${cap(sb)} ${verb(sb, 'goes', 'go')} ${R.back.replace(/^back /, 'out ')} and ${verb(sb, 'settles')} in ${A.name}. Nothing was asked in return.`
+      : `${cap(sb)} ${verb(sb, 'comes')} ${R.back} and ${verb(sb, 'settles')} in ${A.name}.`],
     join: ['Joining', (e) => e.shared < 0.02
-      ? 'One strand cannot carry this much, and they do not part. They draw in close, and tendrils of gel go out from the bone of each, feeling for one another.'
+      ? `This is more than can be carried across, and they do not part. They draw in close, and tendrils of gel go out from the bone of each, feeling for one another.`
       : 'The tendrils have found one another. Bone creeps along each from its root and closes at the middle.'],
-    joined: ['One skeleton', () => 'They turn as one body and press in one time. Tissue and gel go on passing both ways inside the bone they share.'],
+    joined: ['One skeleton', () => `They turn as one body. ${cap(sa)} and ${sb} go on passing both ways inside the bone they share.`],
     divide: ['Dividing', (e) => e.outcome === 'offspring'
-      ? 'The bone gives way where it closed, thread after thread, and each keeps its stumps. In the gap between them a bud is let go.'
+      ? 'The bone gives way where it closed, thread after thread, and each keeps its stumps. In the gap a bud is let go: a new kind of body, with the life of one and the bone of the other.'
       : 'The bone gives way where it closed, thread after thread. Each keeps its stumps, and they draw apart.'],
-    part: ['Parting', (e) => e.outcome === 'withdrawal' ? 'Nothing passed. The strand draws back and the lobe is let go.' : 'The strand thins, breaks and springs back. The lobe settles.'],
-    recover: ['Recovering', (e) => e.outcome === 'withdrawal'
-      ? 'Both are as they were.'
+    part: ['Parting', (e) => e.outcome === 'withdrawal' ? `Nothing passed. ${R.draw}`
+      : e.outcome === 'refusal' ? `${R.part} Nothing passed.`
+      : `${R.part}${e.gave > 0 && partA ? ` Some of ${A.name}’s ${partA} take root on ${B.name}’s bone.` : ''}${e.returned > 0 && partB ? ` Some of ${B.name}’s ${partB} take root on ${A.name}’s.` : ''}`],
+    recover: ['Recovering', (e) => e.outcome === 'withdrawal' ? 'Both are as they were.'
+      : e.outcome === 'refusal' ? 'Both are as they were. Not every two have something for one another.'
+      : e.outcome === 'circling' ? 'They are back where they began. Nothing passed, and nothing was lost.'
+      : e.outcome === 'taking' ? `${B.name} took ${two(e.gave)} of ${sa} from ${A.name}, which is the worse for it. ${does(terms.effect[0], B.name, sa)}${terms.effect[0] < 0 ? ': the colour goes out of it from where it came in, and what grows on it shrinks back. It wears off in some minutes' : ''}.`
+      : e.outcome === 'gift' ? `${A.name} took ${two(e.returned)} of ${sb} and gave nothing. ${B.name} has more room than it had${partB ? `, and ${A.name} carries a few of its ${partB}` : ''}.`
       : fused(e)
-        ? `Orilia gave ${two(e.gave)} and took ${two(e.returned)}. Each carries a scar of the bone they shared${e.outcome === 'offspring' ? ', and the bud is its own body now' : ''}.`
-        : `Orilia gave ${two(e.gave)}${e.returned > 0 ? ` and took ${two(e.returned)}` : ''}. Maévia carries the coral, and has less room for the next.`],
+        ? `${A.name} gave ${two(e.gave)} of ${sa} and took ${two(e.returned)} of ${sb}. Each carries a scar of the bone they shared, and a piece of the other${e.outcome === 'offspring' ? '. The bud is its own body now' : ''}.`
+        : `${A.name} gave ${two(e.gave)} of ${sa}${e.returned > 0 ? ` and took ${two(e.returned)} of ${sb}` : ''}. ${B.name} has less room for the next${partA ? `, and carries a few of ${A.name}’s ${partA}` : ''}.${wets ? ` ${A.name} was wetted by the drop, and ${sb} ${verb(sb, 'harms', 'harm')} it.` : ''}`],
   };
 
   try {
     const stage = createStage(room.querySelector('canvas')!, { motes: true, turn: false });
-    const tags = [$('tag-0'), $('tag-1')];
-    const looks = tags.map((t) => JSON.parse(t.dataset.look!) as Look);
-    const [a, b] = await Promise.all(tags.map((t, i) => growBody(recipeOf<Recipe>(t), t.dataset.inner as Inner, looks[i])));
-    const bodies: Body[] = [a, b];
+    wireLights(stage, room);
+    // the two are grown aside, and the screen says how far along they are
+    let done = 0;
+    // each visitor meets two of their kinds that no one has met before: no two of a kind are alike (see individual.ts).
+    // A number in the address (?seed=) has the same two again; a still is of the kind itself
+    const which = asked.has('still') ? 0 : asked.has('seed') ? Math.max(0, Math.floor(Number(asked.get('seed')) || 0)) : anyone();
+    const grow = (c: Cast) => growBody(individual(c.recipe, which), c.inner, c.look).then((body) => {
+      done++;
+      $('load-bar').style.width = `${5 + 47 * done}%`;
+      $('load-line').textContent = done < 2 ? `${c.name} has its skeleton. Growing the other…` : 'Letting them into the room…';
+      return body;
+    });
+    const [a, b] = await Promise.all([grow(A), grow(B)]);
+    const bodies: Body[] = [a, b], tags = [$(`tag-${A.id}`), $(`tag-${B.id}`)], slugs = [A.id, B.id];
     // what a joining needs is grown only when a joining is coming
     const enc = meet(stage, a, b, world, {
-      bridge: () => growBridge(a, b, [looks[0].tints?.[0] ?? '#c8553a', looks[1].gel ?? '#b9d2da'], a.recipe.seed * 5 + b.recipe.seed),
-      bud: (nth) => budOf(a, b, looks[0], looks[1], nth),
-    });
+      bridge: () => growBridge(a, b, terms.colours, a.recipe.seed * 5 + b.recipe.seed),
+      bud: (nth) => budOf(a, b, A.look, B.look, nth, terms.gifts),
+    }, terms);
     stage.add(a);
     stage.add(b);
     stage.fit(1.04);
@@ -267,21 +465,36 @@ const sims = ['Pressure', 'Room'];
     stage.controls.minPolarAngle = 0.9;
     stage.controls.maxPolarAngle = 1.95;
     room.classList.add('grown');
+    // they come into the room by growing in it
+    const still = asked.has('still') || stage.calm;
+    if (!still) { a.sprout(); b.sprout(); }
 
     // the words under the room, and a record of what passed
     const steps = [...room.querySelectorAll('.steps li')];
-    enc.heard((e) => {
+    const say = (e: Encounter) => {
       const [name, line] = WORDS[e.phase];
-      $('phase').textContent = name;
+      $('phase').textContent = e.phase === 'answer' && e.outcome === 'gift' ? `${B.name} gives` : e.phase === 'give' && e.outcome !== 'taking' ? `${A.name} gives` : name;
       $('line').textContent = line(e);
       steps.forEach((li, i) => li.classList.toggle('on', i === STEP[e.phase]));
       $('ev-name').textContent = e.outcome ? NAMES[e.outcome] : '';
+    };
+    let growing = !still, wanted = !!replay;
+    enc.heard((e) => {
+      if (growing) return;
+      say(e);
       if (e.phase === 'recover') {
         const m = e.meetings[0], li = document.createElement('li');
-        li.innerHTML = `<b>${NAMES[m.outcome]}</b> · ${clock(m.at.getTime())}<br><span class="soft">Orilia gave ${two(m.gave)}, took ${two(m.returned)}${m.outcome === 'offspring' ? ', and a bud was let go' : ''}. ${m.under}.</span>`;
+        const what = m.gave + m.returned < 0.005 ? 'Nothing passed' : `${A.name} gave ${two(m.gave)}, took ${two(m.returned)}`;
+        li.innerHTML = `<b>${NAMES[m.outcome]}</b> · ${clock(m.at.getTime())}<br><span class="soft">${what}${m.outcome === 'offspring' ? ', and a bud was let go' : ''}. ${m.under}.</span>`;
         if (e.meetings.length === 1) $('record').replaceChildren();
         $('record').prepend(li);
       }
+    });
+    if (!growing) say(enc);
+    stage.each(() => {
+      if (growing && !a.sprouting && !b.sprouting) { growing = false; say(enc); }
+      // (a replay that was asked for begins once they are grown)
+      if (wanted && !growing) { wanted = false; setTimeout(() => enc.begin(world()), 2500); }
     });
 
     // the view drifts, and comes closer to a meeting, unless a hand is on it
@@ -292,6 +505,21 @@ const sims = ['Pressure', 'Room'];
     stage.controls.autoRotate = !stage.calm;
     // whatever grows by a reading grows by the live one, replay or not
     stage.each(() => { if (live) { const l = levels(live); a.feed(l); b.feed(l); } });
+    // strands carry their gel the way the tide is going
+    stage.each(() => { for (const [body, c] of [[a, A], [b, B]] as const) if (body.strands) body.strands.flow = has(c, conditions()) * 2 - 1; });
+    // what moves inside each, for the X-ray: its own, by how much it has, and whatever it has taken in
+    const moving = (i: 0 | 1) => {
+      const own = enc.has[i], c = i === 0 ? A : B, out = {} as Record<Stuff, number>;
+      for (const s of STUFFS) out[s] = Math.min(1, enc.held[i][s] * 1.6);
+      out[c.carries] = 0.2 + 0.75 * own;
+      return out;
+    };
+    stage.each(() => {
+      const la = moving(0), lb = moving(1), most = {} as Record<Stuff, number>;
+      a.flow.levels = la; b.flow.levels = lb;
+      for (const s of STUFFS) most[s] = Math.max(la[s], lb[s]);
+      showCarried(most, room);
+    });
     stage.each((dt, secs) => {
       stage.controls.autoRotateSpeed = 0.3 * Math.cos(secs * 0.06);
       if (performance.now() - hands < 9000) return;
@@ -306,22 +534,36 @@ const sims = ['Pressure', 'Room'];
     // labels follow their landmarks: each body's own, and the strand between them while there is one
     const narrow = matchMedia('(max-width: 880px)');
     const p = new THREE.Vector3(), up = new THREE.Vector3();
-    const place = (tag: HTMLElement, line: SVGLineElement, at: THREE.Vector3, dx: number, dy: number) => {
-      const s = stage.onPage(at), w = tag.offsetWidth, h = tag.offsetHeight, W = room.clientWidth, H = room.clientHeight;
-      const x = Math.min(W - w - 12, Math.max(12, s.x + (dx < 0 ? dx - w : dx)));
-      const y = Math.min(H - h - 12, Math.max(142, s.y + (dy < 0 ? dy - h : dy)));
+    /** put a label with its corner at (x, y), kept on the page, and draw its hairline to the point it speaks of */
+    const pin = (tag: HTMLElement, line: SVGLineElement, s: { x: number; y: number }, x: number, y: number) => {
+      const w = tag.offsetWidth, h = tag.offsetHeight, W = room.clientWidth, H = room.clientHeight;
+      x = Math.min(W - w - 12, Math.max(12, x));
+      y = Math.min(H - h - 12, Math.max(142, y));
       tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       line.setAttribute('x1', String(s.x)); line.setAttribute('y1', String(s.y));
-      line.setAttribute('x2', String(Math.min(x + w, Math.max(x, s.x)))); line.setAttribute('y2', String(dy < 0 ? y + h : y));
+      line.setAttribute('x2', String(Math.min(x + w, Math.max(x, s.x)))); line.setAttribute('y2', String(s.y < y ? y : s.y > y + h ? y + h : s.y));
     };
-    let hardening = false;
+    let hardening = false, leftmost = 0, told = '';
     const lines = ['lead-0', 'lead-1', 'lead-m'].map((id) => document.getElementById(id) as unknown as SVGLineElement);
+    const part = (tag: HTMLElement, name: string) => tag.querySelector<HTMLElement>(`[data-s='${name}']`)!;
     stage.drawn(() => {
-      const event = enc.phase !== 'rest' && enc.phase !== 'recover' && enc.phase !== 'approach';
+      const event = enc.phase !== 'rest' && enc.phase !== 'recover' && enc.phase !== 'approach' && enc.phase !== 'circle';
       $('tag-m').hidden = !event;
       lines[2].classList.toggle('off', !event);
-      $('sim-0').textContent = two(enc.pressure); $('bar-0').style.width = `${enc.pressure * 100}%`;
-      $('sim-1').textContent = two(enc.room); $('bar-1').style.width = `${enc.room * 100}%`;
+      // each body: what it has to give, the room it has, and what of the other's it holds
+      const gives = enc.has;
+      tags.forEach((tag, i) => {
+        part(tag, 'give-n').textContent = two(gives[i]); part(tag, 'give').style.width = `${gives[i] * 100}%`;
+        part(tag, 'room-n').textContent = two(1 - gives[i]); part(tag, 'room').style.width = `${(1 - gives[i]) * 100}%`;
+      });
+      const took = [0, 1].map((i) => STUFFS.filter((s) => enc.held[i][s] > 0.005).map((s) => `<i style="background:${STUFF[s].colour}"></i>Holds ${two(enc.held[i][s])} of ${[B, A][i].name}’s ${STUFF[s].name.toLowerCase()}`)
+        .concat(enc.swapped[i] > 0 ? [`Carries ${[B, A][i].name}’s ${[partB, partA][i]} on its bone`] : []).join('<br>'));
+      if (took.join('|') !== told) { told = took.join('|'); tags.forEach((tag, i) => { const t = part(tag, 'took'); t.innerHTML = took[i]; t.hidden = took[i] === ''; }); }
+      // and how each is for it
+      bodies.forEach((body, i) => {
+        const t = part(tags[i], 'state'), say = body.ail > 0.04 ? `Poisoned · ${two(body.ail)}` : body.vigour > 0.04 ? `Fed · ${two(body.vigour)}` : body.vigour < -0.04 ? `Drained · ${two(-body.vigour)}` : '';
+        if (t.textContent !== say) { t.textContent = say; t.hidden = say === ''; }
+      });
       $('ev-gave').textContent = two(enc.gave); $('ev-back').textContent = two(enc.returned);
       $('ev-bone').hidden = !fused(enc);
       $('ev-reach').hidden = !fused(enc) || enc.phase !== 'join';
@@ -330,13 +572,23 @@ const sims = ['Pressure', 'Room'];
       if (enc.phase === 'join' && enc.shared >= 0.02 !== hardening) { hardening = enc.shared >= 0.02; $('line').textContent = WORDS.join[1](enc); }
       $('ev-shared').textContent = `${(enc.shared * 100).toFixed(0)}%`; $('bar-bone').style.width = `${enc.shared * 100}%`;
       if (room.dataset.mode !== 'data' || narrow.matches) return;
+      // whichever body's landmark is further left has its label to the left of it, and the other to the right,
+      // so that the two labels never lie over one another, even when the bodies swing past each other
+      const xs = bodies.map((body) => stage.onPage(body.group.localToWorld(p.copy(body.mark))).x);
+      if (Math.abs(xs[0] - xs[1]) > 24) leftmost = xs[0] <= xs[1] ? 0 : 1;
       bodies.forEach((body, i) => {
-        // a body's label stands clear above it, with a hairline down to its landmark
-        const top = stage.onPage(body.group.localToWorld(p.copy(body.centre)).add(up.set(0, body.radius * 0.95, 0)));
+        // a body's label stands clear above it, with a hairline down to its landmark; where there is
+        // no room above (the view has come in close), it stands off to the body's own side instead
+        const mid = stage.onPage(body.group.localToWorld(p.copy(body.centre)));
+        const top = stage.onPage(p.add(up.set(0, body.radius * 0.95, 0)));
         const at = stage.onPage(body.group.localToWorld(p.copy(body.mark)));
-        place(tags[i], lines[i], body.group.localToWorld(p.copy(body.mark)), i === 0 ? -30 : 30, Math.min(-40, top.y - at.y - 14));
+        const tag = tags[i], w = tag.offsetWidth, h = tag.offsetHeight, left = i === leftmost, wide = mid.y - top.y;
+        let tx = left ? at.x - 30 - w : at.x + 30;
+        const ty = Math.min(at.y - 40, top.y - 14) - h;
+        if (ty < 142) tx = left ? Math.min(tx, mid.x - wide * 0.85 - w) : Math.max(tx, mid.x + wide * 0.85);
+        pin(tag, lines[i], at, tx, ty);
       });
-      if (event) place($('tag-m'), lines[2], enc.bridge, 0, 84);
+      if (event) { const at = stage.onPage(p.copy(enc.bridge)), tag = $('tag-m'); pin(tag, lines[2], at, at.x, at.y + 84); }
     });
 
     // select a body to open its profile; a drag is not a selection
@@ -347,7 +599,7 @@ const sims = ['Pressure', 'Room'];
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
       const hit = stage.pick(e.clientX, e.clientY);
       // (a bud has no profile of its own)
-      if (hit && bodies.includes(hit)) location.href = `/specimens/${tags[bodies.indexOf(hit)].dataset.slug}`;
+      if (hit && bodies.includes(hit)) location.href = `/specimens/${slugs[bodies.indexOf(hit)]}`;
     });
     canvas.addEventListener('pointermove', (e) => {
       if (e.buttons !== 0) return;
@@ -371,15 +623,19 @@ const sims = ['Pressure', 'Room'];
     $('save').addEventListener('click', () => {
       const link = document.createElement('a');
       link.href = stage.still();
-      link.download = 'coexistence-exhibition.png';
+      link.download = `coexistence-${key}.png`;
       link.click();
     });
-    if (replay) setTimeout(() => enc.begin(world()), 2500);
-    Object.assign(window, { __stage: stage, __enc: enc, __bodies: bodies });
+    Object.assign(window, { __stage: stage, __enc: enc, __bodies: bodies, __terms: terms });
   } catch (err) {
-    // no room on this device: the still and the words stand in for it
+    // no room on this device: a still and the words stand in for it
     console.warn(err);
-    room.querySelector('.growing')!.textContent = 'Shown as a still on this device';
-    room.querySelectorAll<HTMLElement>('.controls, .caption').forEach((n) => (n.hidden = true));
+    const img = room.querySelector<HTMLImageElement>('.still')!;
+    img.src = img.dataset.src!;
+    img.hidden = false;
+    room.classList.add('failed');
+    $('phase').textContent = 'Orilia and Maévia';
+    $('line').textContent = 'Shown as a still on this device.';
+    room.querySelectorAll<HTMLElement>('.controls, .top').forEach((n) => (n.hidden = true));
   }
 </script>

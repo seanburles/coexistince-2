@@ -2,6 +2,8 @@
 
 import { STUDIES, type Recipe } from '../body/shell';
 import { createStage, growBody, type Body, type Part } from '../stage/stage';
+import { FINISHES, type FinishName } from '../body/bone';
+import type { SkinName } from '../body/skin';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const stage = createStage($<HTMLCanvasElement>('bench'));
@@ -35,7 +37,7 @@ async function grow() {
   const mine = ++growing;
   $('note').textContent = 'growing…';
   const t0 = performance.now();
-  const next = await growBody(structuredClone(recipe), true);
+  const next = await growBody(structuredClone(recipe), true, { bone: $<HTMLSelectElement>('finish').value as FinishName, skin: $<HTMLSelectElement>('skin').value as SkinName });
   if (mine !== growing) { next.dispose(); return; }
   if (body) { stage.remove(body); body.dispose(); }
   body = next;
@@ -73,8 +75,43 @@ $<HTMLSelectElement>('study').value = study && STUDIES[study] ? study : 'folds';
 if (asked.has('seed')) recipe.seed = Number(asked.get('seed'));
 if (asked.has('res')) recipe.res = Number(asked.get('res'));
 if (asked.has('still')) { stage.controls.autoRotate = false; $<HTMLInputElement>('alone').checked = false; }
+const finish = asked.get('bone');
+if (finish && finish in FINISHES) $<HTMLSelectElement>('finish').value = finish;
+$('finish').addEventListener('change', () => grow());
+if (asked.get('skin')) $<HTMLSelectElement>('skin').value = asked.get('skin')!;
+$('skin').addEventListener('change', () => grow());
+for (const mode of ['room', 'black', 'xray'] as const) $(`l-${mode}`).addEventListener('click', () => {
+  stage.light(mode);
+  for (const m of ['room', 'black', 'xray']) $(`l-${m}`).setAttribute('aria-pressed', String(m === mode));
+});
+if (asked.get('light') === 'black' || asked.get('light') === 'xray') $(`l-${asked.get('light')}`).click();
 const view = asked.get('view');
 if (view === 'shell' || view === 'tissue') showing = view;
+
+// (for judging every finish at once: grow each in turn and lay the pictures out in one sheet)
+(window as unknown as { __sheet: (names?: string[], of?: string, cols?: number, zoom?: number) => Promise<void> }).__sheet = async (names = Object.keys(FINISHES), of = 'finish', cols = 4, zoom = 3.3) => {
+  stage.controls.autoRotate = false;
+  document.getElementById('sheet')?.remove();
+  const sheet = document.createElement('div');
+  sheet.id = 'sheet';
+  sheet.style.cssText = `position:fixed;inset:0;z-index:9;background:#000;display:grid;grid-template-columns:repeat(${cols},1fr);gap:2px;overflow:auto`;
+  for (const name of names) {
+    $<HTMLSelectElement>(of).value = name;
+    await grow();
+    await new Promise((r) => setTimeout(r, 400));
+    const img = new Image();
+    img.src = stage.still();
+    img.style.cssText = `width:${zoom * 100}%;max-width:none;display:block;margin-left:${-(zoom - 1) * 33}%;margin-top:${-(zoom - 1) * 12}%`;
+    const cell = document.createElement('div');
+    cell.style.cssText = `position:relative;overflow:hidden;height:${Math.floor(innerHeight / Math.ceil(names.length / cols)) - 2}px`;
+    const tag = document.createElement('span');
+    tag.textContent = name;
+    tag.style.cssText = 'position:absolute;left:6px;top:4px;color:#fff';
+    cell.append(img, tag);
+    sheet.append(cell);
+  }
+  document.body.append(sheet);
+};
 
 show();
 grow();

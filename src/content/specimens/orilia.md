@@ -11,7 +11,12 @@ exoskeleton: A compact body of five uneven folds, in thick ivory ribs. A few wid
 innerBody: Bladders pressed together, coral behind each port and amber, rose and plum between. Gold nuclei lie in the creases where they meet, and tufts of green cilia sway on their crowns. The bladders share what fills them, so the chamber that leads takes the pressure first and the next has only what is left. Small violet fungi stand in patches on the bone, and fine threads hang from the undersides of its ribs, as moss hangs in the park.
 response: Rain over the park raises the pressure. An hour's rain presses at once; a wet week keeps a little pressure in. The pressure itself is the work's own invention, not a measurement. The fungi fruit by how much water the ground in the park holds this hour, from pins in dry ground to open caps in wet. The threads lengthen in damp air, and when there is mist in the park there is mist about the body.
 encounter: With pressure to spare, a lobe reaches for a strand or an open channel. If its neighbour cannot take it, it narrows and draws back.
+carries: water
+needs: [food, spores]
+reaches: drop
+gives: { kind: fungus, on: shell, colour: '#7a68c8', count: 18, size: 0.07 }
 look:
+  blob: '#d8684a'
   tints: ['#c8553a', '#d9963a', '#7c3f72', '#b44a63']
   elements:
     - { kind: nuclei, on: creases, colour: '#f2d27a', count: 190, size: 0.034 }

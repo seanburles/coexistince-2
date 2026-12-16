@@ -6,14 +6,23 @@
 //
 // A core: a soft knot held in the middle of a double wall, which draws itself in and lets
 // go, over and over. It is what vines are rooted in.
+//
+// A ferrofluid: a black liquid with iron in it. Left alone it is a ball, glossy as oil. Where
+// something pulls at it, it stands up in spines, evenly spaced, each the same distance from
+// its neighbours, as iron filings do along a magnet; the spines lean to what pulls, and travel
+// slowly over it. It answers the visitor's pointer.
 
 import * as THREE from 'three';
 import { former, type Recipe, type Wall } from './shell';
 import type { Skin } from './tissue';
 import { noise3, rng } from './rng';
+import { lit, patch, TOUCH } from './light';
+import { ball } from './embryo';
+import { atRest, skinned, type Dress } from './skin';
+import { normalsInto } from './normals';
 
 export interface Soft {
-  kind: 'mantle' | 'core';
+  kind: 'mantle' | 'core' | 'ferro';
   mesh: THREE.Mesh;
   /** how long folds are held, 0 to 1: damp air holds them, dry air lets them go */
   hold: number;
@@ -27,15 +36,17 @@ export interface Soft {
   phase(v: number): number;
   /** a direction out of the middle that roots may be set at (the core only) */
   step(dt: number, secs: number): void;
+  /** push with it, once, as hard as `amount` (0..1): a mantle claps shut along its seam and its lip flares, a core wrings itself */
+  stroke(amount: number): void;
   dispose(): void;
 }
 
 const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** the look of thin wet tissue: it lets some light through, and glows where it turns from the eye */
-function membrane(o: THREE.MeshPhysicalMaterialParameters, glow: number, flecks = false) {
+function membrane(o: THREE.MeshPhysicalMaterialParameters, glow: number, flecks = false, dress?: Dress) {
   const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.25, sheen: 0.7, envMapIntensity: 1.2, ...o });
-  mat.onBeforeCompile = (sh) => {
+  patch(mat, `membrane ${glow} ${flecks}`, (sh) => {
     if (flecks) {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aSheet;\nvarying vec2 vSheet;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSheet = aSheet;');
       // pale flecks, scattered: one to a square of an uneven grid, and not in every square
@@ -53,8 +64,10 @@ function membrane(o: THREE.MeshPhysicalMaterialParameters, glow: number, flecks 
       '#include <emissivemap_fragment>\n{ float turn = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));\n' +
         `  totalEmissiveRadiance += diffuseColor.rgb * pow(turn, 2.0) * ${glow.toFixed(2)}; }`,
     );
-  };
-  return mat;
+  });
+  if (dress) skinned(mat, dress.skin, dress);
+  mat.userData.pearl = mat.iridescence * 0.6;
+  return lit(mat, 'flesh', dress?.glow);
 }
 
 const U = 190, V = 92;
@@ -64,7 +77,7 @@ const U = 190, V = 92;
  * a second body colour, the band near the edge, and the rim itself.
  * `seam` is the direction the open seam faces.
  */
-export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.Vector3): Soft {
+export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.Vector3, dress?: Dress): Soft {
   const form = former(R.form, R.seed);
   const n = U * V;
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), out = new Float32Array(n * 3), col = new Float32Array(n * 3), sheet = new Float32Array(n * 2);
@@ -104,14 +117,14 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('aSheet', new THREE.BufferAttribute(sheet, 2));
   geo.setIndex(index);
-  const mat = membrane({ side: THREE.DoubleSide, transparent: true, opacity: 0.74, depthWrite: false, sheenColor: band, emissive: body.clone().multiplyScalar(0.2), iridescence: 0.5, iridescenceIOR: 1.3 }, 0.7, true);
+  const mat = membrane({ side: THREE.DoubleSide, transparent: true, opacity: 0.74, depthWrite: false, sheenColor: band, emissive: body.clone().multiplyScalar(0.2), iridescence: 0.5, iridescenceIOR: 1.3 }, 0.7, true, dress);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;
   mesh.frustumCulled = false;
   mesh.renderOrder = 2;
 
   const FOLDS = 15, d = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
-  let run = 0, held = 0.5;
+  let run = 0, held = 0.5, clap = 0, clapTo = 0;
   const self: Soft = {
     kind: 'mantle', mesh, hold: 0.5, pace: 1,
     skin: { pos, normals: () => out },
@@ -133,7 +146,10 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
       return got;
     },
     phase: (v) => along[v] * FOLDS * 0.9,
+    stroke(amount) { clapTo = Math.max(clapTo, amount); },
     step(dt, secs) {
+      // (a stroke comes on over a breath and is let go slowly: nothing in a body starts in a single frame)
+      clap += (clapTo - clap) * (1 - Math.exp(-dt / 0.16)); clapTo *= Math.exp(-dt / 0.5);
       held += (self.hold - held) * (1 - Math.exp(-dt / 3));
       run += dt * self.pace;
       // held folds stand deep and still; let go, they are shallow and keep slipping
@@ -147,14 +163,14 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
         const wave = Math.exp(-Math.pow((u - crest) / 0.07, 2));
         const frill = Math.sin(Math.atan2(d.z, d.x) * 11 + run * 0.8 + u * 9);
         let s = base * (1 - 0.13 * e) + e * deep * fold * (1 - l) + e * 0.07 * wave * (1 - l)
-          + l * (0.2 + 0.07 * frill + 0.04 * wave)
+          + l * (0.2 + 0.07 * frill + 0.04 * wave + 0.1 * clap) - 0.06 * clap * (1 - l)
           + 0.012 * Math.sin(secs * 0.6 + u * 5);
         // nowhere is it let out as far as the wall, but at the lip, which stands out of the open end
         s = Math.min(s, base + 0.05 + l * 0.6);
         form.place(d, s, 0, p);
         pos[v * 3] = p.x; pos[v * 3 + 1] = p.y; pos[v * 3 + 2] = p.z;
       }
-      geo.computeVertexNormals();
+      normalsInto(pos, index, nor);
       // the way things rooted here stand: out from the sheet, and at an edge, on along the sheet and out
       for (let v = 0; v < n; v++) {
         const i = Math.floor(v / V), j = v % V, o = v * 3;
@@ -174,6 +190,111 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
     dispose() { geo.dispose(); mat.dispose(); },
   };
   self.step(0, 0);
+  atRest(geo);
+  return self;
+}
+
+/**
+ * A ferrofluid. `tints` are the colour its sheen takes and the colour at the tips of its
+ * spines. `hold` is how hard it is pulled at (how tall its spines stand); `pace` is how fast
+ * they travel.
+ */
+export function growFerro(R: Recipe, wall: Wall, tints: number[]): Soft {
+  const form = former(R.form, R.seed);
+  const round = ball(5), dirs = round.points, index = round.faces, n = dirs.length / 3;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  const size = (wall.depth > 0 ? wall.depth : 1) * 0.54;
+  const d = new THREE.Vector3(), p = new THREE.Vector3();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(new THREE.BufferAttribute(index, 1));
+  const [sheen, tip] = tints.map((t) => new THREE.Color(t));
+  const mat = new THREE.MeshPhysicalMaterial({
+    vertexColors: true, roughness: 0.16, metalness: 0.78, clearcoat: 0.7, clearcoatRoughness: 0.08, envMapIntensity: 1.8,
+    sheen: 0.5, sheenColor: sheen, iridescence: 0.7, iridescenceIOR: 1.6, iridescenceThicknessMinimum: 240, iridescenceThicknessMaximum: 620,
+  });
+  // (oil on water: other colours ride on the black as it turns)
+  mat.userData.pearl = 0.4;
+  // (black in a dark room is seen by its edges: it holds a little of its sheen's colour where it turns from the eye)
+  patch(mat, 'ferro', (sh) => {
+    sh.uniforms.uFeRim = { value: sheen.clone().lerp(tip, 0.6) };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFeRim;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float feT = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition))); totalEmissiveRadiance += uFeRim * (0.03 + 0.5 * pow(feT, 2.2)); }');
+  });
+  lit(mat, 'flesh', tints[1]);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+
+  const pull = new THREE.Vector3(0, 1, 0), to = new THREE.Vector3(), inv = new THREE.Matrix4();
+  const black = new THREE.Color(0x050507), c = new THREE.Color();
+  let run = 0, field = 0.5, jolt = 0, joltTo = 0, drawn = 0;
+  // Where its spines stand: evenly over the ball, each as far from its neighbours as the next. Every
+  // point of the surface belongs to the spine nearest it, and knows how far up that spine's side it is.
+  const SPINES = 66, spine = new Float32Array(SPINES * 3), whose = new Uint8Array(n), up = new Float32Array(n), stand = new Float32Array(SPINES);
+  for (let k = 0; k < SPINES; k++) {
+    const y = 1 - (2 * (k + 0.5)) / SPINES, r = Math.sqrt(1 - y * y), a = k * 2.399963 + (R.seed % 7);
+    spine[k * 3] = Math.cos(a) * r; spine[k * 3 + 1] = y; spine[k * 3 + 2] = Math.sin(a) * r;
+  }
+  const reach = Math.sqrt((4 * Math.PI) / SPINES) * 0.6;
+  // (the ball as its form has it, at full size: a point is put in and out along this)
+  const unit = new Float32Array(n * 3);
+  for (let v = 0; v < n; v++) {
+    const x = dirs[v * 3], y = dirs[v * 3 + 1], z = dirs[v * 3 + 2];
+    let best = -2, who = 0;
+    for (let k = 0; k < SPINES; k++) { const c = x * spine[k * 3] + y * spine[k * 3 + 1] + z * spine[k * 3 + 2]; if (c > best) { best = c; who = k; } }
+    whose[v] = who;
+    up[v] = Math.max(0, 1 - Math.acos(Math.min(1, best)) / reach);
+    // (where the form narrows, so does what is inside it)
+    form.put(d.set(x, y, z), Math.min(1, form.radius(d) / 0.8), p);
+    unit[v * 3] = p.x; unit[v * 3 + 1] = p.y; unit[v * 3 + 2] = p.z;
+  }
+  const self: Soft = {
+    kind: 'ferro', mesh, hold: 0.5, pace: 1,
+    skin: { pos, normals: () => nor },
+    spots(_, count, seed) {
+      const pick = rng(seed), got: number[] = [];
+      for (let tries = 0; got.length < count && tries < count * 60; tries++) {
+        const v = Math.floor(pick() * n);
+        if (got.every((g) => dirs[v * 3] * dirs[g * 3] + dirs[v * 3 + 1] * dirs[g * 3 + 1] + dirs[v * 3 + 2] * dirs[g * 3 + 2] < 0.94)) got.push(v);
+      }
+      return got;
+    },
+    phase: () => 0,
+    stroke(amount) { joltTo = Math.max(joltTo, amount); },
+    step(dt, secs) {
+      jolt += (joltTo - jolt) * (1 - Math.exp(-dt / 0.16)); joltTo *= Math.exp(-dt / 0.4);
+      field += (self.hold - field) * (1 - Math.exp(-dt / 2));
+      run += dt * self.pace;
+      // what pulls at it: the visitor's pointer where that is near, and otherwise a slow pull of its own that goes round it
+      const felt = TOUCH.power > 0.02;
+      drawn += ((felt ? TOUCH.power : 0) - drawn) * (1 - Math.exp(-dt / 0.35));
+      if (felt) pull.lerp(to.copy(TOUCH.at).applyMatrix4(inv.copy(mesh.matrixWorld).invert()).normalize(), 1 - Math.exp(-dt / 0.25)).normalize();
+      else pull.lerp(to.set(Math.sin(run * 0.11), 0.55 * Math.sin(run * 0.07 + 1), Math.cos(run * 0.11)).normalize(), 1 - Math.exp(-dt / 1.5)).normalize();
+      const tall = 0.2 + 0.5 * field + 0.35 * drawn + 0.3 * jolt, sharp = 1.25 + 1.3 * (1 - Math.min(1, tall));
+      // each spine stands by how nearly it points at what pulls: tall toward it, nearly flat on the far side, and never quite still
+      for (let k = 0; k < SPINES; k++) {
+        const toward = Math.min(1, Math.max(0, 0.5 + 0.5 * (spine[k * 3] * pull.x + spine[k * 3 + 1] * pull.y + spine[k * 3 + 2] * pull.z)));
+        stand[k] = tall * (0.12 + 0.88 * Math.pow(toward, 1.5 + 1.5 * drawn)) * (0.86 + 0.14 * Math.sin(secs * 1.7 + k * 2.1));
+      }
+      for (let v = 0; v < n; v++) {
+        const o = v * 3, st = stand[whose[v]], rise = Math.pow(up[v], sharp) * st;
+        // (what goes into the spines comes out of the ball between them)
+        const s = size * (0.84 - 0.1 * st + 0.78 * rise);
+        pos[o] = unit[o] * s; pos[o + 1] = unit[o + 1] * s; pos[o + 2] = unit[o + 2] * s;
+        c.copy(black).lerp(tip, 0.3 * rise * rise);
+        col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b;
+      }
+      normalsInto(pos, index, nor);
+      geo.getAttribute('position').needsUpdate = true;
+      geo.getAttribute('normal').needsUpdate = true;
+      geo.getAttribute('color').needsUpdate = true;
+    },
+    dispose() { geo.dispose(); mat.dispose(); },
+  };
+  self.step(0, 0);
   return self;
 }
 
@@ -181,7 +302,7 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
  * A core: `tints` are its deep colour and the pale colour of the veins that show when it
  * is drawn tight.
  */
-export function growCore(R: Recipe, wall: Wall, tints: number[]): Soft {
+export function growCore(R: Recipe, wall: Wall, tints: number[], dress?: Dress): Soft {
   const form = former(R.form, R.seed);
   const ball = new THREE.IcosahedronGeometry(1, 5);
   // (an icosphere comes with its points apart at every face; they are joined so it can be shaded smooth)
@@ -197,25 +318,27 @@ export function growCore(R: Recipe, wall: Wall, tints: number[]): Soft {
   const n = dirs.length / 3;
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
   const size = (wall.depth > 0 ? wall.depth : 0.8) * 0.56;
-  const lump = new Float32Array(n), vein = new Float32Array(n);
+  const lump = new Float32Array(n), vein = new Float32Array(n), fit = new Float32Array(n);
   const [deep, pale] = tints.map((t) => new THREE.Color(t));
   for (let v = 0; v < n; v++) {
     const x = dirs[v * 3], y = dirs[v * 3 + 1], z = dirs[v * 3 + 2];
     lump[v] = 0.2 * noise3(x * 1.7 + 5, y * 1.7 + 5, z * 1.7 + 5, R.seed + 41) + 0.07 * noise3(x * 4.5 + 9, y * 4.5 + 9, z * 4.5 + 9, R.seed + 43);
     vein[v] = 1 - sm(0.02, 0.16, Math.abs(noise3(x * 4 + 2, y * 4 + 2, z * 4 + 2, R.seed + 47)));
+    // (where the form narrows, so does the core inside it)
+    fit[v] = Math.min(1, form.radius(new THREE.Vector3(x, y, z)) / 0.8);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setIndex(index);
-  const mat = membrane({ roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.1, sheenColor: pale, emissive: deep.clone().multiplyScalar(0.25), iridescence: 0.6, iridescenceIOR: 1.35 }, 0.6);
+  const mat = membrane({ roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.1, sheenColor: pale, emissive: deep.clone().multiplyScalar(0.25), iridescence: 0.6, iridescenceIOR: 1.35 }, 0.6, false, dress);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
 
   const d = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
-  let beat = 0;
+  let beat = 0, wrung = 0, wrungTo = 0;
   const self: Soft = {
     kind: 'core', mesh, hold: 0.5, pace: 1,
     skin: { pos, normals: () => nor },
@@ -229,22 +352,24 @@ export function growCore(R: Recipe, wall: Wall, tints: number[]): Soft {
       return got;
     },
     phase: () => 0,
+    stroke(amount) { wrungTo = Math.max(wrungTo, amount); },
     step(dt, secs) {
+      wrung += (wrungTo - wrung) * (1 - Math.exp(-dt / 0.16)); wrungTo *= Math.exp(-dt / 0.45);
       // drawn in quickly and let go slowly, about every seven seconds
       beat = (beat + dt * self.pace / 7) % 1;
-      const pull = beat < 0.12 ? sm(0, 0.12, beat) : 1 - sm(0.12, 0.7, beat);
+      const pull = Math.min(1, (beat < 0.12 ? sm(0, 0.12, beat) : 1 - sm(0.12, 0.7, beat)) + 0.7 * wrung);
       for (let v = 0; v < n; v++) {
         const o = v * 3;
         d.set(dirs[o], dirs[o + 1], dirs[o + 2]);
         // it draws in most where it is thickest, so it wrings rather than shrinks
-        const s = size * (1 + lump[v]) * (1 - pull * (0.1 + 0.25 * Math.max(0, lump[v]))) * (1 + 0.015 * Math.sin(secs * 0.9 + d.y * 4));
+        const s = size * fit[v] * (1 + lump[v]) * (1 - pull * (0.1 + 0.25 * Math.max(0, lump[v]))) * (1 + 0.015 * Math.sin(secs * 0.9 + d.y * 4));
         form.put(d, s, p);
         pos[o] = p.x; pos[o + 1] = p.y; pos[o + 2] = p.z;
         // the veins come up pale as it tightens
         c.copy(deep).multiplyScalar(0.75 + 0.6 * Math.max(0, lump[v] * 3)).lerp(pale, vein[v] * (0.35 + 0.6 * pull));
         col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b;
       }
-      geo.computeVertexNormals();
+      normalsInto(pos, index, nor);
       geo.getAttribute('position').needsUpdate = true;
       geo.getAttribute('normal').needsUpdate = true;
       geo.getAttribute('color').needsUpdate = true;
@@ -252,5 +377,6 @@ export function growCore(R: Recipe, wall: Wall, tints: number[]): Soft {
     dispose() { geo.dispose(); mat.dispose(); },
   };
   self.step(0, 0);
+  atRest(geo);
   return self;
 }
