@@ -20,7 +20,10 @@
 // alike. What the readings decide, they decide for every body of the place: what it lives by,
 // what it is made of, its colour, how large it stands, what grows on it. What they leave open
 // is settled afresh for each body by chance: which of several builds it has (a ball, a
-// spindle, a star, a gourd, a string of beads, a disc, a cup, a crescent, a screw), how long
+// spindle, a star, a gourd, a string of beads, a disc, a cup, a crescent, a screw, a horn, a
+// spire, lopsided, an urchin of needles, hooped, slatted, plated, scaled as a cone is, banded
+// as a woodlouse is, a chambered coil as a nautilus is, winged, bladed, pleated as a fan is,
+// a pillbox as a diatom is, or a low dome in five parts as a sand dollar is), how long
 // or squat it is, how many cells its wall has and how they are laid out, how spined it is,
 // and a few degrees of its hue. The dice are loaded by the place: steep ground makes a star
 // likelier, wind a spindle, sea a cup. And where a reading stands close to a line (cold
@@ -107,6 +110,8 @@ export interface Creature {
   reasons: Reason[];
   /** what each thing on it grows by, in words, for the levels shown beside it */
   grows: { by: By; what: string }[];
+  /** which of the named builds it has ('plated', 'bladed' and so on), or nothing for any other */
+  build: string;
 }
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -169,7 +174,12 @@ export function creature(place: Place, turn = 0, w: Weather | null = null): Crea
 
   // --- chance again: its build. The place loads the dice; the throw is this body's own ---
   const windYear = clamp((c.wind - 6) / 16);
-  type Build = { weight: number; says: string; loaded: string; form: Partial<Form>; stretch?: [number, number, number] };
+  // (`thorns`: the furthest its spines may stand, where its build leaves little room for them)
+  // (`wall`: what its build asks of its wall, where that is not a net of cells with spines drawn up from it)
+  type Build = { /** a name for it, where a page may ask for one of this build */ id?: string; weight: number; says: string; loaded: string; form: Partial<Form>; stretch?: [number, number, number]; thorns?: number; /** how much of its kind's folding it keeps: armour does not crease deep */ crease?: number; wall?: Partial<Recipe> };
+  const high = L ? clamp(L.height / 2200) : 0;
+  // (the builds that came later draw their chances from a run of their own, so the ones before them are built as they were)
+  const more = rng(hash(place.id) * 6151 + turn * 7727), span = (lo: number, hi: number) => lo + (hi - lo) * more();
   const builds: Build[] = inner === 'strands' ? [
     { weight: 1.3, says: '', loaded: '', form: {} },
     { weight: 0.5 + sea, says: 'a dome, its arms hanging from it as scallops', loaded: 'Sea about a place makes that likelier.', form: { taper: -within(0.3, 0.45) }, stretch: [1, within(1.6, 2), 1] },
@@ -193,6 +203,37 @@ export function creature(place: Place, turn = 0, w: Weather | null = null): Crea
     { weight: 0.3 + 1.2 * windy, says: 'a crescent, bent along its length', loaded: 'Wind makes that likelier.', form: { bend: within(0.38, 0.6), taper: within(-0.15, 0.15) }, stretch: [0.9, 1.35, 0.9] },
     { weight: 0.4 + 0.9 * swing, says: 'a screw: its folds wind round it as they run', loaded: 'Days that swing through the year make that likelier.', form: { lobes: 2 + Math.floor(rand() * 3), fold: within(0.3, 0.42), spiral: within(2.5, 4.5), twist: within(0.6, 1.2) } },
     { weight: 0.45, says: 'a lump, no two sides of it alike', loaded: '', form: { bump: within(0.28, 0.4), arms: 2 + Math.floor(rand() * 2), armReach: within(0.25, 0.4), armSharp: within(2, 3) } },
+    { weight: 0.55, says: 'lopsided: swollen on one side and drawn in on the other', loaded: '', form: { lop: within(0.4, 0.7), bend: within(0.1, 0.25) } },
+    { weight: 0.4 + 1.4 * high, says: 'a horn: a tube wound part of the way round on itself, narrow at one end and wide at the other', loaded: 'High ground makes that likelier.', form: { coil: within(1.3, 2.5), coilGrow: within(0.12, 0.26), coilRise: rand() < 0.4 ? within(0.4, 1) : 0, lobes: 0, twist: within(0.2, 0.9), open: within(0.1, 0.18) }, stretch: [0.4, 1.4, 0.4], thorns: 0.1 },
+    { weight: 0.3 + 1.5 * sea, says: 'a spire: a tube wound more than once round, each turn standing clear of the last', loaded: 'Sea about a place makes that likelier.', form: { coil: within(3.3, 5), coilGrow: within(0.04, 0.12), coilRise: within(1.22, 1.6), lobes: 0, twist: within(0, 0.5), open: within(0.08, 0.14) }, stretch: [0.36, 1.4, 0.36], thorns: 0.08 },
+    { weight: 0.3 + 1.3 * bare, says: 'an urchin: a small net with one straight needle standing from nearly every junction of it, a few of them very long', loaded: 'Bare ground makes that likelier.', form: { lobes: 0, fold: 0, open: 0, taper: 0, twist: 0, bend: 0 }, stretch: [0.52, 0.52, 0.52], wall: { needles: within(0.6, 0.9), spikes: 0, reach: within(1.2, 1.7), cells: 56 + Math.floor(rand() * 30), inner: 0, order: 0 } },
+    { weight: 0.3 + 1.2 * windYear, says: 'hooped: not a net but rings round its length, no two standing alike, held by a rail that winds along it and runs out into a tail', loaded: 'A windy year makes that likelier.', form: { lobes: 0, fold: 0, open: 0, sway: within(0.2, 0.45), taper: -within(0.15, 0.4) }, stretch: [0.6, within(1.4, 1.6), 0.6], wall: { plan: 'hoops', rows: 8 + Math.floor(rand() * 6), rails: 1 + Math.floor(rand() * 2), rib: within(0.022, 0.03), flat: within(1.6, 2.6), spikes: 0, reach: within(0.35, 0.6), ports: 0, inner: 0 } },
+    { weight: 0.3 + 1.1 * sea, says: 'slatted: close ribs round it between a few rails that run its length, a row of slots between each two rails', loaded: 'Sea about a place makes that likelier.', form: { open: within(0.12, 0.2) }, wall: { plan: 'slats', rows: 26 + Math.floor(rand() * 8), rails: 5 + Math.floor(rand() * 4), rib: 0.016, flat: 2.4, web: 0.3, spikes: 0, ports: 0, inner: 0 } },
+    // armour, and shells: each built by a rule that something living builds by
+    { weight: 0.3 + 1.2 * (1 - wetYear), id: 'plated', says: 'plated: not a net but plates, one to a cell, each raised to a boss at its middle, with a seam between it and the next and a tie under every place where three meet', loaded: 'A dry year makes that likelier.', form: { open: 0 }, crease: 0.4, wall: { plan: 'plates', cells: 32 + Math.floor(more() * 30), rib: span(0.02, 0.025), web: 0.4, gap: span(0.08, 0.13), spikes: 0, ports: 0, inner: 0, ...(more() < 0.35 ? { needles: span(0.3, 0.65), reach: span(0.5, 0.9) } : {}) } },
+    { weight: 0.3 + 1.3 * canopy, id: 'scaled', says: 'scaled, as a cone is: its scales stand a golden angle apart, which lays them in two sets of spirals that cross, and the counts of the two sets are always neighbours in the Fibonacci numbers. Each scale lies over the ones behind it', loaded: 'Trees about a place make that likelier.', form: { lobes: 0, fold: 0, open: 0, taper: -span(0.1, 0.3) }, stretch: [0.82, span(1.2, 1.45), 0.82], wall: { plan: 'scales', cells: [55, 89, 89, 144][Math.floor(more() * 4)], rib: span(0.02, 0.024), web: 0.45, spikes: 0, ports: 0, inner: 0 } },
+    { weight: 0.3 + 1.2 * season, id: 'banded', says: 'banded, as a woodlouse is: arched bands over its back from end to end, each lapping the one behind it, held by a keel and a rail down either flank. Its belly is open', loaded: 'A year in unlike seasons makes that likelier.', form: { lobes: 0, fold: 0, open: 0, bend: span(0.15, 0.4), taper: -span(0.05, 0.3) }, stretch: [0.78, span(1.3, 1.5), 0.78], wall: { plan: 'bands', rows: 7 + Math.floor(more() * 6), cover: span(0.62, 0.8), rib: span(0.022, 0.026), web: 0.45, spikes: 0, ports: 0, inner: 0, reach: span(0.3, 0.5) } },
+    (() => {
+      // (each turn is wider than the last by the golden ratio twice over, or near it: 2.6 times)
+      const wider = 2.618034 * span(0.96, 1.08);
+      return { weight: 0.3 + 1.2 * sea, id: 'coil', says: `a chambered coil, as a nautilus is: a tube wound flat on itself, each turn ${wider.toFixed(1)} times as wide as the last (the golden ratio, twice over, is 2.6), its narrow part walled off into chambers and its mouth left whole`, loaded: 'Sea about a place makes that likelier.', form: { coil: span(4.4, 5.4), coilGrow: Math.log(wider) / (2 * Math.PI), coilRise: 0, lobes: 0, twist: 0, open: span(0.1, 0.15) }, stretch: [0.28, 1.4, 0.3] as [number, number, number], thorns: 0.08, wall: { septa: 9 + Math.floor(more() * 8), cells: 150 + Math.floor(more() * 70), ports: 0, inner: 0, order: 0 } };
+    })(),
+    { weight: 0.3 + 1.1 * clamp((tempMonth + 5) / 35), id: 'winged', says: 'winged: veined sails stand from a slim body, each a golden angle round from the last and none the mirror of another. Their cells are smaller toward the tip, as a dragonfly’s are', loaded: 'A warm month makes that likelier.', form: { lobes: 0, fold: 0, open: 0 }, stretch: [0.5, span(1.15, 1.35), 0.5], wall: { wings: 3 + Math.floor(more() * 3), span: span(1.3, 1.8), cells: 50 + Math.floor(more() * 30), inner: 0, order: 0 } },
+    // and four more, each by a rule of its own
+    (() => {
+      const starts = more() < 0.4 ? 1 + Math.floor(more() * 2) : 0;
+      return { weight: 0.3 + 1.1 * damp, id: 'bladed', says: `bladed: a cage of thin fins standing on edge round it, ${starts === 2 ? 'two of them wound side by side the whole length' : starts ? 'one fin wound the whole length' : 'ring after ring, all leaning one way'}, closer together toward one end. Two wires wound opposite ways run over their tips and a keel under them, so each is held in three places`, loaded: 'Damp air makes that likelier.', form: { lobes: 0, fold: 0, open: 0, twist: 0, dimple: -span(0.25, 0.45), bend: span(0.08, 0.3) }, stretch: [0.5, span(1.3, 1.5), 0.5] as [number, number, number], wall: { plan: 'blades' as const, rows: 15 + Math.floor(more() * 8), helix: starts, rib: 0.022, web: 0.45, reach: span(0.13, 0.2), spikes: 0, ports: 0, inner: 0, order: 0 } };
+    })(),
+    (() => {
+      // (each turn is about three times as wide as the last: it goes a little over once round)
+      const wider = span(2.8, 3.3);
+      return { weight: 0.3 + 1.3 * snowy, id: 'pleated', says: `pleated, as a fan is: a fat tube wound a little over once round, each turn ${wider.toFixed(1)} times as wide as the last, its wall folded into ridges that are deepest on its outer side. Its inner side is open, with a lip that runs up over every fold and down into every valley`, loaded: 'Snow in its year makes that likelier.', form: { coil: span(3.4, 4), coilGrow: Math.log(wider) / (2 * Math.PI), coilRise: 0, lobes: 0, fold: 0, twist: 0, open: 0 }, stretch: [0.3, 1.4, 0.32] as [number, number, number], wall: { plan: 'pleats' as const, rows: 34 + Math.floor(more() * 12), cover: span(0.62, 0.74), rib: 0.022, web: 0.45, spikes: 0, ports: 0, inner: 0, order: 0 } };
+    })(),
+    (() => {
+      const seeds = more() < 0.45 ? 89 : 144;
+      return { weight: 0.3 + 1.2 * wetYear, id: 'pillbox', says: `a pillbox, as a diatom is: two lids and a belt between them. Each lid is a lace of ${seeds} cells laid a golden angle apart, as the seeds of a sunflower are, with thirteen ribs sweeping out from a ring at its middle and twenty-one spines round its shoulder. The second lid is the first turned a golden angle, so the two never line up`, loaded: 'A wet year makes that likelier.', form: { lobes: 0, fold: 0, open: 0, twist: 0, bend: 0, taper: 0, bump: 0.02, drum: span(0.4, 0.6) }, stretch: [1.08, span(0.32, 0.4), 1.08] as [number, number, number], wall: { valves: seeds, rib: span(0.018, 0.021), flat: 1.7, web: 0.6, grade: 0, reach: span(0.12, 0.2), spikes: 0, ports: 0, inner: 0, order: 0 } };
+    })(),
+    { weight: 0.3 + 0.8 * (1 - rugged), id: 'dollar', says: 'a low dome in five like parts, as a sand dollar is: a flower of five petals on its back, each two rows of pores; five slots clean through it between the petals, each with a lip and pillars inside; and a fringe of short spines under its edge. Its back is nearly whole and its sole an open net', loaded: 'Flat ground makes that likelier.', form: { lobes: 5, fold: span(0.03, 0.06), spiral: 0, open: 0, twist: 0, bend: 0, taper: 0, bump: 0.03, sole: span(0.66, 0.76) }, stretch: [1.2, span(0.33, 0.4), 1.2], wall: { petals: 5, cells: 310 + Math.floor(more() * 50), rib: span(0.019, 0.021), flat: 1.7, web: 0.6, grade: 0, reach: span(0.1, 0.16), spikes: 0, ports: 0, inner: 0, order: 0 } },
   ];
   const build = (() => {
     if (!free) return builds[0];
@@ -204,7 +245,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null): Crea
   // (one fold or arm more or less than the year gives, now and then)
   const yearLobes = inner === 'strands' ? 3 + Math.round(2 * season) : inner === 'chambers' ? 3 + Math.round(3 * season) : 0;
   const lobes = build.form.lobes ?? (yearLobes ? Math.max(2, yearLobes + (odds(0.4) ? (rand() < 0.5 ? -1 : 1) : 0)) : 0);
-  const fold = build.form.fold ?? (inner === 'strands' ? about(0.5 + 0.12 * season, 0.14) : inner === 'chambers' ? about(0.2 + 0.2 * season, 0.3) : 0);
+  const fold = build.form.fold ?? (inner === 'strands' ? about(0.5 + 0.12 * season, 0.14) : inner === 'chambers' ? about(0.2 + 0.2 * season, 0.3) : 0) * (build.crease ?? 1);
   reasons.push({ span: 'Its year', measure: 'Warmest month less coldest', figure: `${(c.warmest - c.coldest).toFixed(1)} °C`, gives: lobes ? `${lobes} ${inner === 'strands' ? 'arms' : 'folds'} round the body, ${season > 0.5 ? 'deep, for a year that swings widely' : 'shallow, for a year that is much the same throughout'}, and ${cells} cells in its wall.` : `${cells} cells in its wall, on a surface ${season > 0.5 ? 'much' : 'a little'} marked by the turn of the year.` });
 
   // --- last thirty days: size, spines, hue ---
@@ -268,9 +309,23 @@ export function creature(place: Place, turn = 0, w: Weather | null = null): Crea
   if (c.wetDays >= 120 && c.warmest < 26) could.push({ bone: 'gilled', span: 'Its year', measure: 'Wet days, and the warmest month', figure: `${c.wetDays} days, ${c.warmest.toFixed(1)} °C`, gives: 'Wet often and never hot. Its skeleton is matte and plain above, and the underside of each rib stands in blades, as under a mushroom’s cap.' });
   if (c.warmest > 30) could.push({ bone: 'reef', span: 'Its year', measure: 'Warmest month', figure: `${c.warmest.toFixed(1)} °C`, gives: 'Hot summers. Its skeleton is matte and pitted, as old coral is.' });
   if (free && c.wetDays >= 50 && c.wetDays < 120 && bare <= 0.3) could.push({ bone: 'dotted', span: 'Its year', measure: 'Wet days', figure: `${c.wetDays} days`, gives: 'Rain in spells, with dry days between. Its skeleton is glazed pale and speckled, as dry stone is by the first drops.' });
+  // Four that are wet, as a living thing is before it is cleaned for a drawer. They are drawn for apart from everything
+  // else (see below): the plain body of a place keeps the finish it had, and nothing else about any body turns on them.
+  const wet: Made[] = [];
+  if (c.wetDays >= 150 && canopy > 0.35) wet.push({ bone: 'slime', span: 'Its year', measure: 'Wet days, under trees', figure: `${c.wetDays} days, ${L!.tree}%`, gives: 'Wet more days than not, under trees. Its skeleton is slimed: half clear and wet, with beads of slime standing on it.' });
+  if (c.coldest > 0 && c.warmest < 24) wet.push({ bone: 'gristle', span: 'Its year', measure: 'Coldest and warmest months', figure: `${c.coldest.toFixed(1)} °C, ${c.warmest.toFixed(1)} °C`, gives: 'Never frozen and never hot. Its skeleton does not harden past cartilage: milky, half clear, and flushed where it is oldest.' });
+  if (c.coldest <= 0 && c.snow > 5 && c.snow <= 60) wet.push({ bone: 'opal', span: 'Its year', measure: 'Coldest month, and snow in the year', figure: `${c.coldest.toFixed(1)} °C, ${n0(c.snow)} cm`, gives: 'Frost, and a little snow. Its skeleton is opal: milk-white, half clear, with colour in it as it turns.' });
+  if (sea > 0.15 && c.wetDays >= 100) wet.push({ bone: 'roe', span: 'Its ground', measure: 'Sea about it, and wet days in the year', figure: `${pct(sea)}, ${c.wetDays} days`, gives: 'A wet shore. Its skeleton is clear as spawn is, with warm specks inside it.' });
   // (the first that holds is the plain body's; where more than one holds, some bodies of the place wear another)
-  const made = oneOf(could);
+  let made = oneOf(could);
   if (made && made !== could[0]) made.gives += ' More than one finish holds for its place: this body, by chance, wears this one.';
+  if (free && wet.length > 0) {
+    const draw = rng(hash(place.id) * 6151 + turn * 7727 + 13);
+    if (draw() < 0.4) {
+      made = wet[Math.floor(draw() * wet.length)];
+      if (could.length > 0) made.gives += ' More than one finish holds for its place: this body, by chance, wears this one.';
+    }
+  }
   if (made) reasons.push({ span: made.span, measure: made.measure, figure: made.figure, gives: made.gives });
   // of the colours that finish may take, it takes the one that sits best beside its own life: nearest the pale colour across the wheel from it
   const boneTint = (() => {
@@ -304,14 +359,17 @@ export function creature(place: Place, turn = 0, w: Weather | null = null): Crea
     cells: Math.round(cells * (1 + 0.3 * sea) * (1 - 0.22 * bare)), grade: clamp(grade + shift(0.2), -0.5, 0.75), rib: rib * (1 - 0.2 * sea), flat: about(1.8 + 0.3 * damp + 0.6 * bare, 0.25), web: about(0.6 + 0.15 * damp + 0.2 * canopy, 0.3),
     inner: inner === 'core' ? 0.66 : inner === 'mantle' ? 0.82 : 0,
     // a forest's body has roots to stand on whatever the weather; a mountain's has peaks
-    ports, spikes: Math.max(spikes, 0.11 * canopy, 0.09 * rugged), reach: reach + 0.16 * canopy + 0.1 * rugged,
+    ports, spikes: Math.max(spikes, 0.11 * canopy, 0.09 * rugged), reach: Math.min(build.thorns ?? 9, reach + 0.16 * canopy + 0.1 * rugged),
     crown: clamp(rugged - 1.1 * canopy + shift(0.3), -1, 1),
     ...(order ? { order } : {}), ...(mixed !== undefined ? { mixed } : {}),
-    form: { stretch, taper: own.taper + shift(0.08), lobes, fold, bump: about(0.06 + 0.05 * season + 0.07 * rugged, 0.5), twist: inner === 'core' ? twist * 0.4 : twist, bend: bend + (free ? 0.1 * rand() : 0), open, ...build.form, ...(build.form.twist ? { twist: twist + build.form.twist } : {}), ...(build.form.open ? { open: Math.max(open, build.form.open) } : {}), ...(build.form.taper !== undefined ? { taper: own.taper + build.form.taper } : {}) },
+    form: { stretch, taper: own.taper + shift(0.08), lobes, fold, bump: about(0.06 + 0.05 * season + 0.07 * rugged, 0.5), twist: inner === 'core' ? twist * 0.4 : twist, bend: bend + (free ? 0.1 * rand() : 0), open, ...build.form, ...(build.form.twist ? { twist: twist + build.form.twist } : {}), ...(build.form.open ? { open: Math.max(open, build.form.open) } : {}), ...(build.form.taper !== undefined ? { taper: own.taper + build.form.taper } : {}),
+      // (a wound body is turned and narrowed by its winding alone)
+      ...(build.form.coil ? { twist: build.form.twist ?? 0, taper: 0, bend: 0, bump: about(0.05, 0.4) } : {}) },
+    ...(build.wall ?? {}),
     res: 256,
   };
   if (free) {
-    const wall = order ? 'Its cells stand in turning rows, as the seeds do in a seed head.' : mixed! > 1 ? 'Its cells are very unlike in size: wide windows in one part of the wall and a fine mesh in another.' : mixed! < 0.5 ? 'Its cells are much of a size all over.' : '';
+    const wall = build.wall?.plan ? '' : order ? 'Its cells stand in turning rows, as the seeds do in a seed head.' : mixed! > 1 ? 'Its cells are very unlike in size: wide windows in one part of the wall and a fine mesh in another.' : mixed! < 0.5 ? 'Its cells are much of a size all over.' : '';
     reasons.push({ span: 'By chance', measure: 'Its build', figure: `no. ${turn}`, gives: `${build.says ? `Of the bodies its place could make, this one is ${build.says}. ${build.loaded}` : 'Of the bodies its place could make, this one has the plain build of its kind.'} ${wall} No reading decided these: another body from here would be built otherwise.`.replace(/\s+/g, ' ').trim() });
   }
 
@@ -415,7 +473,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null): Crea
   if (skin) look.skin = skin;
   const spans: Span[] = ['Last thirty days', 'Last two days', 'Its ground', 'Its year', 'By chance'];
   reasons.sort((a, b) => spans.indexOf(a.span) - spans.indexOf(b.span));
-  return { recipe, inner, look, scale, life, live, reasons, grows };
+  return { recipe, inner, look, scale, life, live, reasons, grows, build: build.id ?? '' };
 }
 
 /**

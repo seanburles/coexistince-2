@@ -115,11 +115,13 @@ vec3 skin(vec3 col) {
     skH += wl * 0.5;
     ltMark = max(ltMark, wl);
     skR += (c.z - 0.5) * 0.25;
+    ltCell = c.z;
   }
   if (uSkD.x > 0.0) {
     // spots: not in every cell, each its own size, each with a pale ring
     vec3 c = skCells(Pw * 0.5 + 7.7);
     float on = step(0.4, c.z), r = c.x / (0.2 + 0.2 * fract(c.z * 7.3));
+    ltCell = max(ltCell, c.z * on);
     float disc = (1.0 - smoothstep(0.8, 1.0, r)) * on, ring = (smoothstep(0.8, 1.0, r) - smoothstep(1.3, 1.55, r)) * on;
     col = mix(col, uSk2, disc * uSkD.x);
     col = mix(col, uSkP, ring * uSkD.x * 0.9);

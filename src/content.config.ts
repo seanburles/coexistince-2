@@ -13,6 +13,7 @@ const form = z.object({
   base: z.number().optional(), spiral: z.number().optional(), waist: z.number().optional(), waistAt: z.number().optional(),
   beads: z.number().optional(), bead: z.number().optional(), dimple: z.number().optional(),
   arms: z.number().optional(), armReach: z.number().optional(), armSharp: z.number().optional(), sway: z.number().optional(),
+  lop: z.number().optional(), coil: z.number().optional(), coilGrow: z.number().optional(), coilRise: z.number().optional(),
 });
 
 const recipe = z.object({
@@ -20,6 +21,7 @@ const recipe = z.object({
   rib: z.number(), flat: z.number(), web: z.number(),
   inner: z.number(), ports: z.number(), spikes: z.number(), reach: z.number(), crown: z.number().optional(),
   order: z.number().optional(), mixed: z.number().optional(),
+  plan: z.enum(['cells', 'hoops', 'slats']).optional(), rows: z.number().optional(), rails: z.number().optional(), needles: z.number().optional(),
   res: z.number(), form,
 });
 
@@ -86,7 +88,7 @@ const specimens = defineCollection({
       /** what its skeleton is made of (see FINISHES in src/body/bone.ts), and the colour that takes */
       // the colour of the soft skin it grows inside: where it is from, or what it holds
       blob: z.string().optional(),
-      bone: z.enum(['raw', 'porcelain', 'coiled', 'pearl', 'chitin', 'glazed', 'gilled', 'reef', 'dotted', 'glass', 'lace', 'web', 'blown', 'foam']).optional(),
+      bone: z.enum(['raw', 'porcelain', 'coiled', 'pearl', 'chitin', 'glazed', 'gilled', 'reef', 'dotted', 'glass', 'lace', 'web', 'blown', 'foam', 'slime', 'opal', 'gristle', 'roe']).optional(),
       boneTint: z.string().optional(),
       /** what its tissue is made of (see SKINS in src/body/skin.ts), and the colour of what is marked on it */
       skin: z.enum(['plain', 'cells', 'muscle', 'veined', 'jelly', 'network', 'spotted', 'banded']).optional(),

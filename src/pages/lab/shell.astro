@@ -1,6 +1,7 @@
 ---
 import { FAMILIES, FINISHES } from '../../body/bone';
 import { SKINS } from '../../body/skin';
+import { STUDIES } from '../../body/shell';
 // The shell bench. A working page for growing and judging outer bodies; not part of the public site.
 const numbers = [
   ['seed', 'seed', 1], ['cells', 'cells', 1], ['grade', 'crowding', 0.05],
@@ -54,10 +55,7 @@ const finishes = Object.entries(FINISHES).map(([id, f]) => [id, `${FAMILIES[f.fa
       <h1>Body bench</h1>
       <label>study
         <select id="study">
-          <option value="crown">crown</option>
-          <option value="mantle">mantle</option>
-          <option value="folds">folds</option>
-          <option value="arms">arms</option>
+          {Object.keys(STUDIES).map((id) => <option value={id}>{id}</option>)}
         </select>
       </label>
       <label>skeleton

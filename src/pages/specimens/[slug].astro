@@ -29,7 +29,7 @@ const alive = d.inner !== 'none';
       </div>
       <div class="lamps"><Lights from={{ [d.carries]: 'what it carries' }} /></div>
       <div class="under">
-        {d.inner === 'chambers' && <button class="seg impulse" id="impulse"><span>Test impulse</span></button>}
+        {(d.inner === 'chambers' || d.inner === 'ferro') && <button class="seg impulse" id="impulse"><span>Test impulse</span></button>}
         <div class="tools">
           <button id="pause" aria-pressed="false" aria-label="Pause" title="Pause"><svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9" /></svg></button>
           <button id="home" aria-label="Reset the view" title="Reset the view"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.6h2.6" /></svg></button>
@@ -111,7 +111,7 @@ const alive = d.inner !== 'none';
 <script>
   import * as THREE from 'three';
   import { createStage, growBody, type Body, type Inner, type Look, type Part, type Stage } from '../../stage/stage';
-  import { liveByPressure, recipeOf } from '../../stage/life';
+  import { liveByPressure, liveByTremor, recipeOf } from '../../stage/life';
   import { anyone, individual } from '../../model/individual';
   import type { Recipe } from '../../body/shell';
   import { followSignals } from '../../signals/read';
@@ -154,6 +154,7 @@ const alive = d.inner !== 'none';
       : body.mark.clone().setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.75).setY(0.28);
     st.face(side);
     liveByPressure(st, body, () => (signals && drive(answers, signals)?.value) || 0.25, capture ? 0.2 : 2.5);
+    if (answers === 'quake') liveByTremor(st, body, () => (signals && drive(answers, signals)?.value) || 0);
     // whatever grows by a reading is told how the reading stands
     const grown = body;
     st.each(() => { if (signals) grown.feed(levels(signals)); });
@@ -178,7 +179,7 @@ const alive = d.inner !== 'none';
       body!.show(b.dataset.part as Part);
       for (const o of parts) o.setAttribute('aria-pressed', String(o === b));
     });
-    document.getElementById('impulse')?.addEventListener('click', () => body!.tissue?.press(1.1));
+    document.getElementById('impulse')?.addEventListener('click', () => { if (body!.tissue) body!.tissue.press(1.1); else body!.stir(body!.mark, 1); });
     const pause = document.getElementById('pause')!;
     pause.addEventListener('click', () => {
       st.paused = !st.paused;

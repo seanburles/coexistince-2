@@ -8,6 +8,17 @@
 // skin only along the ribs, and then none. Last the ribs thin and harden into bone, and lose
 // the skin's colour.
 //
+// The skin is a membrane, not a paint. As a bead it is dense and all colour. Swelling stretches
+// it: it thins in patches, pales where it is thin, and can be seen into there, so that the far
+// wall shows through the near one and what swells inside shows through both. It is not one
+// colour over: it drifts toward a neighbour of its hue from place to place. Where a rib has
+// risen under it, it gathers, and is dense again. Edge-on it is always solid, as a bubble is.
+//
+// The skeleton is drawn on it before there is one. Along every line a rib will rise on, the skin
+// carries a pale vein, a little raised: faint on the bead, plain once it has swelled. Just before
+// a rib comes up, its vein whitens and widens, so the rib is seen to come out of it; and the
+// veins go the way the skeleton grows, the first of them first.
+//
 // The skin is one closed surface laid on the wall. Each point of it knows how far it is from the
 // nearest rib, and when that rib grows; so it opens exactly where the lattice is open.
 
@@ -119,34 +130,71 @@ export function growEmbryo(place: (d: THREE.Vector3, s: number, lift: number, ou
   // how far from a rib the middle of a wide gap is: every gap is measured against that
   const sorted = Float32Array.from(gap).sort(), wide = sorted[Math.floor(n * 0.92)] || 1;
   for (let i = 0; i < n; i++) gap[i] = Math.min(1, gap[i] / wide);
+  // (a wall of plates or scales is rib nearly all over: its veins are let be fainter, or the skin would be all vein)
+  let lined = 0;
+  for (let i = 0; i < n; i++) if (gap[i] < 0.25) lined++;
+  const vein = { value: Math.min(1, Math.max(0.35, 0.3 / Math.max(0.01, lined / n))) };
   geo.setAttribute('aGap', new THREE.BufferAttribute(gap, 1));
   geo.setAttribute('aBorn', new THREE.BufferAttribute(when, 1));
 
   const colour = g.colour.value;
+  // (its colour is given to it point by point, below: the material itself is white)
   const mat = new THREE.MeshPhysicalMaterial({
-    color: colour, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 0.9, sheenColor: colour.clone().lerp(new THREE.Color(0xffffff), 0.6),
-    emissive: colour.clone().multiplyScalar(0.2), side: THREE.DoubleSide, envMapIntensity: 1.3,
+    color: 0xffffff, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 0.9, sheenColor: colour.clone().lerp(new THREE.Color(0xffffff), 0.6),
+    emissive: colour.clone().multiplyScalar(0.06), side: THREE.DoubleSide, envMapIntensity: 1.3, transparent: true,
   });
   mat.userData.pearl = 0.35;
-  const u = { uGrow: g.grow, uSoft: g.soft, uMid: g.mid, uEmTime: LIGHT.uTime, uEmCol: g.colour };
+  // the neighbour of its hue that it drifts toward: a little warmer, a little lighter
+  const other = { value: colour.clone().offsetHSL(0.065, -0.04, 0.1) };
+  const u = { uGrow: g.grow, uSoft: g.soft, uMid: g.mid, uEmTime: LIGHT.uTime, uEmCol: g.colour, uEmCol2: other, uEmVein: vein };
   patch(mat, 'embryo', (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aGap;\nattribute float aBorn;\nuniform float uGrow;\nuniform vec4 uSoft;\nuniform vec4 uMid;\nuniform float uEmTime;\nvarying float vGap;\nvarying float vOpen;' + SWELL)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGap = aGap;\nvOpen = smoothstep(aBorn + 0.2, aBorn + 0.62, uGrow);\n' +
+      .replace('#include <common>', '#include <common>\nattribute float aGap;\nattribute float aBorn;\nuniform float uGrow;\nuniform vec4 uSoft;\nuniform vec4 uMid;\nuniform float uEmTime;\nvarying float vGap;\nvarying float vOpen;\nvarying float vRisen;\nvarying float vSoon;\nvarying vec3 vEmP;' + SWELL)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGap = aGap;\nvEmP = position;\nvOpen = smoothstep(aBorn + 0.2, aBorn + 0.62, uGrow);\nvRisen = smoothstep(aBorn - 0.05, aBorn + 0.35, uGrow);\nvSoon = smoothstep(aBorn - 0.5, aBorn - 0.02, uGrow);\n' +
         '{ vec3 emQ = transformed - uMid.xyz;\n' +
         '  transformed = uMid.xyz + emQ * bnSwell(normalize(emQ), uSoft.x, uMid.w);\n' +
+        // (a vein stands a little proud of the skin, and prouder as its rib comes)
+        '  transformed += normal * uSoft.y * 2.2 * (1.0 - smoothstep(0.0, 0.3, aGap)) * smoothstep(0.2, 0.9, uSoft.x) * (0.4 + 0.6 * vSoon);\n' +
         // (soft, it is never quite still)
         '  transformed += normal * uSoft.y * sin(uEmTime * 1.6 + position.x * 9.0 + position.y * 7.0 + position.z * 8.0); }');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uEmCol;\nvarying float vGap;\nvarying float vOpen;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uEmCol;\nuniform vec3 uEmCol2;\nuniform vec4 uSoft;\nuniform vec4 uMid;\nuniform float uEmVein;\nvarying float vGap;\nvarying float vOpen;\nvarying float vRisen;\nvarying float vSoon;\nvarying vec3 vEmP;\n' +
+        'float emHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\n' +
+        'float emNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);\n' +
+        '  return mix(mix(mix(emHash(i), emHash(i + vec3(1,0,0)), f.x), mix(emHash(i + vec3(0,1,0)), emHash(i + vec3(1,1,0)), f.x), f.y),\n' +
+        '             mix(mix(emHash(i + vec3(0,0,1)), emHash(i + vec3(1,0,1)), f.x), mix(emHash(i + vec3(0,1,1)), emHash(i + vec3(1,1,1)), f.x), f.y), f.z); }\n' +
+        '/* how thin it is stretched here, 0 to 1; and how far this is its torn edge */\nfloat emThin = 0.0;\nfloat emTorn = 0.0;\nfloat emWeb = 0.0;\nfloat emVein = 0.0;')
       // it is there only as near a rib as it has not yet drawn back to
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nfloat emEdge = (1.0 - vOpen) * 1.03;\nif (vGap > emEdge || vOpen > 0.995) discard;')
+      // its colour: dense and whole as a bead; stretched thin and pale in patches as it swells; gathered and deep again along a risen rib
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' +
+        '{ float emA = emNoise(vEmP * 1.9 + uMid.w), emB = emNoise(vEmP * 5.3 + 7.0 - uMid.w);\n' +
+        '  float emNear = (1.0 - smoothstep(0.0, 0.55, vGap)) * vRisen;\n' +
+        '  emThin = clamp((0.12 + 0.88 * uSoft.x) * (0.25 + 1.1 * smoothstep(0.22, 0.8, emA)) * (1.0 - 0.75 * emNear), 0.0, 1.0);\n' +
+        // (a fine web runs through it, as through any membrane: paler than the rest, and never thin)
+        '  float emW = emNoise(vEmP * 8.5 + 3.0 + uMid.w); emWeb = pow(1.0 - abs(2.0 * emW - 1.0), 7.0) * (0.35 + 0.65 * uSoft.x);\n' +
+        // (and the veins its ribs will rise from: fine and pale at first, white and as wide as the rib when that is about to come)
+        '  float emWide = mix(0.24, 0.38, vSoon);\n' +
+        '  emVein = (1.0 - smoothstep(emWide * 0.45, emWide, vGap)) * smoothstep(0.05, 0.5, uSoft.x) * mix(0.85 * uEmVein, 1.0, vSoon);\n' +
+        '  vec3 emC = mix(uEmCol, uEmCol2, smoothstep(0.3, 0.72, 0.6 * emA + 0.4 * emB));\n' +
+        '  emC = mix(emC, vec3(1.0, 0.96, 0.94), max(max(0.55 * emThin, 0.3 * emWeb), 0.9 * emVein));\n' +
+        // (its far wall, seen through the near one, is the deeper)
+        '  diffuseColor.rgb *= gl_FrontFacing ? emC : emC * emC * 0.8; }')
       // (and its torn edge is wet, and holds the light)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uEmCol * 0.9 * smoothstep(emEdge - 0.16, emEdge, vGap) * step(0.002, vOpen);');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nemTorn = smoothstep(emEdge - 0.16, emEdge, vGap) * step(0.002, vOpen);\ntotalEmissiveRadiance += uEmCol * 0.9 * emTorn;')
+      // seen into where it is thin and faces the eye; solid edge-on, at its torn edge, and wherever it holds a light
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' +
+        '{ float emF = abs(dot(normalize(normal), normalize(vViewPosition)));\n' +
+        '  float emAl = max(max(mix(0.97, 0.15, emThin), 0.45 * emWeb), 0.92 * emVein);\n' +
+        '  emAl = mix(emAl, 1.0, pow(1.0 - emF, 2.2) * 0.85);\n' +
+        '  emAl = max(max(emAl, emTorn), smoothstep(0.6, 1.0, dot(gl_FragColor.rgb, vec3(0.3, 0.6, 0.1))));\n' +
+        '  gl_FragColor.a *= mix(emAl, 1.0, uXray); }');
   });
   lit(mat, 'flesh');
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
+  // (drawn after whatever is inside it, so that shows through; and before a clear skeleton, which is drawn last of all)
+  mesh.renderOrder = 5;
   return { mesh, dispose() { geo.dispose(); mat.dispose(); } };
 }

@@ -3,7 +3,9 @@
 // now and then meeting. Which two is different each visit, and what they can be to one
 // another depends on what each carries and what each is short of. Presence shows it. Data
 // points out what is going on. Origin says where each reading comes from. Museum mode
-// leaves only the room and its captions.
+// leaves only the room and takes the visitor through it: it turns the lights to whatever
+// shows what is happening, goes closer to it, slows it, and says what it is and why,
+// with a few figures.
 import { getCollection } from 'astro:content';
 import Site from '../layouts/Site.astro';
 import Lights from '../components/Lights.astro';
@@ -80,9 +82,16 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
         {['Rest', 'Approach', 'Contact', 'Outcome', 'Recovery'].map((s) => <li>{s}</li>)}
       </ol>
       <h2 id="phase">Growing</h2>
-      <p id="line">Each grows where it stands: bone first, from its lowest junction outward, then what lives inside it.</p>
+      <p id="line">Each grows where it stands: a bead of skin first, with its skeleton drawn on it in veins; then bone out of the veins, from its lowest junction outward; then what lives inside it.</p>
       <p class="meta quiet" id="under">Live conditions</p>
     </section>
+
+    <aside class="tour" id="tour" hidden aria-live="polite">
+      <p class="meta"><i></i><span id="tour-lamp">Room light</span></p>
+      <h3 id="tour-title"></h3>
+      <p class="soft" id="tour-text"></p>
+      <dl id="tour-data"></dl>
+    </aside>
 
     <div class="controls">
       <label class="seg pick">
@@ -97,7 +106,7 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
         <button id="pause" aria-pressed="false" aria-label="Pause" title="Pause"><svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9" /></svg></button>
         <button id="home" aria-label="Reset the view" title="Reset the view"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.6h2.6" /></svg></button>
         <button id="save" aria-label="Save a still" title="Save a still"><svg viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7.2l3 3 3-3M3 13h10" /></svg></button>
-        <button id="museum" title="Museum mode: only the room and its captions">Museum mode</button>
+        <button id="museum" title="Museum mode: only the room, on a tour of what is happening in it">Museum mode</button>
       </div>
     </div>
     <button class="seg leave" id="leave" hidden><span>Leave museum mode</span></button>
@@ -192,6 +201,21 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
   #origin ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.5rem; font-size: 0.92rem; }
   #origin b { font-weight: 600; color: var(--paper); }
 
+  /* the tour's card: which light is on, what is being shown, why, and a few figures */
+  .tour { position: absolute; left: var(--side); top: 1.6rem; z-index: 5; width: min(25rem, 44vw); padding: 1.1rem 1.25rem 1.2rem; display: grid; gap: 0.55rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 14px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); pointer-events: none; transition: opacity 0.35s; }
+  .tour[hidden] { display: none; }
+  .tour.turning { opacity: 0; }
+  .tour .meta { display: flex; align-items: center; gap: 0.55rem; color: var(--peach); }
+  .tour .meta i { width: 8px; height: 8px; border-radius: 50%; background: #f3e9dc; box-shadow: 0 0 8px #f3e9dc88; }
+  .tour[data-light='black'] .meta i { background: #8a5cff; box-shadow: 0 0 10px #8a5cff; }
+  .tour[data-light='xray'] .meta i { background: #9fe6ff; box-shadow: 0 0 10px #9fe6ff; }
+  .tour h3 { font: 400 clamp(1.3rem, 1.7vw, 1.7rem) / 1.15 var(--display); letter-spacing: -0.02em; }
+  .tour dl { margin: 0.25rem 0 0; display: grid; font: 0.76rem/1.5 var(--mono); letter-spacing: 0.02em; }
+  .tour dl :global(div) { display: flex; justify-content: space-between; gap: 1.2rem; padding: 0.32rem 0; border-top: 1px solid var(--edge); }
+  .tour dl :global(dt) { color: var(--soft); }
+  .tour dl :global(dd) { margin: 0; color: var(--peach); text-align: right; max-width: 62%; }
+  .tour dl :global(dd i) { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 0.4rem; }
+
   :global(body.museum .bar), :global(body.museum) .top, :global(body.museum) .controls, :global(body.museum) #origin { display: none; }
   :global(body.still astro-dev-toolbar), :global(body.still .bar), :global(body.still) .top, :global(body.still) .controls, :global(body.still) .caption, :global(body.still) .loading { display: none; }
 
@@ -209,6 +233,9 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
     .steps { display: none; }
     .controls { left: var(--side); justify-content: flex-start; }
     #museum { display: none; }
+    .tour { right: var(--side); width: auto; top: 4.4rem; padding: 0.8rem 0.95rem; }
+    .tour p.soft { font-size: 0.9rem; }
+    :global(body.museum) .tags { display: none; }
     /* on a narrow screen the labels do not follow: they sit in a row under the switches */
     .leaders { display: none; }
     .tags { display: flex; flex-wrap: wrap; gap: 0.4rem; position: absolute; left: var(--side); right: var(--side); top: calc(var(--bar) + 9.6rem); z-index: 4; pointer-events: none; }
@@ -229,6 +256,7 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
   import { wireLights, showCarried } from '../stage/lights';
   import { STUFF, STUFFS, type Stuff } from '../body/flow';
   import type { Recipe } from '../body/shell';
+  import type { Mode } from '../body/light';
   import { followSignals, clock } from '../signals/read';
   import { showSignals } from '../signals/show';
   import { drive, levels, type Reading } from '../signals/drive';
@@ -366,10 +394,14 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
   for (const b of modes) b.addEventListener('click', () => mode(b.dataset.mode!));
   mode(['data', 'origin'].includes(asked.get('mode') ?? '') ? asked.get('mode')! : 'presence');
 
+  // museum mode is a tour (see below, where the room is made): while it is on, the tour says what is shown
+  let touring = false, before = 'presence';
   const museum = (on: boolean) => {
+    if (on === touring) return;
     document.body.classList.toggle('museum', on);
     $('leave').hidden = !on;
-    if (on) mode('data');
+    if (on) before = room.dataset.mode ?? 'presence'; else mode(before);
+    touring = on;
   };
   $('museum').addEventListener('click', () => museum(true));
   $('leave').addEventListener('click', () => museum(false));
@@ -439,7 +471,7 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
 
   try {
     const stage = createStage(room.querySelector('canvas')!, { motes: true, turn: false });
-    wireLights(stage, room);
+    const lamp = wireLights(stage, room);
     // the two are grown aside, and the screen says how far along they are
     let done = 0;
     // each visitor meets two of their kinds that no one has met before: no two of a kind are alike (see individual.ts).
@@ -520,14 +552,125 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
       for (const s of STUFFS) most[s] = Math.max(la[s], lb[s]);
       showCarried(most, room);
     });
+    // --- the tour. In museum mode the room explains itself. What is happening decides a scene, and a scene is: which
+    // light is on (the X-ray while something passes, so it is seen inside them; the black light after, where what was
+    // taken in glows), what the view goes to and how close, how much the room is slowed, whether the labels stand by
+    // the bodies, and a card that says what is shown and why, with a few figures that are read afresh as they change.
+    type Row = [string, string, string?];
+    interface Scene { id: string; light: Mode; title: string; text: string; rows: () => Row[]; tags: boolean; look: 0 | 1 | 'meeting' | null; /** how far from the meeting toward that body the view goes */ lean: number; near: number; pace: number }
+    const LAMP: Record<Mode, string> = { room: 'Room light', black: 'Black light', xray: 'X-ray' };
+    const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
+    const ca = STUFF[A.carries].colour, cb = STUFF[B.carries].colour;
+    const reading = (c: Cast): Row[] => { const s = conditions(), d = s && drive(c.reading, s); return d ? [[`${d.from[0].name} · ${d.from[0].place}`, d.from[0].text], [`${c.name} · ${d.name.toLowerCase()}`, d.text]] : []; };
+    const short = (c: Cast) => c.needs.map((n) => STUFF[n].name.toLowerCase()).join(' and ') || 'nothing';
+    const how = (i: number): Row[] => { const body = bodies[i], c = [A, B][i]; return body.ail > 0.04 ? [[`${c.name} is poisoned`, two(body.ail)]] : body.vigour > 0.04 ? [[`${c.name} is fed`, two(body.vigour)]] : body.vigour < -0.04 ? [[`${c.name} is drained`, two(-body.vigour)]] : []; };
+    const holds = (): Row[] => [0, 1].flatMap((i) => STUFFS.filter((s) => enc.held[i][s] > 0.005).map((s): Row => [`${[A, B][i].name} holds ${[B, A][i].name}’s ${STUFF[s].name.toLowerCase()}`, two(enc.held[i][s]), STUFF[s].colour]));
+    let restT = 0;
+    /** which scene it is, by what is going on */
+    const sceneNow = () => {
+      const e = enc;
+      if (growing) return 'grow';
+      switch (e.phase) {
+        case 'rest': return `rest-${Math.floor(restT / 13) % 4}`;
+        case 'approach': return e.holding ? 'hold' : 'approach';
+        case 'part': case 'recover': return e.gave + e.returned > 0.005 ? 'left' : 'none';
+        default: return e.phase;
+      }
+    };
+    const build = (id: string): Scene => {
+      const e = enc, plain = { id, light: 'room' as Mode, tags: false, look: null as Scene['look'], lean: 1, near: 0, pace: 1 };
+      const decided: Row[] = e.outcome ? [['Decided', NAMES[e.outcome]]] : [];
+      switch (id) {
+        case 'grow': return { ...plain, title: 'How a body begins', text: 'Each begins as a bead of soft skin and swells into its form. The pale veins on the skin are its skeleton to come: ribs rise out of them, the skin draws back onto the ribs, and they harden.', rows: () => [[A.name, a.growth ?? 'Grown'], [B.name, b.growth ?? 'Grown']] };
+        case 'rest-0': return { ...plain, title: 'Each keeps its own time', text: `${A.name} answers to ${A.signal.toLowerCase()} and ${B.name} to ${B.signal.toLowerCase()}. The readings are real, and of this hour. What each body makes of its reading is the work’s own invention.`, rows: () => [...reading(A), ...reading(B)] };
+        case 'rest-1': return { ...plain, light: 'black', title: 'What each carries', text: `Under black light a body glows where it is marked, and with whatever it has taken in. ${A.name} carries ${sa}; ${B.name} carries ${sb}.`, rows: () => [[`${A.name} · ${sa}`, two(e.has[0]), ca], [`${B.name} · ${sb}`, two(e.has[1]), cb], ...holds(), ...how(0), ...how(1)] };
+        case 'rest-2': return { ...plain, title: hunts ? `${B.name} hunts` : terms.fwd && terms.back ? 'They fit both ways' : terms.fwd || terms.back ? 'They fit one way' : 'They do not fit', text: FIT, rows: () => [[`${A.name} is short of`, short(A)], [`${B.name} is short of`, short(B)], ['Meetings this visit', String(e.meetings.length)]] };
+        case 'rest-3': return { ...plain, light: 'xray', title: 'What moves inside', text: 'The X-ray sees through bone. The beads moving in each are what it carries, in that thing’s own colour: the more it has, the more of them there are, and the faster they go.', rows: () => [[`${cap(sa)} in ${A.name}`, two(e.has[0]), ca], [`${cap(sb)} in ${B.name}`, two(e.has[1]), cb], ...holds()] };
+        case 'approach': return { ...plain, tags: true, near: 0.1, title: hunts ? 'A hunt is settled beforehand' : 'What decides a meeting',
+          text: hunts ? `${B.name} hunts. Whether it can take anything is settled before it strikes: by how far its reach is out, and how slack ${A.name} is.` : 'What can pass is settled before they touch: by how much each has to give, how much room the other has for it, and the wind of the hour.',
+          rows: () => [...(hunts ? [[`${B.name} · reach`, two(e.pressure)], [`${A.name} · slack`, two(e.room)]] as Row[] : [[`${A.name} · ${sa} to give`, two(e.has[0]), ca], [`${B.name} · ${sb} to give`, two(e.has[1]), cb]] as Row[]), ['Gusts', gusts()], ...decided] };
+        case 'hold': return { ...plain, look: 'meeting', near: 0.32, pace: 0.8, title: 'Taking hold', text: `${A.name} is facing the wrong way. ${B.name} puts out its ${R.limb}, takes hold of ${A.name}’s flank and brings it round, until the place it wants is before it. Nothing in the room turns without something to turn it.`, rows: () => [[`${B.name} reaches with`, cap(R.limb)], ...decided] };
+        case 'circle': return { ...plain, look: 'meeting', near: 0.18, title: 'Too much wind', text: `Gusts of ${gusts()} this hour. Whatever either puts out, the wind takes: nothing can be held, so nothing passes. They are swung once round one another and let go.`, rows: () => [['Gusts', gusts()], ['Passed', '0.00']] };
+        case 'reach': return { ...plain, look: 'meeting', near: 0.4, pace: 0.8, title: hunts ? 'The strike' : `How ${B.name} reaches`, text: `Each kind has its own way across: a strand, filaments, a drop of gel on a thread, a cloud of swimmers. ${B.name} ${R.out}.`, rows: () => [['Reaches with', cap(R.limb)], ...decided] };
+        case 'contact': return { ...plain, look: 'meeting', near: 0.44, pace: 0.8, title: 'Contact', text: `${R.hold}${e.outcome && e.outcome !== 'refusal' && e.outcome !== 'withdrawal' ? ' Next the lamps go down for the X-ray, to show what goes across.' : ''}`, rows: () => [['Reaches with', cap(R.limb)], ...decided] };
+        case 'give': return { ...plain, light: 'xray', look: 1, lean: 0.4, near: 0.2, pace: 0.6, title: e.outcome === 'taking' ? `Inside: ${sa} taken` : `Inside: ${sa} passing`,
+          text: `The lamps are down and the X-ray is on, so that what moves inside can be seen. The beads are ${sa}: they leave ${A.name}, cross by the ${R.limb}, and spread through ${B.name} from the place they came in.${terms.effect[0] > 0 ? ` ${B.name} was short of ${verb(sa, 'it', 'them')}.` : terms.effect[0] < 0 ? ` ${verb(sa, 'It harms', 'They harm')} ${B.name}.` : ''}`,
+          rows: () => [[`${cap(sa)} passed`, two(e.gave), ca], [`${A.name} has left`, two(e.has[0])], [`${B.name} holds in all`, two(e.held[1][A.carries]), ca]] };
+        case 'answer': return { ...plain, light: 'xray', look: 0, lean: 0.4, near: 0.2, pace: 0.6, title: e.outcome === 'gift' ? `Inside: a gift of ${sb}` : `Inside: ${sb} coming back`,
+          text: `${e.outcome === 'gift' ? 'The lamps are down and the X-ray is on, so that what moves inside can be seen.' : 'Now it goes the other way.'} ${cap(sb)} ${verb(sb, 'leaves', 'leave')} ${B.name} and ${verb(sb, 'spreads')} through ${A.name} from the place ${verb(sb, 'it', 'they')} came in.${terms.effect[1] > 0 ? ` ${A.name} was short of ${verb(sb, 'it', 'them')}.` : terms.effect[1] < 0 ? ` ${verb(sb, 'It harms', 'They harm')} ${A.name}.` : ''}`,
+          rows: () => [[`${cap(sb)} passed`, two(e.returned), cb], [`${B.name} has left`, two(e.has[1])], [`${A.name} holds in all`, two(e.held[0][B.carries]), cb]] };
+        case 'join': return { ...plain, look: 'meeting', near: 0.44, pace: 0.7, title: 'Two skeletons becoming one', text: 'There is more here than can be carried across, so they do not part. Tendrils of gel go out from the bone of each and find one another; bone creeps along them from either root and closes at the middle.', rows: () => [['Tendrils', pct(e.reaching)], ['Shared bone', pct(e.shared)], ...decided] };
+        case 'joined': return { ...plain, light: 'xray', look: 'meeting', near: 0.3, pace: 0.6, title: 'One body, for a while', text: `They turn as one. Inside the bone they share, ${sa} and ${sb} pass both ways at once, and the X-ray shows them go.`, rows: () => [[`${cap(sa)} passed`, two(e.gave), ca], [`${cap(sb)} passed`, two(e.returned), cb], ['Shared bone', pct(e.shared)]] };
+        case 'divide': return { ...plain, look: 'meeting', near: 0.36, pace: 0.8, title: 'Dividing', text: WORDS.divide[1](e), rows: () => [['Shared bone', pct(e.shared)], ...decided] };
+        case 'left': {
+          // (the one that took the more is the one looked at)
+          const t = e.gave >= e.returned ? 1 : 0, taker = [A, B][t], giver = [B, A][t], stuff = [sb, sa][t], colour = [cb, ca][t], k = terms.effect[1 - t];
+          return { ...plain, light: 'black', look: t as 0 | 1, lean: 0.55, near: 0.2, title: `What it left in ${taker.name}`,
+            text: `Black light shows what a body has taken in. ${taker.name} glows in the colour of ${giver.name}’s ${stuff}, as far as ${verb(stuff, 'it has', 'they have')} spread from where ${verb(stuff, 'it', 'they')} came in. ${does(k, taker.name, stuff)}${k < 0 ? ': its bone blisters and bleaches there' : k > 0 ? ': its colour deepens, and what grows on it comes on' : ''}. It wears off in a few minutes.`,
+            rows: () => [[`${taker.name} took`, two(t === 1 ? e.gave : e.returned), colour], ...how(t), ...(t === 1 && e.returned > 0.005 ? [[`${A.name} took`, two(e.returned), cb]] as Row[] : []), ...how(1 - t), [`${giver.name} has left`, two(e.has[1 - t])]] };
+        }
+        default: return { ...plain, title: 'Nothing passed', text: WORDS.recover[1](e), rows: () => [['Passed', '0.00'], ...decided] };
+      }
+    };
+    const card = $('tour');
+    let scene: Scene | null = null, figures = '', due = 0;
+    const figure = () => {
+      if (!scene) return;
+      const html = scene.rows().map(([name, value, colour]) => `<div><dt>${name}</dt><dd>${colour ? `<i style="background:${colour}"></i>` : ''}${value}</dd></div>`).join('');
+      if (html !== figures) { figures = html; $('tour-data').innerHTML = html; }
+    };
+    const show = (sc: Scene) => {
+      const first = !scene;
+      scene = sc;
+      card.hidden = false;
+      const fill = () => {
+        if (scene !== sc) return;
+        card.dataset.light = sc.light;
+        $('tour-lamp').textContent = LAMP[sc.light];
+        $('tour-title').textContent = sc.title;
+        $('tour-text').textContent = sc.text;
+        figures = '';
+        figure();
+        card.classList.remove('turning');
+      };
+      // (the card goes out, is changed, and comes back: the lights are turned in the same dark)
+      if (first) fill(); else { card.classList.add('turning'); setTimeout(fill, 360); }
+      if (stage.lighting !== sc.light) lamp(sc.light);
+      mode(sc.tags ? 'data' : 'presence');
+    };
+    stage.each((dt) => {
+      restT = enc.phase === 'rest' && !growing ? restT + dt / Math.max(0.2, stage.pace) : 0;
+      // (the room is slowed and let go again gradually)
+      stage.pace += ((touring && scene ? scene.pace : 1) - stage.pace) * Math.min(1, dt * 2.5);
+    });
+    stage.drawn(() => {
+      if (!touring) {
+        if (scene) { scene = null; card.hidden = true; stage.pace = 1; lamp('room'); }
+        return;
+      }
+      const id = sceneNow();
+      if (!scene || scene.id !== id) show(build(id));
+      else if (performance.now() > due) { due = performance.now() + 200; figure(); }
+    });
+
+    const seen = new THREE.Vector3();
     stage.each((dt, secs) => {
       stage.controls.autoRotateSpeed = 0.3 * Math.cos(secs * 0.06);
       if (performance.now() - hands < 9000) return;
       const k = 1 - Math.exp(-dt / 1.8);
-      goal.copy(mid).lerp(enc.bridge, 0.6 * enc.focus);
+      let near = 0.26 * enc.focus;
+      // (on the tour the view goes to whatever is being spoken of, and closer to it)
+      if (touring && scene && scene.look !== null) {
+        const body = scene.look === 'meeting' ? null : bodies[scene.look];
+        goal.copy(mid).lerp(body ? body.group.localToWorld(seen.copy(body.centre)).lerp(enc.bridge, 1 - scene.lean) : enc.bridge, 0.8);
+        near = scene.near;
+      } else {
+        goal.copy(mid).lerp(enc.bridge, 0.6 * enc.focus);
+        if (touring && scene) near = Math.max(near, scene.near);
+      }
       stage.controls.target.lerp(goal, k);
       off.copy(stage.camera.position).sub(stage.controls.target);
-      off.setLength(off.length() + (away * (1 - 0.26 * enc.focus) - off.length()) * k);
+      off.setLength(off.length() + (away * (1 - near) - off.length()) * k);
       stage.camera.position.copy(stage.controls.target).add(off);
     });
 

@@ -28,6 +28,8 @@ export interface Soft {
   hold: number;
   /** how fast a wave travels along the seam, or how often the core draws in; 1 is unhurried */
   pace: number;
+  /** how large it is within its form, 0 to 1: drawn in along the form itself. 1 unless it is growing, or drawing in to push */
+  size: number;
   /** the body as it is just now, and the way things rooted in it should stand */
   skin: Skin;
   /** points to root things at: along the open edges, over the sheet, or over the core */
@@ -126,7 +128,7 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
   const FOLDS = 15, d = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
   let run = 0, held = 0.5, clap = 0, clapTo = 0;
   const self: Soft = {
-    kind: 'mantle', mesh, hold: 0.5, pace: 1,
+    kind: 'mantle', mesh, hold: 0.5, pace: 1, size: 1,
     skin: { pos, normals: () => out },
     spots(where, count, seed) {
       const pick = rng(seed), got: number[] = [];
@@ -167,7 +169,7 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
           + 0.012 * Math.sin(secs * 0.6 + u * 5);
         // nowhere is it let out as far as the wall, but at the lip, which stands out of the open end
         s = Math.min(s, base + 0.05 + l * 0.6);
-        form.place(d, s, 0, p);
+        form.place(d, s * self.size, 0, p);
         pos[v * 3] = p.x; pos[v * 3 + 1] = p.y; pos[v * 3 + 2] = p.z;
       }
       normalsInto(pos, index, nor);
@@ -239,8 +241,8 @@ export function growFerro(R: Recipe, wall: Wall, tints: number[]): Soft {
     spine[k * 3] = Math.cos(a) * r; spine[k * 3 + 1] = y; spine[k * 3 + 2] = Math.sin(a) * r;
   }
   const reach = Math.sqrt((4 * Math.PI) / SPINES) * 0.6;
-  // (the ball as its form has it, at full size: a point is put in and out along this)
-  const unit = new Float32Array(n * 3);
+  // (how far out the form lets each point of the ball stand: a point is put in and out along its own way, through the form)
+  const unit = new Float32Array(n);
   for (let v = 0; v < n; v++) {
     const x = dirs[v * 3], y = dirs[v * 3 + 1], z = dirs[v * 3 + 2];
     let best = -2, who = 0;
@@ -248,11 +250,10 @@ export function growFerro(R: Recipe, wall: Wall, tints: number[]): Soft {
     whose[v] = who;
     up[v] = Math.max(0, 1 - Math.acos(Math.min(1, best)) / reach);
     // (where the form narrows, so does what is inside it)
-    form.put(d.set(x, y, z), Math.min(1, form.radius(d) / 0.8), p);
-    unit[v * 3] = p.x; unit[v * 3 + 1] = p.y; unit[v * 3 + 2] = p.z;
+    unit[v] = Math.min(1, form.radius(d.set(x, y, z)) / 0.8);
   }
   const self: Soft = {
-    kind: 'ferro', mesh, hold: 0.5, pace: 1,
+    kind: 'ferro', mesh, hold: 0.5, pace: 1, size: 1,
     skin: { pos, normals: () => nor },
     spots(_, count, seed) {
       const pick = rng(seed), got: number[] = [];
@@ -283,7 +284,8 @@ export function growFerro(R: Recipe, wall: Wall, tints: number[]): Soft {
         const o = v * 3, st = stand[whose[v]], rise = Math.pow(up[v], sharp) * st;
         // (what goes into the spines comes out of the ball between them)
         const s = size * (0.84 - 0.1 * st + 0.78 * rise);
-        pos[o] = unit[o] * s; pos[o + 1] = unit[o + 1] * s; pos[o + 2] = unit[o + 2] * s;
+        form.put(d.set(dirs[o], dirs[o + 1], dirs[o + 2]), unit[v] * s * self.size, p);
+        pos[o] = p.x; pos[o + 1] = p.y; pos[o + 2] = p.z;
         c.copy(black).lerp(tip, 0.3 * rise * rise);
         col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b;
       }
@@ -340,7 +342,7 @@ export function growCore(R: Recipe, wall: Wall, tints: number[], dress?: Dress):
   const d = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
   let beat = 0, wrung = 0, wrungTo = 0;
   const self: Soft = {
-    kind: 'core', mesh, hold: 0.5, pace: 1,
+    kind: 'core', mesh, hold: 0.5, pace: 1, size: 1,
     skin: { pos, normals: () => nor },
     spots(_, count, seed) {
       const pick = rng(seed), got: number[] = [];
@@ -363,7 +365,7 @@ export function growCore(R: Recipe, wall: Wall, tints: number[], dress?: Dress):
         d.set(dirs[o], dirs[o + 1], dirs[o + 2]);
         // it draws in most where it is thickest, so it wrings rather than shrinks
         const s = size * fit[v] * (1 + lump[v]) * (1 - pull * (0.1 + 0.25 * Math.max(0, lump[v]))) * (1 + 0.015 * Math.sin(secs * 0.9 + d.y * 4));
-        form.put(d, s, p);
+        form.put(d, s * self.size, p);
         pos[o] = p.x; pos[o + 1] = p.y; pos[o + 2] = p.z;
         // the veins come up pale as it tightens
         c.copy(deep).multiplyScalar(0.75 + 0.6 * Math.max(0, lump[v] * 3)).lerp(pale, vein[v] * (0.35 + 0.6 * pull));

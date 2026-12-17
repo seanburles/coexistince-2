@@ -1,5 +1,6 @@
 // The bench: one body on the stage, with every number of its recipe to hand.
 
+import * as THREE from 'three';
 import { STUDIES, type Recipe } from '../body/shell';
 import { createStage, growBody, type Body, type Part } from '../stage/stage';
 import { FINISHES, type FinishName } from '../body/bone';
@@ -111,6 +112,61 @@ if (view === 'shell' || view === 'tissue') showing = view;
     sheet.append(cell);
   }
   document.body.append(sheet);
+};
+
+// (for judging shapes: grow each study asked for, look at it from where it is asked, and lay the pictures out in one
+// sheet. Gives back, for each, how many pieces its bone is in: one, if it could be printed)
+type Shot = { study: string; set?: Partial<Recipe>; form?: Partial<Recipe['form']>; part?: typeof showing; zoom?: number; turn?: number; tilt?: number; tag?: string; light?: 'black' | 'xray'; finish?: string; skin?: string };
+(window as unknown as { __shots: (jobs: Shot[], cols?: number) => Promise<string[]> }).__shots = async (jobs, cols = 4) => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  stage.controls.autoRotate = false;
+  document.getElementById('sheet')?.remove();
+  const sheet = document.createElement('div');
+  sheet.id = 'sheet';
+  sheet.style.cssText = `position:fixed;inset:0;z-index:9;background:#000;display:grid;grid-template-columns:repeat(${cols},1fr);gap:2px;overflow:hidden`;
+  const rows = Math.ceil(jobs.length / cols), out: string[] = [];
+  let last = '';
+  for (const j of jobs) {
+    const key = JSON.stringify([j.study, j.set, j.form, j.skin, j.finish]);
+    if (key !== last) {
+      last = key;
+      if (j.finish) $<HTMLSelectElement>('finish').value = j.finish;
+      if (j.skin) $<HTMLSelectElement>('skin').value = j.skin;
+      $<HTMLSelectElement>('study').value = j.study;
+      recipe = structuredClone(STUDIES[j.study]);
+      Object.assign(recipe, j.set ?? {});
+      Object.assign(recipe.form, j.form ?? {});
+      show();
+      await grow();
+      await wait(300);
+    }
+    if (!body) continue;
+    body.show(j.part ?? 'shell');
+    const a = j.turn ?? 0.6, t = j.tilt ?? 0.3;
+    stage.face(new THREE.Vector3(Math.sin(a) * Math.cos(t), Math.sin(t), Math.cos(a) * Math.cos(t)), 1 / (j.zoom ?? 1));
+    if (j.light) { stage.light(j.light); await wait(2600); }
+    // (the first picture after the last sheet is taken away would be of nothing: the room has not been drawn again yet)
+    await wait(out.length ? 350 : 1500);
+    const img = new Image();
+    img.src = stage.still();
+    img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block';
+    const cell = document.createElement('div');
+    cell.style.cssText = `position:relative;overflow:hidden;height:${Math.floor(innerHeight / rows) - 2}px`;
+    const tag = document.createElement('span');
+    tag.textContent = j.tag ?? j.study;
+    tag.style.cssText = 'position:absolute;left:6px;top:4px;color:#fff';
+    cell.append(img, tag);
+    sheet.append(cell);
+    const g = body.shell.geometry, idx = g.index!.array, n = g.attributes.position.count, par = new Int32Array(n).map((_, i) => i);
+    const find = (x: number) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+    for (let i = 0; i < idx.length; i += 3) { const r = find(idx[i]); par[find(idx[i + 1])] = r; par[find(idx[i + 2])] = r; }
+    const size = new Map<number, number>();
+    for (let i = 0; i < n; i++) { const r = find(i); size.set(r, (size.get(r) ?? 0) + 1); }
+    out.push(`${j.tag ?? j.study}: ${$('note').textContent} · pieces ${[...size.values()].sort((x, y) => y - x).slice(0, 4).join('/')}`);
+    if (j.light) { stage.light('room'); await wait(2600); }
+  }
+  document.body.append(sheet);
+  return out;
 };
 
 show();

@@ -9,13 +9,14 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { LensPass } from './lens';
 import { growShellAside } from '../body/grow';
 import { growTissue, type Tissue } from '../body/tissue';
 import { growStrands, type Strands } from '../body/strands';
-import { growCilia, growFungus, growMist, growNuclei, growSuckers, growVines, weave, type Extra, type FungusForm } from '../body/elements';
+import { growBoils, growCilia, growFungus, growMist, growNuclei, growSuckers, growVines, weave, type Extra, type FungusForm } from '../body/elements';
 import { SKINS, type Dress, type SkinName } from '../body/skin';
-import { LIGHT, TOUCH, setMode, type Mode } from '../body/light';
-import { growFlow, type Flow } from '../body/flow';
+import { LIGHT, TOUCH, redress, setMode, type Mode } from '../body/light';
+import { growFlow, type Flow, type Stuff } from '../body/flow';
 import { growCore, growFerro, growMantle, type Soft } from '../body/soft';
 import { noise3, rng } from '../body/rng';
 
@@ -74,10 +75,12 @@ import { boneMaterial, seeThrough, shadowOf, type FinishName } from '../body/bon
 import { growSpores, type Spores } from './spores';
 import { growEmbryo, type Embryo, type Growing } from '../body/embryo';
 import { studioEnvironment } from '../body/studio';
-import { former, type Recipe, type Shell } from '../body/shell';
+import { closed, former, type Recipe, type Shell } from '../body/shell';
 
 /** A small or touch-first screen is given a coarser shell and a plainer room, so it can keep up. */
 export const LITE = typeof window !== 'undefined' && window.matchMedia('(max-width: 720px), (pointer: coarse)').matches;
+/** Where the visitor has asked for less motion, nothing moves of its own accord. */
+const CALM = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export type Part = 'whole' | 'shell' | 'tissue';
 
@@ -113,6 +116,30 @@ export interface Body {
   ail: number;
   /** draw its inner body in about its middle, to a part of its size (1 is at rest). Its bone is hard, and does not change */
   breathe(to: number): void;
+  /**
+   * Something touches it at a point (in its own space), as hard as `power` (0..1). What is soft in it answers there
+   * first: it pales and draws in. The answer travels through the body from that point, and passes over some seconds,
+   * leaving it flushed a while. A body just touched does not answer again at once. Its bone does not answer at all.
+   */
+  stir(at: THREE.Vector3, power?: number): void;
+  /**
+   * It has taken in something of another body's, at the place it touches others with. `colour` is the giver's; `amount`
+   * how much came (0..1); `effect` what it does to it: 1 it was short of it, -1 it harms it, 0 neither; `stuff` what it was.
+   * The giver's colour comes into it there and spreads, and under black light it glows in that colour as far as it has
+   * gone. What it was does its own work besides, on the skeleton most of all: water glazes it, wet and shining; food dyes
+   * it deep; a charge lights it; spores eat it clear as glass. Where it harms, the flesh is inflamed and blisters, and the
+   * bone is bleached to chalk. All of it wears off, over some minutes.
+   */
+  take(colour: THREE.Color, amount: number, effect: number, stuff?: Stuff): void;
+  /**
+   * Make its skeleton ready to go clear (see `take`): from here on it is drawn as a clear one is, after what is inside
+   * it. Nothing looks different until spores come. Called before a meeting in which they may, so nothing is made mid-meeting.
+   */
+  clears(): void;
+  /** make ready the blisters it would raise were it harmed (see `take`): none is to be seen until it is. Called as `clears` is */
+  blisters(): void;
+  /** it has given `amount` (0..1) of what it holds: the colour goes out of it where it gave, for a while */
+  spend(amount: number): void;
   /** a place on it a spore is leaving from just now, in its own space, and the spore's colour; null where nothing on it is fruiting */
   spore(out: THREE.Vector3): THREE.Color | null;
   /** called each frame by the stage */
@@ -133,9 +160,9 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
   if (LITE && recipe.res > 176) recipe = { ...recipe, res: 176 };
   const shell = await growShellAside(recipe);
   const group = new THREE.Group();
-  const bone = new THREE.Mesh(shell.geometry, boneMaterial(look.bone ?? 'raw', { tint: look.boneTint, pick: recipe.seed }));
+  const bone = new THREE.Mesh(shell.geometry, boneMaterial(look.bone ?? 'raw', { tint: look.boneTint, pick: recipe.seed, closed: closed(recipe) }));
   // (a skeleton that can be seen through is drawn last, over what is inside it)
-  const clear = seeThrough(bone);
+  let clear = seeThrough(bone);
   bone.castShadow = bone.receiveShadow = true;
   // (its shadow is thrown by as much of it as is grown, so it is never without one and never has one it should not)
   bone.customDepthMaterial = shadowOf(bone.material as THREE.Material);
@@ -165,7 +192,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
   if (soft) group.add(soft.mesh);
   const form = former(recipe.form, recipe.seed);
   const b = shell.geometry.boundingSphere!;
-  const extras: Extra[] = [], grows: { extra: Extra; by: By }[] = [], onBone = new Set<Extra>();
+  const extras: Extra[] = [], grows: { extra: Extra; by: By }[] = [], onBone = new Set<Extra>(), airy = new Set<Extra>();
   // how far each small thing would be grown were the body neither fed nor ailing
   const wants = new Map<Extra, number>();
 
@@ -249,12 +276,37 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     if (e.by) grows.push({ extra, by: e.by });
     if (e.on === 'shell' || e.on === 'air') onBone.add(extra);
     // what hangs in the air about a clear skeleton is drawn after it, so the skeleton still stands in front of what is behind it
-    if (clear && e.on === 'air') extra.mesh.renderOrder = 12;
+    if (e.on === 'air') { airy.add(extra); if (clear) extra.mesh.renderOrder = 12; }
     extras.push(extra);
     group.add(extra.mesh);
     return extra;
   };
   (look.elements ?? []).forEach((e, i) => plant(e, i));
+  // The last touch, as every material of the body is told of it: one place and one time for all of them, so the
+  // answer runs through tissue, hairs and beads alike. What is rooted in the bone is mineral's guest, and does not answer.
+  const stirred = new THREE.Vector4(0, 0, 0, -1), stirHow = new THREE.Vector2(0, b.radius);
+  // What it holds of another body, and has given of itself (see `Body.take`): how much of each there is, and how much is shown
+  // (which follows, over a few seconds: nothing comes into a body in a single frame). Every material shares it, bone and all.
+  const gotAt = new THREE.Vector4(0, 0, 0, 0), gotHow = new THREE.Vector4(0, 0, 0, b.radius), gotDid = new THREE.Vector4(0, 0, 0, 0), gotCol = new THREE.Color(0xffffff);
+  // (how much has come in all told, which is how far it has gone; then each thing it has done; and how long each lasts, in seconds)
+  const GOT = ['dose', 'stain', 'boil', 'spent', 'gloss', 'clear', 'glow', 'bleach'] as const;
+  const LASTS = { dose: 300, stain: 260, boil: 110, spent: 140, gloss: 170, clear: 240, glow: 150, bleach: 280 };
+  const got = { dose: 0, stain: 0, boil: 0, spent: 0, gloss: 0, clear: 0, glow: 0, bleach: 0 }, shown = { ...got };
+  let gotAny = false;
+  // the blisters that stand on its bone where it is harmed, about the place it touches others with: made when first they may be wanted
+  let boils: ReturnType<typeof growBoils> | null = null;
+  const told = () => {
+    group.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined, u = m?.userData?.light;
+      if (u?.uStir) { u.uStir.value = stirred; u.uStirB.value = stirHow; }
+      // (a blister is itself what was done to the body: nothing more is done to it)
+      if (u?.uGot && !m!.userData.plain) { u.uGot.value = gotAt; u.uGotB.value = gotHow; u.uGotC.value = gotDid; u.uGotCol.value = gotCol; }
+    });
+    for (const x of onBone) x.mesh.traverse((o) => { const u = ((o as THREE.Mesh).material as THREE.Material | undefined)?.userData?.light; if (u?.uStirK) u.uStirK.value = 0; });
+  };
+  told();
+  // its second state, where it has one: now and then it blooms, by how damp the air is, holds so, and lets go
+  let bloomIn = 9 + (recipe.seed % 13), bloomFor = 0, dampNow = 0.5;
   const mark = new THREE.Vector3(), d = new THREE.Vector3(), p = new THREE.Vector3();
   if (tissue && tissue.chambers.length > 0) {
     form.place(tissue.chambers[0].dir, 1, 0.05, mark);
@@ -303,11 +355,14 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
    * so everything on the body has been drawn before it is first seen, and nothing appears in a
    * single frame at a size it was left at.
    */
+  // (a body wound round on itself has nothing at its middle: what is inside it is drawn in along its own form instead, and stays in its tube)
+  const wound = !!recipe.form.coil && !strands;
   const sized = (s = full) => {
     full = s;
-    const small = age >= 0 && age <= SMALL;
-    for (const m of inners) put(m, Math.max(1e-3, s * breath));
-    for (const x of extras) put(x.mesh, small ? 1e-3 : onBone.has(x) ? 1 : Math.max(1e-3, s * breath));
+    const small = age >= 0 && age <= SMALL, to = wound ? 1 : Math.max(1e-3, s * breath);
+    if (wound) { const z = Math.max(0.02, s * breath); if (tissue) tissue.size = z; if (soft) soft.size = z; }
+    for (const m of inners) put(m, to);
+    for (const x of extras) put(x.mesh, small ? 1e-3 : onBone.has(x) ? 1 : to);
   };
   const put = (m: THREE.Object3D, s: number) => { m.scale.setScalar(s); m.position.copy(b.center).multiplyScalar(1 - s); };
   const seen = () => {
@@ -318,6 +373,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     for (const m of inners) m.visible = part !== 'shell';
     // what is rooted in the bone is shown with the bone, and with nothing else
     for (const x of extras) x.mesh.visible = onBone.has(x) ? part === 'whole' : part !== 'shell';
+    if (boils) boils.mesh.visible = part === 'whole';
   };
   const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
@@ -343,9 +399,51 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     graft(e) {
       const x = plant({ ...e, on: 'shell', by: undefined }, 100 + extras.length, true);
       // (it is set at nothing before it is ever drawn)
-      if (x) { x.from(0); x.grow = 0; x.step(0, 0); sized(); seen(); }
+      if (x) { x.from(0); x.grow = 0; x.step(0, 0); sized(); seen(); told(); }
       return x;
     },
+    stir(at, power = 1) {
+      if (age >= 0 || CALM || (stirred.w >= 0 && stirred.w < 2.4)) return;
+      stirred.set(at.x, at.y, at.z, 0);
+      stirHow.x = power;
+      tissue?.flinch(at, power, b.radius);
+      soft?.stroke(0.85 * power);
+      strands?.flinch(power);
+      // (a body in bloom shuts; and it is a while before it opens again)
+      bloomFor = 0; bloomIn = Math.max(bloomIn, 9);
+    },
+    take(colour, amount, effect, stuff) {
+      const more = (k: keyof typeof got, by: number) => { got[k] = Math.min(1, got[k] + amount * by); };
+      // (a second giver's colour is mixed into the first's, by how much of each it holds)
+      if (got.dose < 0.02) gotCol.copy(colour); else gotCol.lerp(colour, Math.min(1, amount / (got.dose + amount)));
+      more('dose', 1.7);
+      // (what harms it does not colour it so much as burn it)
+      more('stain', effect < 0 ? 0.7 : stuff === 'food' ? 3.4 : 1.5);
+      if (stuff === 'water') more('gloss', 4);
+      if (stuff === 'charge') more('glow', 4);
+      if (stuff === 'spores') { self.clears(); more('clear', 4); }
+      if (effect < 0) { self.blisters(); boils?.tint(gotCol); more('boil', 3.2); more('bleach', 3.6); }
+    },
+    blisters() {
+      if (boils) return;
+      const spots = boneSpots(LITE ? 40 : 70, recipe.seed * 17 + 3, b.radius * 0.035, false, true);
+      if (spots.length === 0) return;
+      boils = growBoils({ pos: bonePos, normals: () => boneNor }, spots, b.radius * 0.043, recipe.seed + 11);
+      group.add(boils.mesh);
+      told();
+      seen();
+    },
+    clears() {
+      if (clear) return;
+      const mat = bone.material as THREE.MeshPhysicalMaterial;
+      // (and it stays so when the X-ray has been on and is turned off again)
+      redress(mat, { transparent: true, depthWrite: false });
+      mat.userData.clear = 0.01; mat.needsUpdate = true;
+      clear = seeThrough(bone);
+      for (const x of airy) x.mesh.renderOrder = 12;
+      seen();
+    },
+    spend(amount) { got.spent = Math.min(1, got.spent + amount * 1.3); },
     breathe(to) {
       if (Math.abs(to - breath) < 1e-4) return;
       breath = to;
@@ -373,6 +471,28 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
         // what grows on it grows by how it is: back when it ails or is drained, on when it is fed
         for (const x of extras) x.grow = Math.min(1, Math.max(0.05, (wants.get(x) ?? 1) * (1 - 0.6 * ailing) + 0.3 * fed));
       }
+      if (stirred.w >= 0 && (stirred.w += dt) > 8) stirred.w = -1;
+      // what it took wears off, each thing in its own time: a blister first, and last the other's colour goes out of it
+      let any = 0;
+      for (const k of GOT) { got[k] *= Math.exp(-dt / LASTS[k]); any += got[k] + shown[k]; }
+      if (any > 0.004) {
+        // (what is shown follows what is there, over a few seconds: nothing comes into a body in a single frame)
+        const f = 1 - Math.exp(-dt / 3.5);
+        for (const k of GOT) shown[k] += (got[k] - shown[k]) * f;
+        // (it goes further into the body the more of it there is: all through it, when there is all there can be)
+        gotAt.set(mark.x, mark.y, mark.z, b.radius * (0.35 + 2.0 * shown.dose));
+        gotHow.set(shown.stain, shown.boil, shown.spent, b.radius);
+        gotDid.set(shown.gloss, shown.clear, shown.glow, shown.bleach);
+        gotAny = true;
+        if (boils) boils.grow = shown.boil;
+      } else if (gotAny) { for (const k of GOT) got[k] = shown[k] = 0; gotHow.set(0, 0, 0, b.radius); gotDid.set(0, 0, 0, 0); gotAny = false; if (boils) boils.grow = 0; }
+      if (boils && part === 'whole' && age < 0) boils.step(dt, secs);
+      // blooming: seldom and a little in dry air, often and fully in damp. Not while it grows, nor while it holds a lobe out to another
+      if (tissue && !CALM) {
+        if (age >= 0 || tissue.hold > 0) { tissue.bloom = 0; bloomFor = 0; bloomIn = Math.max(bloomIn, 6); }
+        else if (bloomFor > 0) { if ((bloomFor -= dt) <= 0) { tissue.bloom = 0; bloomIn = 30 - 14 * dampNow + 8 * Math.random(); } }
+        else if ((bloomIn -= dt) <= 0) { tissue.bloom = 0.55 + 0.45 * dampNow; bloomFor = 9 + 5 * dampNow + 3 * Math.random(); }
+      }
       if (age < 0) return;
       const was = age;
       age += dt;
@@ -390,6 +510,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     centre: b.center.clone(),
     radius: b.radius,
     feed(levels) {
+      if (levels.damp !== undefined) dampNow = levels.damp;
       for (const g of grows) { const l = levels[g.by]; if (l !== undefined) { wants.set(g.extra, l); g.extra.grow = Math.min(1, Math.max(0.05, l * (1 - 0.6 * ailing) + 0.3 * fed)); } }
       if (soft?.kind === 'mantle') {
         if (levels.damp !== undefined) soft.hold = levels.damp;
@@ -418,6 +539,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       soft?.dispose();
       flow.dispose();
       for (const x of extras) x.dispose();
+      boils?.dispose();
     },
   };
   return self;
@@ -432,6 +554,8 @@ export interface Stage {
   /** true where the visitor has asked for less motion: nothing turns or is pressed on its own */
   calm: boolean;
   paused: boolean;
+  /** how fast the room's time runs: 1 as it is, less to slow everything in it down so that it can be watched */
+  pace: number;
   add(body: Body): void;
   remove(body: Body): void;
   /** stand back far enough to hold everything on the stage */
@@ -545,15 +669,20 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
   controls.autoRotate = (o.turn ?? true) && !calm;
   controls.autoRotateSpeed = 0.5;
 
-  const sky = new THREE.HemisphereLight(0xdfe6ff, 0x2a211a, 0.35);
-  const key = new THREE.DirectionalLight(0xfff4e6, 1.9);
+  // (lit as a specimen is photographed: little fill, a key from in front, and two lamps behind it for its edges)
+  const SKY = 0.22, KEY = 1.8, RIM = 0.9, BACK = 0.55;
+  const sky = new THREE.HemisphereLight(0xdfe6ff, 0x2a211a, SKY);
+  const key = new THREE.DirectionalLight(0xfff4e6, KEY);
   // the lattice shades itself: ribs cast onto the ribs and the tissue behind them
   key.castShadow = true;
   key.shadow.mapSize.setScalar(LITE ? 1024 : 2048);
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.006;
-  const rim = new THREE.DirectionalLight(0x9db4ff, 0.8);
-  scene.add(sky, key, key.target, rim, rim.target);
+  // (soft at its edge: close to, a hard one shows the grid it is worked out on)
+  key.shadow.radius = 2.5;
+  const rim = new THREE.DirectionalLight(0x9db4ff, RIM);
+  const back = new THREE.DirectionalLight(0xffe6cc, BACK);
+  scene.add(sky, key, key.target, rim, rim.target, back, back.target);
 
   // the shade a rib throws on what lies close behind and beside it
   // (on a fine screen two samples to a point smooth an edge as well as four do on a coarse one)
@@ -564,11 +693,17 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
   close.blendIntensity = 0.75;
   close.enabled = !LITE;
   composer.addPass(close);
-  // whatever gives light of its own, and whatever the key catches hardest, glows a little into the water round it
-  const glow = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.4, 0.9, 0.8);
+  // the lens it is all seen through: the far side of a body goes soft, the corners fall off, and there is a grain (see lens.ts)
+  const lens = new LensPass();
+  lens.uniforms.tDepth.value = close.depthTexture;
+  composer.addPass(lens);
+  // Whatever gives light of its own glows a little into the water round it, and so does a point of light on something wet.
+  // A white skeleton in the key's light does not: lit, it is far brighter than paper, and a glow let in so low stands round
+  // the whole body as a haze, with nothing of its structure to be seen through it.
+  const glow = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.7, 1.7);
   glow.enabled = !LITE;
   composer.addPass(glow);
-  if (import.meta.env.DEV) Object.assign(window, { __fx: { glow, close, composer } });
+  if (import.meta.env.DEV) Object.assign(window, { __fx: { glow, close, composer, lens } });
   composer.addPass(new OutputPass());
 
   // what hangs in the liquid: a few pale specks that rise slowly and sway
@@ -641,10 +776,11 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
   size();
 
   const stage: Stage = {
-    scene, camera, controls, renderer, bodies, calm, paused: false,
+    scene, camera, controls, renderer, bodies, calm, paused: false, pace: 1,
     add(body) {
       bodies.push(body);
       scene.add(body.group);
+      rehearsed = false;
     },
     remove(body) {
       const i = bodies.indexOf(body);
@@ -720,6 +856,7 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
       watch.disconnect();
       for (const b of bodies) b.dispose();
       composer.dispose();
+      lens.dispose();
       spores?.dispose();
       far.dispose(); sheet.dispose(); backdrop.dispose();
       renderer.dispose();
@@ -732,36 +869,76 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
   const lamps = (mode: Mode) => {
     const black = mode === 'black' ? 1 : 0;
     LIGHT.uBlack.value = black;
-    key.intensity = 1.9 * (1 - 0.95 * black);
-    rim.intensity = 0.8 * (1 - 0.7 * black);
-    sky.intensity = 0.35 * (1 - 0.92 * black);
+    key.intensity = KEY * (1 - 0.95 * black);
+    rim.intensity = RIM * (1 - 0.85 * black);
+    back.intensity = BACK * (1 - 0.95 * black);
+    sky.intensity = SKY * (1 - 0.88 * black);
     violet.intensity = 0.55 * black;
-    scene.environmentIntensity = 1 - 0.75 * black;
+    room = 1 - 0.75 * black;
     water.uLow.value.setHex(WATER[mode][0]); water.uMid.value.setHex(WATER[mode][1]); water.uHigh.value.setHex(WATER[mode][2]);
     dark.color.setHex(WATER[mode][1]);
     // (under the black light, and in the X-ray, what glows glows more)
-    glow.strength = mode === 'room' ? 0.4 : mode === 'black' ? 0.8 : 0.55;
-    glow.threshold = mode === 'room' ? 0.8 : 0.35;
+    glow.strength = mode === 'room' ? 0.3 : mode === 'black' ? 0.4 : 0.45;
+    glow.threshold = mode === 'room' ? 1.7 : mode === 'black' ? 0.9 : 0.45;
   };
-  let dusk = 0;
+  let dusk = 0, room = 1;
+  // Turning to the X-ray must cost nothing at the moment it is turned: so whatever the X-ray alone needs made (the shaders
+  // of what is seen only in it, and of anything drawn another way under it) is made beforehand. The lights are turned to
+  // the X-ray and back within the one frame, with nothing drawn between: only made ready. It is done when a body is
+  // added, while it is still a speck and the page is busy anyway, and once more when the last is grown, for whatever
+  // came with the growing. The second time there is seldom anything left to make.
+  let rehearsed = false, wasGrowing = false;
+  interface Made { isReady(): boolean; getUniforms(): unknown }
+  let unasked: Made[] = [];
+  // one shader that has never been drawn is finished in a frame, and only once the machine has done building it aside:
+  // those already in use cost nothing to ask, and are passed over
+  const finish = () => {
+    const from = performance.now(), live = renderer.info.programs as unknown as Made[] | null;
+    // (one whose material has since been thrown away is no longer there to finish)
+    unasked = unasked.filter((p) => live?.includes(p));
+    while (unasked.length > 0 && performance.now() - from < 3) {
+      const i = unasked.findIndex((p) => p.isReady());
+      if (i < 0) return;
+      unasked.splice(i, 1)[0].getUniforms();
+    }
+  };
+  const rehearse = () => {
+    rehearsed = true;
+    if (LIGHT.mode === 'xray') return;
+    const was = LIGHT.mode;
+    setMode('xray');
+    // (made as they will be used: drawn into the picture the room is drawn into, not straight to the screen, which wants other shaders)
+    const to = renderer.getRenderTarget();
+    renderer.setRenderTarget(composer.readBuffer);
+    renderer.compile(scene, camera);
+    renderer.setRenderTarget(to);
+    setMode(was);
+    // (a shader is not finished until it is first asked for, and the asking is what stood the room still: a tenth of a
+    // second for each one never yet drawn. So each is asked for beforehand, but not all in the one frame: see `finish`)
+    unasked = [...(renderer.info.programs ?? [])] as unknown as Made[];
+  };
   // the visitor's pointer is felt in the water: a soft light goes with it over whatever body it is on, and hairs lean from it
   const lamp = new THREE.PointLight(0xffe6cc, 0, 2.4, 1.6);
   scene.add(lamp);
   const at = new THREE.Vector2(9, 9), feel = new THREE.Vector3();
-  let over = false, power = 0;
+  let over = false, power = 0, on: Body | null = null, pressed = false;
   canvas.addEventListener('pointermove', (e) => { const r = canvas.getBoundingClientRect(); at.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); over = e.pointerType !== 'touch' || e.buttons !== 0; });
+  canvas.addEventListener('pointerdown', (e) => { const r = canvas.getBoundingClientRect(); at.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); over = pressed = true; });
   canvas.addEventListener('pointerleave', () => (over = false));
   const touch = (dt: number) => {
-    let hit = false;
+    let hit = false, which: Body | null = null;
     if (over && !calm) {
       ray.setFromCamera(at, camera);
       let near = Infinity;
       for (const b of bodies) {
         ball.set(b.group.localToWorld(v.copy(b.centre)), b.radius * 0.9 * b.group.scale.x);
         const p = ray.ray.intersectSphere(ball, v);
-        if (p && p.distanceTo(camera.position) < near) { near = p.distanceTo(camera.position); feel.copy(p); hit = true; }
+        if (p && p.distanceTo(camera.position) < near) { near = p.distanceTo(camera.position); feel.copy(p); hit = true; which = b; }
       }
     }
+    // a body feels the pointer come onto it, and feels it pressed: that is a touch, and it answers (see `Body.stir`)
+    if (which && (which !== on || pressed)) which.stir(which.group.worldToLocal(v.copy(feel)), pressed ? 1 : 0.8);
+    on = which; pressed = false;
     power += ((hit ? 1 : 0) - power) * (1 - Math.exp(-dt / (hit ? 0.25 : 0.7)));
     if (hit) TOUCH.at.lerp(feel, 1 - Math.exp(-dt / 0.08));
     TOUCH.power = power;
@@ -806,7 +983,7 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
   let took = 0, counted = 0, settled = 0;
   renderer.shadowMap.autoUpdate = false;
   renderer.setAnimationLoop(() => {
-    const now = performance.now(), real = (now - last) / 1000, dt = Math.min(0.05, real);
+    const now = performance.now(), real = (now - last) / 1000, dt = Math.min(0.05, real) * stage.pace;
     last = now;
     frame++;
     // (shadows are thrown afresh every other frame, and every frame while a body is growing or under way: a shadow
@@ -843,23 +1020,42 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
     }
     LIGHT.uTime.value = secs;
     touch(dt);
+    { const growing = bodies.some((b) => b.sprouting); if (wasGrowing && !growing) rehearsed = false; wasGrowing = growing; }
+    if (!rehearsed && frame > 8 && bodies.length > 0 && stage.lighting === LIGHT.mode) rehearse();
+    else if (unasked.length > 0) finish();
     // the lights are turned in the dark: down, changed, and up again
     if (stage.lighting !== LIGHT.mode) {
-      dusk = Math.min(1, dusk + dt / 0.2);
+      dusk = Math.min(1, dusk + Math.min(0.05, real) / 0.2);
       if (dusk >= 1) { setMode(stage.lighting); lamps(stage.lighting); }
-    } else if (dusk > 0) dusk = Math.max(0, dusk - dt / 0.5);
+    } else if (dusk > 0) dusk = Math.max(0, dusk - Math.min(0.05, real) / 0.5);
     renderer.toneMappingExposure = stage.exposure * (1 - dusk) * (1 - dusk);
     // (the close shade is worked out from whole bodies: it is left off while one is still growing, and under the
     // X-ray; and once the last is grown it comes up slowly, so nothing darkens all at once)
     shade = bodies.some((b) => b.sprouting) ? 0 : Math.min(1, shade + dt / 2.2);
     close.blendIntensity = 0.75 * shade * shade * (3 - 2 * shade);
     close.enabled = !LITE && LIGHT.mode !== 'xray' && shade > 0;
+    // (the lens is focused a little in front of the middle of what is looked at: so the near side of a body is sharp, its
+    // middle is sharp, and its far side goes soft. It knows how far off things are only from the close shade's picture)
+    { const away = camera.position.distanceTo(controls.target), px = renderer.getPixelRatio();
+      lens.uniforms.uSoft.value = close.enabled ? shade * shade * (3 - 2 * shade) : 0;
+      lens.uniforms.uCam.value.set(camera.near, camera.far);
+      lens.uniforms.uFocus.value.set(Math.max(camera.near * 4, away - reach * 0.6), reach * 0.55, reach * 1.6);
+      lens.uniforms.uReach.value = 6.5 * px;
+      lens.uniforms.uTime.value = calm ? 0 : secs; }
     controls.update();
     // the key stands over the viewer's left shoulder and the rim behind the body, wherever the viewer goes
     const round = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
     key.position.set(Math.sin(round - 0.75) * 2.6, 3, Math.cos(round - 0.75) * 2.6).multiplyScalar(reach).add(middle);
     rim.position.set(Math.sin(round + 2.5) * 2, 0.4, Math.cos(round + 2.5) * 2).add(middle);
     rim.target.position.copy(middle);
+    back.position.set(Math.sin(round - 2.4) * 2, 1.5, Math.cos(round - 2.4) * 2).add(middle);
+    back.target.position.copy(middle);
+    // The room that is reflected turns with the viewer, as the lamps do: its bright strips stay behind what is looked at.
+    // And it is never quite still: it sways a little and its light comes and goes a little, as light does through water,
+    // so that the points of light on a wet surface travel over it.
+    { const sway = calm ? 0 : 1;
+      scene.environmentRotation.set(0.1 * sway * Math.sin(secs * 0.19), round + 0.3 * sway * Math.sin(secs * 0.11), 0.1 * sway * Math.sin(secs * 0.14 + 1));
+      scene.environmentIntensity = room * (1 + 0.07 * sway * Math.sin(secs * 0.27 + 2)); }
     const d = camera.position.distanceTo(controls.target);
     dark.near = d - reach * 0.5;
     dark.far = d + reach * 3;

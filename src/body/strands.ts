@@ -38,6 +38,8 @@ export interface Strands {
   skin: Skin;
   /** points to ride at: round the swollen nodes of the strands, or on the core where they meet */
   spots(where: 'nodes' | 'core', count: number, seed: number): number[];
+  /** it is touched, as hard as `power` (0..1): whichever way its gel was going, it is drawn back to the hub, fast, and then let go */
+  flinch(power: number): void;
   step(dt: number, secs: number): void;
   dispose(): void;
 }
@@ -98,9 +100,11 @@ export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number, 
   };
 
   const tubes: Tube[] = [];
+  let pulled = 0;
   const d = new THREE.Vector3(), a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), c3 = new THREE.Vector3();
   const strands: Strands = {
     mesh: null as unknown as THREE.Mesh, count, flow: 0.4, lead: 0, reach: 0, toward: new THREE.Vector3(), neck: 0, taken: 0,
+    flinch(power) { pulled = Math.max(pulled, power); },
     way: (k, out) => out.copy(ends[k]),
     tip: (k, out) => tubes[k].path(k === strands.lead ? 1 + strands.reach : 1, out),
     take(amount) {
@@ -232,7 +236,9 @@ export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number, 
   let knotSwell = 0;
 
   strands.step = (dt, secs) => {
-    const flow = strands.flow, way = flow >= 0 ? 1 : -1, speed = 0.05 + 0.13 * Math.abs(flow);
+    pulled *= Math.exp(-dt / 1.5);
+    const startled = pulled > 0.12;
+    const flow = startled ? -1 : strands.flow, way = flow >= 0 ? 1 : -1, speed = (0.05 + 0.13 * Math.abs(flow)) * (startled ? 1 + 2.2 * pulled : 1);
 
     // what has been taken spreads: down the leading strand first, then out into the others, one after another
     for (let k = 0; k < count; k++) {

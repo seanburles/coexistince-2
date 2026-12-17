@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { boneMaterial, FINISHES } from '../body/bone';
 import { lit, patch } from '../body/light';
-import type { Recipe } from '../body/shell';
+import { closed, type Recipe } from '../body/shell';
 import { growBody, OWN_SKIN, type Body, type Element, type Inner, type Look } from './stage';
 
 export interface Bridge {
@@ -90,7 +90,7 @@ export function growBridge(a: Body, b: Body, colours: [string, string], seed = 1
   const rand = () => ((k = (k * 233280 + 12345) % 2147483647), (k % 10007) / 10007);
   const ra = rootsOf(a), rb = rootsOf(b), n = Math.min(ra.length, rb.length);
   // each body's half hardens into that body's own kind of bone; it sets solid, whatever the body is
-  const boneOf = (body: Body) => boneMaterial({ ...FINISHES[body.look.bone ?? 'raw'], clear: 0 }, { tint: body.look.boneTint, pick: body.recipe.seed });
+  const boneOf = (body: Body) => boneMaterial({ ...FINISHES[body.look.bone ?? 'raw'], clear: 0 }, { tint: body.look.boneTint, pick: body.recipe.seed, closed: closed(body.recipe) });
   const boneMats = [boneOf(a), boneOf(b)];
   const gelMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.1, sheen: 0.6, sheenColor: 0xffffff, envMapIntensity: 1.3 });
   // gel lets light through, and has a little of its own

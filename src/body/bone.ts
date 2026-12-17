@@ -3,6 +3,12 @@
 // It is not one flat white. It is a pale ivory that mottles, stains warm and dark down
 // in its pores, and has a fine pitted grain that is drawn and not modelled. It is a
 // mineral, never a metal: what shine it has is a thin worn glaze.
+//
+// And it is the skeleton of a living thing, seen alive, not a cleaned one in a drawer. So it
+// is not one colour from end to end: it is deepest where it began and palest at the edge it
+// grew last, it was laid down a band at a time as a shell is, it is damp in patches, and light
+// from behind gets through its thin places. Not every skeleton is bone-like at all: some are
+// slimed, some milky as opal, some never harden past cartilage, some are clear as spawn.
 
 import * as THREE from 'three';
 import { LIGHT, lit, patch, watch } from './light';
@@ -47,8 +53,11 @@ float bnNoise(vec3 x) {
 /* (from far off the grain is finer than a pixel, and would only glitter: it is let go, and then the pits) */
 float bnFine = 1.0;
 float bnPits = 1.0;
+/* (each layer of it is turned its own way: laid square to one another, the pits stand in rows) */
+const mat3 bnTurn = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
 float bnRelief(vec3 p) {
-  float n = bnNoise(p * 1.7) * 0.6 + bnNoise(p * 3.9 + 7.1) * 0.4;
+  vec3 q = bnTurn * p;
+  float n = bnNoise(q * 1.7 + 0.9 * sin(p.zxy * 0.7)) * 0.6 + bnNoise(bnTurn * q * 3.9 + 7.1) * 0.4;
   float pits = smoothstep(0.58, 0.82, n);
   return -pits * 0.9 * bnPits + (bnNoise(p * 9.3) - 0.5) * 0.35 * bnFine;
 }`;
@@ -70,7 +79,11 @@ vec2 bnCells(vec3 x) {
 /* what is drawn through the bone (a web, dots, canes): it stays solid where the rest is clear, and stands a little proud */
 float bnMark = 0.0;
 /* gills: 0 down between two blades, 1 on a blade's edge */
-float bnGill = 0.0;`;
+float bnGill = 0.0;
+/* how old it is here: 1 where it began, 0 at the edge it grew last */
+float bnAge = 1.0;
+/* slime standing on it in beads: how high, 0 to 1 */
+float bnDew = 0.0;`;
 
 /**
  * A finish: what the bone is made of. They are the first project's glazes, laid over the one
@@ -80,7 +93,7 @@ float bnGill = 0.0;`;
  */
 export interface Finish {
   label: string;
-  family: 'bone' | 'carapace' | 'coral' | 'sea';
+  family: 'bone' | 'carapace' | 'coral' | 'sea' | 'wet';
   /** how rough, how thick the glaze over it and how rough that is, and how much mother-of-pearl */
   rough: number; coat: number; coatRough: number; nacre: number;
   /** how deep the drawn pitting goes, against the plain bone's */
@@ -103,6 +116,12 @@ export interface Finish {
   gill?: number;
   /** the colour of the web, dots and canes */
   mark?: string;
+  /** how far light from behind gets through it, over what its clearness already lets through (0 for a mineral, 1 for a gel) */
+  thin?: number;
+  /** how far its colour runs from deep, where it began, to pale at the edge it grew last (left out, a little) */
+  fade?: number;
+  /** slime standing on it in beads */
+  dew?: number;
 }
 
 const IVORY = 0xf3efe6;
@@ -112,10 +131,10 @@ const LEAST = 0.7;
 export const FINISHES = {
   // bone: mineral, opaque
   raw:       { label: 'As it grew',  family: 'bone', rough: 0.46, coat: 0.2, coatRough: 0.3, nacre: 0.1, detail: 1, clear: 0, ridge: 0, pores: 1, stain: 0 },
-  porcelain: { label: 'Porcelain',   family: 'bone', rough: 0.12, coat: 1, coatRough: 0.05, nacre: 0, detail: 0.15, clear: 0, ridge: 0, pores: 0.6, tint: ['#ffffff'], stain: 0.5 },
+  porcelain: { label: 'Porcelain',   family: 'bone', rough: 0.12, coat: 1, coatRough: 0.05, nacre: 0, detail: 0.15, clear: 0, ridge: 0, pores: 0.6, tint: ['#ffffff'], stain: 0.5, thin: 0.3 },
   coiled:    { label: 'Coiled clay', family: 'bone', rough: 0.74, coat: 0, coatRough: 0.3, nacre: 0, detail: 0.6, clear: 0, ridge: 1, pores: 1, tint: ['#e9e6da', '#dcd3c2'], stain: 0.5 },
   // carapace: horn, shell and lacquer
-  pearl:     { label: 'Pearl',       family: 'carapace', rough: 0.2, coat: 0.85, coatRough: 0.12, nacre: 0.9, detail: 0.3, clear: 0, ridge: 0, pores: 0.6, tint: ['#fff4ea'], stain: 0.3 },
+  pearl:     { label: 'Pearl',       family: 'carapace', rough: 0.2, coat: 0.85, coatRough: 0.12, nacre: 0.9, detail: 0.3, clear: 0, ridge: 0, pores: 0.6, tint: ['#fff4ea'], stain: 0.3, thin: 0.25 },
   chitin:    { label: 'Chitin',      family: 'carapace', rough: 0.28, coat: 0.9, coatRough: 0.15, nacre: 0.7, detail: 0.5, clear: 0, ridge: 0.35, pores: 0.8, tint: ['#e3c078', '#e8cfa0', '#d4b97e', '#e6b99a', '#dcd096'], stain: 0.85 },
   glazed:    { label: 'Glazed',      family: 'carapace', rough: 0.15, coat: 1, coatRough: 0.07, nacre: 0, detail: 0.35, clear: 0, ridge: 0, pores: 0.7, tint: ['#a9c9b4', '#8aa6d6', '#e6b8bd', '#e9dca6', '#9fc4c9'], stain: 0.78 },
   // coral: matte, coloured, pitted or speckled
@@ -127,10 +146,18 @@ export const FINISHES = {
   lace:      { label: 'Lace',        family: 'sea', rough: 0.4, coat: 0.3, coatRough: 0.3, nacre: 0.1, detail: 0.08, clear: 0.6, ridge: 0, pores: 0.3, net: 1, netScale: 0.38, mark: '#f4f8ff', tint: ['#b4cdf0', '#cfdcf2', '#b9e2de'], stain: 0.75 },
   web:       { label: 'Web',         family: 'sea', rough: 0.15, coat: 0.8, coatRough: 0.06, nacre: 0.1, detail: 0.05, clear: 0.82, ridge: 0, pores: 0.2, net: 1, netScale: 0.32, mark: '#ffffff', tint: ['#e6f0f4', '#eaf2e6', '#f2ecf4'], stain: 0.6 },
   blown:     { label: 'Blown glass', family: 'sea', rough: 0.05, coat: 1, coatRough: 0.03, nacre: 0.2, detail: 0.25, clear: 0.78, ridge: 0, pores: 0.2, lines: 1, mark: '#f6fbff', tint: ['#a8dbe6', '#aee0c4', '#bcc6f0'], stain: 0.75 },
-  foam:      { label: 'Sea foam',    family: 'sea', rough: 0.3, coat: 0.6, coatRough: 0.1, nacre: 0.25, detail: 0.15, clear: 0, ridge: 0, pores: 0.5, tint: ['#bfe6df', '#c6ddef', '#cdeedb', '#d9d0f2'], stain: 0.7 },
+  foam:      { label: 'Sea foam',    family: 'sea', rough: 0.3, coat: 0.6, coatRough: 0.1, nacre: 0.25, detail: 0.15, clear: 0, ridge: 0, pores: 0.5, tint: ['#bfe6df', '#c6ddef', '#cdeedb', '#d9d0f2'], stain: 0.7, thin: 0.2 },
+  // wet: as a living thing is before it is cleaned for a drawer. Slimed, milky, never hardened, or clear as spawn
+  slime:     { label: 'Slimed',      family: 'wet', rough: 0.07, coat: 1, coatRough: 0.02, nacre: 0.3, detail: 0.12, clear: 0.4, ridge: 0, pores: 0.5, thin: 0.7, fade: 0.7, dew: 1, tint: ['#d6e6a0', '#f0cfb4', '#bfe3cf', '#e9dca6'], stain: 0.85 },
+  opal:      { label: 'Opal',        family: 'wet', rough: 0.2, coat: 1, coatRough: 0.07, nacre: 0.8, detail: 0.1, clear: 0.45, ridge: 0, pores: 0.3, thin: 0.8, fade: 0.8, tint: ['#f3eef6', '#e6f1f4', '#f6efe6'], stain: 0.55 },
+  gristle:   { label: 'Cartilage',   family: 'wet', rough: 0.26, coat: 0.8, coatRough: 0.12, nacre: 0.12, detail: 0.15, clear: 0.5, ridge: 0, pores: 0.4, thin: 0.9, fade: 1, tint: ['#f2bdb8', '#bfd2f0', '#f0cfae', '#c6e6d2'], stain: 0.9 },
+  roe:       { label: 'Spawn',       family: 'wet', rough: 0.08, coat: 1, coatRough: 0.03, nacre: 0.15, detail: 0.08, clear: 0.66, ridge: 0, pores: 0.2, thin: 0.7, fade: 0.5, dots: 0.85, mark: '#e8743a', tint: ['#f4e3c8', '#e3ecd6', '#f2dcd6'], stain: 0.6 },
 } satisfies Record<string, Finish>;
 export type FinishName = keyof typeof FINISHES;
-export const FAMILIES: Record<Finish['family'], string> = { bone: 'Bone', carapace: 'Carapace', coral: 'Coral', sea: 'Sea life' };
+export const FAMILIES: Record<Finish['family'], string> = { bone: 'Bone', carapace: 'Carapace', coral: 'Coral', sea: 'Sea life', wet: 'Wet' };
+
+/** what a pale skeleton is flushed with, faintly, where it is oldest and in patches: as a shell or an urchin's test is */
+const BLUSHES = ['#eab6c6', '#b8c8ec', '#bfe2ca', '#ecdca6', '#d8bfe8', '#f0c4a4'];
 
 /** what the marks in a skeleton glow under black light */
 const MARK_GLOWS = [0x5dffc8, 0xff7a5c, 0xffc64a, 0x4fe6ff, 0xc8ff4a, 0xff6ad5];
@@ -143,7 +170,7 @@ const DETAIL = 0.09;
  * takes none ignores it); left out, it is drawn from the finish's own by `pick`. A finish that
  * can be seen through is drawn after everything inside it: see `seeThrough`.
  */
-export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: string; pick?: number } = {}): THREE.MeshPhysicalMaterial {
+export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: string; pick?: number; /** its wall is closed over (plates, scales, bands) and not a net */ closed?: boolean } = {}): THREE.MeshPhysicalMaterial {
   const f: Finish = typeof finish === 'string' ? FINISHES[finish] : finish;
   const colour = new THREE.Color(IVORY);
   if (f.tint && f.stain > 0) colour.lerp(new THREE.Color(o.tint ?? f.tint[Math.abs(Math.floor(o.pick ?? 0)) % f.tint.length]), f.stain);
@@ -162,12 +189,15 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
     iridescenceThicknessMinimum: f.nacre > 0.3 ? 220 : 100,
     iridescenceThicknessMaximum: f.nacre > 0.3 ? 560 : 400,
     // (a glossy or a clear one has more of the room in it)
-    envMapIntensity: 0.8 + 0.5 * f.coat * (1 - f.rough),
+    envMapIntensity: 0.8 + 0.6 * f.coat * (1 - f.rough),
   });
   const u = {
-    uDetail: { value: DETAIL * f.detail }, uStain: { value: f.pores }, uRidge: { value: f.ridge },
+    // (none is quite smooth: the smoothest glaze has something of the grain under it)
+    uDetail: { value: DETAIL * (0.22 + 0.85 * f.detail) }, uStain: { value: f.pores }, uRidge: { value: f.ridge },
     uPat: { value: new THREE.Vector4(f.net ?? 0, f.netScale ?? 1, f.dots ?? 0, f.lines ?? 0) },
     uPatCol: { value: new THREE.Color(f.mark ?? '#ffffff') }, uGill: { value: f.gill ?? 0 }, uCore: { value: 1 - f.clear },
+    uFade: { value: f.fade ?? 0.45 }, uDew: { value: f.dew ?? 0 },
+    uBlush: { value: new THREE.Color(BLUSHES[Math.abs(Math.floor((o.pick ?? 0) * 7 + 3)) % BLUSHES.length]) },
     // how far it is grown: 0 nothing, 1.2 all of it (see `growth` in shell.ts)
     uGrow: { value: 2 },
     // while it grows it is soft (see embryo.ts): how far swelled, how much it quivers, how much fatter a soft rib is; its middle; and the colour of its skin
@@ -181,20 +211,31 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
   mat.userData.detail = u.uDetail;
   mat.userData.stain = u.uStain;
   mat.userData.clear = f.clear;
+  // (how far the lamps behind it get through: see `lit`)
+  mat.userData.thin = Math.min(1, 0.14 + 0.4 * f.clear + (f.thin ?? 0));
   if (f.clear > 0) { mat.transparent = true; mat.depthWrite = false; }
   patch(mat, 'bone', (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aAO;\nvarying float vAO;\nvarying float vHard;\nvarying float vUnder;\nvarying vec3 vObj;\n' + GROW_PARS)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvAO = aAO;\nvUnder = -normal.y;\nvObj = position * ${GRAIN.toFixed(1)};\n{ ${GROW_VERT} vHard = bnH; }`);
+      .replace('#include <common>', '#include <common>\nattribute float aAO;\nvarying float vAO;\nvarying float vHard;\nvarying float vFresh;\nvarying float vUnder;\nvarying float vBorn;\nvarying vec3 vObj;\n' + GROW_PARS)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvAO = aAO;\nvBorn = aBorn;\nvUnder = -normal.y;\nvObj = position * ${GRAIN.toFixed(1)};\n{ ${GROW_VERT} vHard = bnH; vFresh = 1.0 - smoothstep(aBorn + 0.1, aBorn + 0.6, uGrow); }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uDetail;\nuniform float uStain;\nuniform float uRidge;\nuniform vec4 uPat;\nuniform vec3 uPatCol;\nuniform float uGill;\nuniform float uCore;\nuniform vec3 uSoftCol;\nvarying float vAO;\nvarying float vGrown;\nvarying float vHard;\nvarying float vUnder;\nvarying vec3 vObj;' + NOISE + CELLS)
+      .replace('#include <common>', '#include <common>\nuniform float uDetail;\nuniform float uStain;\nuniform float uRidge;\nuniform vec4 uPat;\nuniform vec3 uPatCol;\nuniform float uGill;\nuniform float uCore;\nuniform float uFade;\nuniform float uDew;\nuniform vec3 uBlush;\nuniform vec3 uSoftCol;\nvarying float vBorn;\nvarying float vAO;\nvarying float vGrown;\nvarying float vHard;\nvarying float vFresh;\nvarying float vUnder;\nvarying vec3 vObj;' + NOISE + CELLS)
       // (what the growing has not reached is not there at all)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vGrown < 0.004) discard;')
       // it mottles, and it stains warm and dark down in its pores
       .replace('#include <color_fragment>', '#include <color_fragment>\n' +
         '{ float bnPx = length(fwidth(vObj)); bnFine = 1.0 - smoothstep(0.05, 0.14, bnPx); bnPits = 1.0 - smoothstep(0.14, 0.4, bnPx); }\n' +
-        'diffuseColor.rgb *= mix(0.9, 1.04, bnNoise(vObj * 0.45));\n' +
+        'diffuseColor.rgb *= mix(0.87, 1.05, bnNoise(vObj * 0.45));\n' +
+        // Where it began it is deepest in colour; the edge it grew last is palest. The line between wanders. And it was
+        // laid down a band at a time, as a shell is: faint lines run across it the way it grew.
+        '{ bnAge = 1.0 - smoothstep(0.05, 0.9, vBorn + 0.3 * (bnNoise(vObj * 0.11) - 0.5));\n' +
+        '  vec3 bnDeep = pow(diffuseColor.rgb, vec3(1.0 + 1.5 * uFade)) * mix(vec3(1.0), vec3(1.03, 0.97, 0.9), uFade);\n' +
+        '  diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(1.0), 0.22 * uFade), bnDeep, bnAge);\n' +
+        // (and it is flushed, faintly, with one other colour: where it is oldest, and here and there besides)
+        '  diffuseColor.rgb *= mix(vec3(1.0), uBlush, min(1.0, uFade * (0.9 * bnAge * bnAge + 0.85 * smoothstep(0.45, 0.8, bnNoise(vObj * 0.085 + 7.0)))));\n' +
+        '  diffuseColor.rgb *= mix(vec3(1.03, 1.0, 0.95), vec3(0.96, 1.0, 1.04), bnNoise(vObj * 0.16 + 3.0));\n' +
+        '  diffuseColor.rgb *= 1.0 - 0.08 * (0.3 + uFade) * smoothstep(0.2, 0.9, sin(vBorn * 140.0 + bnNoise(vObj * 0.2) * 5.0)) * bnPits; }\n' +
         'diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.62, 0.52, 0.44), vec3(1.0), smoothstep(0.22, 0.92, vAO)), uStain);\n' +
         // a web through it: the walls between cells, fine as lace or wide as a spider's
         // (veins broad enough to be read across the room. A line is never drawn thinner than the eye can part; where the
@@ -225,15 +266,25 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
         // (the canes are not all one weight)
         '  cn *= 0.55 + 0.45 * step(0.66, fract(floor(cu) / 3.0 + 0.1));\n' +
         '  diffuseColor.rgb = mix(diffuseColor.rgb, uPatCol, cn); bnMark = max(bnMark, cn); }\n' +
-        // soft, it is the colour of its skin, and nothing is drawn through it yet
-        'if (vHard < 1.0) { diffuseColor.rgb = mix(uSoftCol, diffuseColor.rgb, vHard); bnMark *= vHard; }')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.24, roughnessFactor, vHard);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uSoftCol * 0.2 * (1.0 - vHard);')
+        // slime stands on it in beads, no two one size; each is a little lens, and brighter than what it lies on
+        'if (uDew > 0.0) { vec3 q = vObj * 0.5 + 11.3; float fw = length(fwidth(q)); vec2 c = bnCells(q);\n' +
+        '  float r = 0.14 + 0.34 * bnNoise(q * 0.6 + 2.0);\n' +
+        '  bnDew = smoothstep(0.0, 1.0, 1.0 - c.x / r) * uDew * (1.0 - smoothstep(0.2, 0.5, fw));\n' +
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.1 + 0.03, bnDew); }\n' +
+        // soft, it is not the colour of its skin but that colour gone milky, as gristle is: whitest where it has only just
+        // risen, a little of the skin's colour coming into it behind the tip. Nothing is drawn through it yet
+        'if (vHard < 1.0) { diffuseColor.rgb = mix(mix(uSoftCol, vec3(0.93, 0.9, 0.87), 0.55 + 0.37 * vFresh), diffuseColor.rgb, vHard); bnMark *= vHard; }')
+      // (it is damp in patches, and wettest at the edge it grew last; a bead of slime is as smooth as water)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' +
+        'roughnessFactor *= mix(0.6, 1.22, bnNoise(vObj * 0.3 + 5.0)) * mix(1.0, 0.72, uFade * (1.0 - bnAge));\n' +
+        'roughnessFactor = mix(0.24, clamp(mix(roughnessFactor, 0.03, bnDew), 0.03, 1.0), vHard);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mix(uSoftCol, vec3(1.0, 0.97, 0.93), 0.6) * (0.03 + 0.09 * vFresh) * (1.0 - vHard);')
       // the pits and grain tilt the surface (measured a pixel to either side); so do coils, gills, and whatever is drawn through it
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' +
-        '{ float h0 = bnRelief(vObj) * uDetail * vHard;\n' +
-        '  float hh = uRidge * 0.07 * sin(vObj.y * 5.4 + bnNoise(vObj * 0.3) * 3.0) + bnMark * 0.16 + bnGill * uGill * 0.24;\n' +
-        '  vec2 dH = vec2(dFdx(hh), dFdy(hh)) + vec2(bnRelief(vObj + dFdx(vObj)) * uDetail * vHard - h0, bnRelief(vObj + dFdy(vObj)) * uDetail * vHard - h0);\n' +
+        // (glazed by what it took, its grain is filled: see `lit`)
+        '{ float bnD = uDetail * vHard * (1.0 - 0.85 * ltGloss); float h0 = bnRelief(vObj) * bnD;\n' +
+        '  float hh = uRidge * 0.07 * sin(vObj.y * 5.4 + bnNoise(vObj * 0.3) * 3.0) + bnMark * 0.16 + bnGill * uGill * 0.24 + bnDew * 0.22;\n' +
+        '  vec2 dH = vec2(dFdx(hh), dFdy(hh)) + vec2(bnRelief(vObj + dFdx(vObj)) * bnD - h0, bnRelief(vObj + dFdy(vObj)) * bnD - h0);\n' +
         `  vec3 sx = dFdx(-vViewPosition) * ${GRAIN.toFixed(1)}, sy = dFdy(-vViewPosition) * ${GRAIN.toFixed(1)};\n` +
         '  vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);\n' +
         '  float det = dot(sx, r1) * faceDirection;\n' +
@@ -245,15 +296,22 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
       // glass: clear where it faces the eye, solid where it turns edge-on, and whatever is drawn through it stays solid
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' +
         '{ float edge = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));\n' +
-        '  float solid = max(max(mix(uCore, 1.0, edge * edge), bnMark), 1.0 - vHard);\n' +
+        // (and where another body's spores have eaten it clear, it is clear whatever its finish: see `lit`)
+        // (a skeleton that is seen into at all is seen into most at the edge it grew last)
+        '  float core = uCore * (1.0 - 0.92 * ltClear) * (1.0 - 0.3 * uFade * (1.0 - bnAge) * step(uCore, 0.99));\n' +
+        '  float solid = max(max(mix(core, 1.0, edge * edge), bnMark * (1.0 - ltClear)), 1.0 - vHard);\n' +
         // glass is seen by what it reflects: a highlight on it is as solid as on anything, and its rim holds a little light
         '  float lum = dot(gl_FragColor.rgb, vec3(0.3, 0.6, 0.1));\n' +
-        '  solid = max(solid, smoothstep(0.3, 1.0, lum));\n' +
-        '  gl_FragColor.rgb += diffuseColor.rgb * (0.07 + pow(edge, 2.5) * 0.3) * (1.0 - uCore) * (1.0 - uXray);\n' +
+        // (a highlight, not merely a lit face: lit, a pale skeleton is brighter than paper all over, and a clear one would never be seen into)
+        '  solid = max(solid, smoothstep(1.1, 2.6, lum));\n' +
+        '  gl_FragColor.rgb += (diffuseColor.rgb * (0.07 + pow(edge, 2.5) * 0.3) * (1.0 - uCore) + vec3(0.85, 0.93, 1.0) * pow(edge, 2.5) * 0.4 * ltClear) * (1.0 - uXray);\n' +
         '  gl_FragColor.a *= mix(solid, 1.0, uXray); }');
   });
   // (what is drawn through it glows under black light, in a colour that sets off the violet of the bone)
-  return lit(mat, 'bone', MARK_GLOWS[Math.abs(Math.floor(o.pick ?? 0)) % MARK_GLOWS.length]);
+  lit(mat, 'bone', MARK_GLOWS[Math.abs(Math.floor(o.pick ?? 0)) % MARK_GLOWS.length]);
+  // (a closed wall is all surface where a net is mostly air: so much more of it is marked that each mark glows less, or it would light the room)
+  if (o.closed) mat.userData.light.uFl.value.w *= 0.22;
+  return mat;
 }
 
 /**

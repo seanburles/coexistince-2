@@ -212,6 +212,9 @@ const year = `${new Date(world.from).toLocaleDateString('en-US', { month: 'short
   // which of the bodies its place could make: a number given in the address is kept, so a body can be had again; with none, it is a new one each time
   const fresh = () => 1 + Math.floor(Math.random() * 99990);
   let turn = query.has('seed') ? Math.max(0, Math.floor(Number(query.get('seed')) || 0)) : fresh();
+  // (a link may ask for a body of one build, as the specimens page does: the first that this place, or failing it another, makes of it)
+  let wanted = query.has('seed') ? null : query.get('build');
+  let hops = 0;
 
   let stage: Stage | null = null;
   try {
@@ -351,6 +354,20 @@ const year = `${new Date(world.from).toLocaleDateString('en-US', { month: 'short
       const s = await ask(at);
       if (mine !== asked) return;
       heard = s;
+    }
+    if (wanted) {
+      const build = wanted, w = weatherOf(heard);
+      wanted = null;
+      query.delete('build');
+      let found = false;
+      for (let t = 1; t <= 400 && !found; t++) if (creature(at, t, w).build === build) { turn = t; found = true; }
+      // (this place does not make one, as far as was looked: the next that does is gone to)
+      if (!found && hops++ < 3) for (const p of places) {
+        if (p === at) continue;
+        let t = 1;
+        while (t <= 150 && creature(p, t, null).build !== build) t++;
+        if (t <= 150) { wanted = build; place = p; grow(true); return; }
+      }
     }
     made = creature(at, turn, weatherOf(heard));
     // (a working aid: ?bone=glass and the like shows the body in a skeleton it was not given)

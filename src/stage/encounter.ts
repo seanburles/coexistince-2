@@ -36,11 +36,25 @@
 // what passes can be followed across the gap and through the body that took it. The
 // pressure and the room are the work's own invention.
 //
+// And what passes is seen on the bodies themselves, in the room's own light (see `Body.take`
+// in stage.ts). The giver's colour comes into the taker where they touched and spreads
+// through it, and goes out of the giver. What it was does its own work on the taker's
+// skeleton: water glazes it, wet and shining; food dyes it deep; a charge lights it; spores
+// eat it clear as glass. What harms it raises blisters on it and bleaches its bone to chalk.
+// Under black light the taker glows in the giver's colour as far as that has gone into it.
+// All of it wears off, over some minutes.
+//
 // How the second reaches is its own: one strand, a handful of filaments that curl round
 // the other's ribs, a drop that closes over part of it, or a cloud of small swimmers (see
 // reach.ts). And what is taken in is not always good for the one that takes it. What it was
 // short of feeds it. What harms it poisons it: the colour goes out of it from the place it
 // came in, and what grows on it shrinks back, for some minutes.
+//
+// Neither turns to the other out of nothing. The one that reaches comes round by its own strokes, pushing
+// water out sideways (see swim.ts). The one that is reached for does not turn itself at all, where the other
+// has anything to hold it with: the other puts out its strand, its arm, its tendrils or its drop of gel, takes
+// hold of it by the flank, and brings it round until its port faces; then lets go, and reaches again for what is
+// held out. Only where the other has nothing to hold with (a cloud of swimmers) does it come round by itself.
 //
 // A hunter (see rule.ts) does not keep its place and wait. It paces about the other,
 // watching it; when it hunts it works round to the other's open side, strikes, and takes
@@ -112,6 +126,8 @@ export interface Encounter {
   returned: number;
   /** true while the strand is touching the lobe */
   joined: boolean;
+  /** true while the one that reaches has hold of the other's flank and is bringing it round to face */
+  holding: boolean;
   /** how far the tendrils between them have reached toward one another, 0 to 1 */
   reaching: number;
   /** how much of the bone between them stands, 0 to 1 */
@@ -165,6 +181,9 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
       e.held[1 - dir][stuff] = Math.min(1, e.held[1 - dir][stuff] + amount * part);
       // what it does to the one that takes it in
       const k = terms.effect[dir];
+      // (and it is seen: the giver's colour comes into the taker where they touch, and goes out of the giver)
+      to.take(from.tint, amount * part, k, stuff);
+      from.spend(amount * part);
       if (k > 0) to.vigour = Math.min(1, to.vigour + amount * part * 2.2);
       else if (k < 0) { to.ail = Math.min(1, to.ail + amount * part * 2.8); to.vigour = Math.max(-1, to.vigour - amount * part); }
     });
@@ -176,6 +195,12 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
     const x = body.graft({ ...g, count: Math.max(5, Math.round(g.count / (1 + e.swapped[to]))) });
     if (x) { x.grow = 1; e.swapped[to]++; }
   };
+  // (a body that may be given spores has its skeleton made ready to go clear now, and not in the middle of the meeting)
+  if (terms.stuff[0] === 'spores' && (terms.fwd || terms.hunts)) b.clears();
+  if (terms.stuff[1] === 'spores' && terms.back) a.clears();
+  // (and one that may be harmed, its blisters)
+  if (terms.effect[0] < 0 && (terms.fwd || terms.hunts)) b.blisters();
+  if (terms.effect[1] < 0 && terms.back) a.blisters();
   const fns: ((e: Encounter) => void)[] = [];
   const out = a.mark.clone().normalize(), inn = b.mark.clone().normalize();
   const near = a.mark.length() + b.mark.length();
@@ -186,18 +211,24 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
   a.group.position.copy(homeA);
   b.group.position.copy(homeB);
   // neither is carried to its place: each swims there (see swim.ts)
-  const wake = growWake(stage, LITE ? 120 : 240), swimA = swimmer(a, stage, wake), swimB = swimmer(b, stage, wake);
+  const wake = growWake(stage, LITE ? 420 : 1100), swimA = swimmer(a, stage, wake), swimB = swimmer(b, stage, wake);
   // each begins turned so its best side is toward the room
   a.group.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.6);
   if (b.kind === 'strands') b.group.quaternion.setFromEuler(new THREE.Euler(1.05, 0.3, 0.2)); else b.group.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -0.5);
 
   const spinA = new THREE.Vector3(0.14, 1, 0.08).normalize(), spinB = new THREE.Vector3(0, 1, 0);
-  const q = new THREE.Quaternion(), still = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), way = new THREE.Vector3();
+  const q = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), way = new THREE.Vector3();
   let answers = 3, felt = false;
   // a hunter's pacing: how long it has been at it, how far it has taken up its place for a hunt, and where that place is
   const prowl = new THREE.Vector3(1, 0, 0), post = new THREE.Vector3(1, 0, 0), side = new THREE.Vector3();
   let paced = Math.random() * 40, posted = 0;
   const willing = () => !terms.hunts || e.outcome !== 'taking';
+  // Whether the second can take hold of the first and bring it round: with a strand, an arm, tendrils or a drop of gel it can. And how
+  // that stands: not begun (0), reaching for it (1), bringing it round (2), letting go (3), done with (4); for how long;
+  // where on the first it has hold, in the first's own space; and how far each has still to turn.
+  const grips = !terms.hunts && terms.way !== 'swarm';
+  let grip = 4, gripT = 0, leftA = 0, leftB = 0;
+  const holdAt = new THREE.Vector3(), holdDir = new THREE.Vector3();
   let loadB = 6;
   let t = 0, rest = 15, near01 = 0, dock01 = 0, debt = 0, load = 3, beads = 0, sent = 0, next = 0, forced: World | null = null, world = live();
   // the bridge, once there has been cause to make it
@@ -212,7 +243,7 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
   const SPOTS = [new THREE.Vector3(0.15, -1.15, 0.55), new THREE.Vector3(-0.55, 1.12, -0.35), new THREE.Vector3(0.75, 1.0, 0.5)];
 
   const e: Encounter = {
-    phase: 'rest', outcome: null, pressure: 0, room: 0, has: [0, 0], gave: 0, returned: 0, joined: false, reaching: 0, shared: 0, buds: [],
+    phase: 'rest', outcome: null, pressure: 0, room: 0, has: [0, 0], gave: 0, returned: 0, joined: false, holding: false, reaching: 0, shared: 0, buds: [],
     bridge: new THREE.Vector3(), focus: 0, meetings: [], terms, swapped: [0, 0],
     held: [{ water: 0, food: 0, charge: 0, spores: 0 }, { water: 0, food: 0, charge: 0, spores: 0 }],
     begin(under) {
@@ -226,6 +257,8 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
   function go(phase: Phase) {
     e.phase = phase;
     t = 0;
+    // the one that is reached feels it where it is reached, and answers: faintly to a strand laid on it, hard to a strike
+    if (phase === 'contact') a.stir(a.mark, terms.hunts ? 0.9 : 0.3);
     if (phase === 'approach') {
       world = forced ?? live();
       // (for a hunt they are the hunter's reach and the other's slack: see rule.ts)
@@ -245,6 +278,8 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
       answers = e.outcome !== 'gift' ? 3 : terms.fwd ? 5 : Math.max(2, Math.round(5 * Math.min(1 - c, 1 - p)));
       felt = false;
       gel.lead = 0;
+      // (in a gale nothing can be held; and where nothing moves, nothing is brought round)
+      grip = grips && e.outcome !== 'circling' && !stage.calm ? 0 : 4; gripT = 0;
       // what a joining will need is made now
       if (fuse && !bridge) bridge = kit!.bridge();
       if (e.outcome === 'offspring' && !coming) coming = kit!.bud(++born);
@@ -274,13 +309,6 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
     }
     for (const fn of fns) fn(e);
   }
-
-  /** turn a body, a little each frame, until one of its own directions points a given way */
-  const turn = (body: Body, own: THREE.Vector3, to: THREE.Vector3, dt: number, pace: number) => {
-    v.copy(own).applyQuaternion(body.group.quaternion);
-    q.setFromUnitVectors(v, to);
-    body.group.quaternion.premultiply(still.identity().slerp(q, 1 - Math.exp(-dt / pace)));
-  };
 
   stage.each((dt, secs) => {
     t += dt;
@@ -346,14 +374,48 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
         a.group.quaternion.premultiply(q.setFromAxisAngle(way, by));
         b.group.quaternion.premultiply(q);
       }
+      // the one that reaches comes round by its own strokes
+      leftB = swimB.face(inn, w.copy(way).negate(), dt, terms.hunts ? 1.5 : 2.2);
       // (what is hunted does not turn to its hunter: it goes on as it was, slower, until it is held, and then it is held still)
-      if (willing()) turn(a, out, way, dt, 1.3);
-      else if (!stage.calm && (e.phase === 'approach' || e.phase === 'reach')) a.group.quaternion.premultiply(q.setFromAxisAngle(spinA, dt * 0.035));
-      turn(b, inn, w.copy(way).negate(), dt, terms.hunts ? 0.9 : 1.6);
+      if (!willing()) { if (!stage.calm && (e.phase === 'approach' || e.phase === 'reach')) a.group.quaternion.premultiply(q.setFromAxisAngle(spinA, dt * 0.035)); }
+      else if (e.phase !== 'approach' || grip === 4) leftA = swimA.face(out, way, dt, 2);
+      else if (grip === 0) {
+        // it goes on as it was, until the other has come round to it and is near
+        a.group.quaternion.premultiply(q.setFromAxisAngle(spinA, dt * 0.05));
+        leftA = v.copy(out).applyQuaternion(a.group.quaternion).angleTo(way);
+        if (t > 2.4 && (leftB < 0.45 || t > 8)) {
+          // (one that faces already needs no bringing round)
+          if (leftA < 0.4) grip = 4;
+          else {
+            // it is taken hold of by the flank: half way between where its port is and the side that faces the other
+            holdDir.copy(v).add(way);
+            if (holdDir.lengthSq() < 0.05) holdDir.crossVectors(way, spinA);
+            holdDir.normalize().applyQuaternion(q.copy(a.group.quaternion).invert());
+            swimA.grip(holdDir, holdAt);
+            arm?.aim?.(holdDir);
+            grip = 1; gripT = 0;
+          }
+        }
+      } else if (grip < 3) {
+        // the other reaches it, has it, and brings it round: no faster than it is held
+        gripT += dt;
+        gel.reach = 0.94 * ease(gripT / 2.6);
+        if (gripT > 2.2) {
+          grip = 2;
+          leftA = swimA.face(out, way, dt, 1.4, ease((gripT - 2.2) / 1.4));
+          if (leftA < 0.14 || gripT > 14) { grip = 3; gripT = 0; }
+        }
+      } else {
+        // and is let go
+        gripT += dt;
+        gel.reach *= Math.exp(-dt / 0.5);
+        leftA = swimA.face(out, way, dt, 2);
+        if (gripT > 1.7) { gel.reach = 0; grip = 4; }
+      }
     } else if (!stage.calm) {
       // (whatever ails turns more slowly)
       a.group.quaternion.premultiply(q.setFromAxisAngle(spinA, dt * 0.085 * (1 - 0.6 * a.ail)));
-      if (terms.hunts) turn(b, inn, w.copy(a.group.position).sub(b.group.position).normalize(), dt, 2.2);
+      if (terms.hunts) swimB.face(inn, w.copy(a.group.position).sub(b.group.position).normalize(), dt, 2.6);
       else b.group.quaternion.multiply(q.setFromAxisAngle(spinB, dt * 0.06 * (1 - 0.6 * b.ail)));
       // alone, the chambers load now and then, more often the more the rain has given them
       if ((load -= dt) < 0) {
@@ -366,6 +428,8 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
     b.group.updateMatrixWorld();
     a.group.updateMatrixWorld();
     a.group.localToWorld(lobe.apex(0, v));
+    // (or, while it has hold of the other to bring it round, to where it has hold)
+    if (e.phase === 'approach' && grip > 0 && grip < 4) a.group.localToWorld(v.copy(holdAt));
     gel.toward.copy(b.group.worldToLocal(w.copy(v)));
     b.group.localToWorld(gel.tip(0, w));
     e.bridge.copy(b.group.localToWorld(v.copy(b.mark))).lerp(w, 0.5);
@@ -388,12 +452,14 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
       if (y.going && y.size < 0.01) { stage.remove(y.body); y.body.dispose(); young.splice(i, 1); e.buds.splice(e.buds.indexOf(y.body), 1); }
     }
 
+    e.holding = e.phase === 'approach' && grip > 0 && grip < 4;
     switch (e.phase) {
       case 'rest':
         if (t > rest && !stage.calm && !a.sprouting && !b.sprouting) go('approach');
         break;
       case 'approach':
-        if (t > 5.5) go(e.outcome === 'circling' ? 'circle' : 'reach');
+        // they have come near and each faces the other, however that was done (and if it cannot be done, they go on regardless)
+        if (t > 5.5 && grip === 4 && ((leftB < 0.3 && (leftA < 0.3 || !willing())) || e.outcome === 'circling' || t > 22)) go(e.outcome === 'circling' ? 'circle' : 'reach');
         break;
       case 'circle':
         // the lobe is put out a little and the strand a little, and the wind takes both: neither holds

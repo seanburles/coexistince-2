@@ -22,7 +22,7 @@ export const TOUCH = { at: new THREE.Vector3(), power: 0 };
 /** bone, living tissue, or one of the small things that live on either */
 export type Kind = 'bone' | 'flesh' | 'small';
 
-interface Kept { transparent: boolean; depthWrite: boolean; blending: THREE.Blending }
+interface Kept { transparent: boolean; depthWrite: boolean; blending: THREE.Blending; forceSinglePass: boolean }
 const kept = new Map<THREE.Material, Kept>();
 const watchers = new Set<(mode: Mode) => void>();
 
@@ -41,7 +41,7 @@ export function patch(mat: THREE.Material, name: string, fn: (sh: Shader) => voi
 }
 
 // under black light: how far it answers in its own colour (the rest is violet), how bright all over, how much more at its edges, and how bright its marks
-const FLUO: Record<Kind, [number, number, number, number]> = { bone: [0.12, 0.07, 0.34, 1.7], flesh: [1, 0.34, 0.7, 1.05], small: [1, 0.95, 0.6, 0] };
+const FLUO: Record<Kind, [number, number, number, number]> = { bone: [0.12, 0.07, 0.34, 1.05], flesh: [1, 0.34, 0.7, 1.05], small: [1, 0.95, 0.6, 0] };
 // in the X-ray: how far it is the X-ray's own blue (the rest is its own colour), how bright all over, how much more at its edges, and how sharply
 const FILM: Record<Kind, [number, number, number, number]> = { bone: [0.9, 0.012, 0.5, 2.4], flesh: [0.3, 0.02, 0.4, 2], small: [0.2, 0.05, 0.3, 1.5] };
 
@@ -49,10 +49,15 @@ function dress(mat: THREE.Material) {
   const k = kept.get(mat);
   if (!k) return;
   const x = LIGHT.mode === 'xray';
+  // Only how it is drawn changes: when, over what, and added to it. Its shader does not, so nothing is compiled as the light
+  // is turned (a material told it `needsUpdate` here is built again from nothing, every one of them in the one frame: the
+  // room stood still for seconds). The film is written whole in the X-ray, whatever the material was (see `lit`), so the
+  // shader it already has serves. And a film is added to what is behind it, in any order: one pass of it is all there is,
+  // where a two-sided material that is seen through would otherwise be drawn twice, its back and then its front.
   mat.transparent = x || k.transparent;
   mat.depthWrite = x ? false : k.depthWrite;
   mat.blending = x ? THREE.AdditiveBlending : k.blending;
-  mat.needsUpdate = true;
+  mat.forceSinglePass = x || k.forceSinglePass;
 }
 
 /**
@@ -70,6 +75,23 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
     uAil: { value: new THREE.Vector4(0, 0, 0, 0) }, uAilK: { value: kind === 'bone' ? 0.75 : 1 }, uVig: { value: 0 },
     // how far it is nacre, as the inside of a shell is: 0 for not at all (set as `userData.pearl` by whatever made the material)
     uPearl: { value: (mat.userData.pearl as number | undefined) ?? 0 },
+    // what was last done to the body it belongs to: where it was touched (in the body's own space) and how many seconds ago
+    // (below 0, never); how hard, and how large the body is; and how far this material answers at all. Bone does not: it is mineral.
+    // (see `Body.stir`: every material of a body shares the first two)
+    uStir: { value: new THREE.Vector4(0, 0, 0, -1) }, uStirB: { value: new THREE.Vector2(0, 1) }, uStirK: { value: kind === 'bone' ? 0 : 1 },
+    // what it has taken in from another body, and given: where (in the body's own space) and how far that has spread through it;
+    // how much of the other's colour it holds, how far it is blistered there, how far it is drained, and how large the body is;
+    // the other's colour; and how readily this material takes a stain. Bone takes a little, as it takes a dye
+    // (see `Body.take` and `Body.spend`: every material of a body shares the first three)
+    uGot: { value: new THREE.Vector4(0, 0, 0, 0) }, uGotB: { value: new THREE.Vector4(0, 0, 0, 1) }, uGotCol: { value: new THREE.Color(0xffffff) },
+    // and what taking it has done to it, by what it was: how far it is glazed (wet and glossy), gone clear, lit, and bleached
+    uGotC: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uGotK: { value: kind === 'bone' ? 0.42 : kind === 'flesh' ? 0.75 : 0.55 }, uLtTime: LIGHT.uTime,
+    // How far light gets through it from the lamps behind (set as `userData.thin` by whatever made the material: bone lets
+    // little through unless its finish is a clear or a milky one, a bead a good deal), and how far its colour wanders
+    // over the body. Nothing alive is one flat colour: it is deeper here and paler there, warmer where it is older.
+    uThin: { value: (mat.userData.thin as number | undefined) ?? (kind === 'bone' ? 0.14 : kind === 'flesh' ? 0.2 : 0.5) },
+    uVary: { value: (mat.userData.vary as number | undefined) ?? (kind === 'bone' ? 0 : kind === 'flesh' ? 0.6 : 1) },
   };
   mat.userData.light = u;
   patch(mat, 'lit', (sh) => {
@@ -81,10 +103,85 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
       .replace('#include <project_vertex>', '#ifdef USE_INSTANCING\nvLtObj = (instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvLtObj = transformed;\n#endif\n#include <project_vertex>');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uBlack;\nuniform float uXray;\nuniform vec4 uFl;\nuniform vec4 uXr;\nuniform vec3 uMarkGlow;\nuniform float uMarkOwn;\n' +
-        'uniform vec4 uAil;\nuniform float uAilK;\nuniform float uVig;\nuniform float uPearl;\n' + (placed ? 'varying vec3 vLtObj;\n' : 'const vec3 vLtObj = vec3(0.0);\n') +
-        '/* what is marked on it, 0 to 1: set by whatever draws its skin, read by the black light */\nfloat ltMark = 0.0;\n/* how far gone it is here, 0 to 1 */\nfloat ltAil = 0.0;')
+        'uniform float uThin;\nuniform float uVary;\nuniform vec4 uAil;\nuniform float uAilK;\nuniform float uVig;\nuniform float uPearl;\nuniform vec4 uStir;\nuniform vec2 uStirB;\nuniform float uStirK;\nuniform vec4 uGot;\nuniform vec4 uGotB;\nuniform vec4 uGotC;\nuniform vec3 uGotCol;\nuniform float uGotK;\nuniform float uLtTime;\n' + (placed ? 'varying vec3 vLtObj;\n' : 'const vec3 vLtObj = vec3(0.0);\n') +
+        '/* what is marked on it, 0 to 1: set by whatever draws its skin, read by the black light */\nfloat ltMark = 0.0;\n/* how far gone it is here, 0 to 1 */\nfloat ltAil = 0.0;\n' +
+        '/* a number for the cell of its skin this point is in, where its skin has cells; and how far it is flushed just now, 0 to 1 */\nfloat ltCell = 0.0;\nfloat ltFlush = 0.0;\n' +
+        '/* how far the other body\'s colour is in it here, how far that is its travelling edge, and how high a blister stands here: each 0 to 1 */\nfloat ltGot = 0.0;\nfloat ltEdge = 0.0;\nfloat ltBoil = 0.0;\n/* and how far it is glazed, clear, lit and bleached here */\nfloat ltGloss = 0.0;\nfloat ltClear = 0.0;\nfloat ltGlow = 0.0;\nfloat ltBleach = 0.0;\n' +
+        // (the nearest of a scatter of points, one to a cell of space: what a blister is drawn round. x how far, y a number of its own)
+        'vec2 ltNear(vec3 p) { vec3 i = floor(p), f = fract(p); float d = 9.0, id = 0.0;\n' +
+        '  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) { vec3 g = vec3(float(x), float(y), float(z)), c = i + g;\n' +
+        '    vec3 h = fract(sin(vec3(dot(c, vec3(127.1, 311.7, 74.7)), dot(c, vec3(269.5, 183.3, 246.1)), dot(c, vec3(113.5, 271.9, 124.6)))) * 43758.5453);\n' +
+        '    float q = length(g + 0.15 + 0.7 * h - f); if (q < d) { d = q; id = h.x; } }\n' +
+        '  return vec2(d, id); }')
+      // Touched, it answers, and the answer travels. Where the touch fell the colour goes out of it at once, and that
+      // paleness runs outward through the body, with a ragged front, each cell of its skin in its own moment. Behind the
+      // front the colour comes back deeper than it was, and gives a little light; and over some seconds that passes too.
+      // (it is done after the skin is drawn, so that what is marked on the skin pales and flushes with the rest)
+      .replace('#include <roughnessmap_fragment>', 'if (uStir.w >= 0.0 && uStirB.x * uStirK > 0.0) {\n' +
+        '  float ltD = distance(vLtObj, uStir.xyz) / uStirB.y;\n' +
+        '  float ltRag = sin(vLtObj.x * 9.0 + 1.0) * sin(vLtObj.y * 8.0 + 2.0) * sin(vLtObj.z * 8.5) + 0.5 * sin(vLtObj.x * 23.0) * sin(vLtObj.y * 21.0 + 1.0) * sin(vLtObj.z * 19.0);\n' +
+        '  float ltT = uStir.w - (ltD + 0.1 * ltRag) / 0.85 - 0.3 * ltCell;\n' +
+        '  float ltK = uStirB.x * uStirK * exp(-0.3 * ltD);\n' +
+        '  float ltPale = smoothstep(0.0, 0.16, ltT) * (1.0 - smoothstep(0.3, 1.3, ltT)) * ltK;\n' +
+        '  ltFlush = smoothstep(0.55, 1.6, ltT) * (1.0 - smoothstep(2.2, 6.5, ltT)) * ltK;\n' +
+        '  float ltG2 = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));\n' +
+        // (pale is its own colour with the blood gone out of it, not white; flushed is its own colour deepened, never another)
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(ltG2), 0.7) * 0.5 + 0.5 * mix(vec3(ltG2), vec3(1.0), 0.5), 0.5 * ltPale);\n' +
+        '  diffuseColor.rgb = max(vec3(0.0), mix(vec3(ltG2), diffuseColor.rgb, 1.0 + 0.3 * ltFlush)) * (1.0 - 0.1 * ltFlush);\n' +
+        '}\n' +
+        // What it has taken from another body shows. The other's colour comes into it where they touched, and spreads from
+        // there with a ragged edge, each cell of its skin taking it up in its own moment; the edge itself gives a little
+        // light, as a reaction does where two things meet. What it gave shows too: the colour is gone out of it there.
+        // And where what it took harms it, it is inflamed, and blisters stand on it: pale, wet, each its own size.
+        'if (uGotB.x + uGotB.y + uGotB.z + dot(uGotC, vec4(1.0)) > 0.0) {\n' +
+        '  float gD = distance(vLtObj, uGot.xyz) / uGotB.w, gW = uGot.w / uGotB.w;\n' +
+        '  float gRag = sin(vLtObj.x * 11.0 + 2.0) * sin(vLtObj.y * 9.0 + 1.0) * sin(vLtObj.z * 10.0) + 0.5 * sin(vLtObj.x * 27.0) * sin(vLtObj.y * 23.0 + 2.0) * sin(vLtObj.z * 25.0);\n' +
+        '  float gAt = gD + 0.1 * gRag + 0.16 * ltCell;\n' +
+        '  float gL = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));\n' +
+        '  if (uGotB.z > 0.0) { float gOut = (1.0 - smoothstep(0.25, 1.25, gAt)) * uGotB.z;\n' +
+        '    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gL) * 0.9 + 0.1, 0.75 * gOut); }\n' +
+        '  float gIn = 1.0 - smoothstep(gW * 0.6, gW, gAt), gBone = step(uGotK, 0.45), gDye = min(1.0, uGotK * (1.0 + 0.6 * gBone));\n' +
+        '  ltEdge = smoothstep(gW * 0.55, gW * 0.86, gAt) * (1.0 - smoothstep(gW * 0.86, gW * 1.04, gAt)) * min(1.0, (uGotB.x + dot(uGotC, vec4(1.0))) * 2.5);\n' +
+        '  ltGot = gIn * uGotB.x;\n' +
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, uGotCol * (0.4 + 1.15 * gL), ltGot * gDye);\n' +
+        // What it was that came in does its own work on it, and on its skeleton most of all. Water glazes it: wet, deeper
+        // in colour, and shining. Spores eat the lime out of it and leave it clear as glass (see bone.ts, where it is let
+        // through). A charge lights it. And whatever harms it bleaches its bone to chalk: dead white, and no shine at all.
+        '  ltGloss = gIn * uGotC.x; ltClear = gIn * uGotC.y * gBone; ltGlow = gIn * uGotC.z; ltBleach = gIn * uGotC.w * mix(0.3, 1.0, gBone);\n' +
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.99, 0.985, 0.97), 0.94 * ltBleach);\n' +
+        '  { float gM = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)); diffuseColor.rgb = mix(diffuseColor.rgb, max(vec3(0.0), (diffuseColor.rgb - gM) * 1.6 + gM * 0.84), ltGloss); }\n' +
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, uGotCol, 0.3) * 0.62, ltClear);\n' +
+        '  float gZone = (1.0 - smoothstep(0.2, 0.75, gD + 0.08 * gRag)) * uGotB.y;\n' +
+        // (on bone the blisters are real ones, standing on it: see `growBoils`. These are the flesh's, drawn in its skin)
+        '  if (gZone > 0.01 && gBone < 0.5) {\n' +
+        '    vec2 gC = ltNear(vLtObj * (6.5 / uGotB.w));\n' +
+        '    float gBig = 0.3 + 0.22 * fract(gC.y * 7.3), gUp = step(1.0 - 0.9 * gZone, fract(gC.y * 3.7));\n' +
+        '    ltBoil = (1.0 - smoothstep(gBig * 0.35, gBig, gC.x)) * gUp * min(1.0, gZone * 1.6);\n' +
+        '    float gRim = smoothstep(gBig * 0.8, gBig, gC.x) * (1.0 - smoothstep(gBig, gBig * 1.3, gC.x)) * gUp;\n' +
+        '    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 0.74, 0.7), 0.55 * gZone * (1.0 - gBone));\n' +
+        '    diffuseColor.rgb *= 1.0 - 0.4 * gRim * gZone;\n' +
+        '    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0, 0.93, 0.78), uGotCol, 0.3), 0.8 * ltBoil);\n' +
+        '  }\n' +
+        '}\n#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(roughnessFactor, 0.96, ltBleach), 0.05, max(ltGloss, ltClear)), 0.08, ltBoil);')
+      // (glazed, it has a wet coat over it where it has a coat at all; bleached, whatever pearl was in it is gone)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' +
+        '#ifdef USE_CLEARCOAT\nmaterial.clearcoat = max(material.clearcoat, ltGloss); material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.03, ltGloss);\n#endif\n' +
+        '#ifdef USE_IRIDESCENCE\nmaterial.iridescence *= 1.0 - ltBleach;\n#endif')
+      // (a blister stands up from the surface: it catches the light as a bead does)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' +
+        'if (ltBoil > 0.0) { vec3 ltSx = dFdx(-vViewPosition), ltSy = dFdy(-vViewPosition);\n' +
+        '  vec3 ltR1 = cross(ltSy, normal), ltR2 = cross(normal, ltSx); float ltDet = dot(ltSx, ltR1);\n' +
+        '  float ltH = ltBoil * 0.05 * uGotB.w;\n' +
+        '  normal = normalize(abs(ltDet) * normal - sign(ltDet) * (dFdx(ltH) * ltR1 + dFdy(ltH) * ltR2)); }')
       // fed, its colours deepen. Poisoned, they go out of it from where the poison came in: grey-green, in blotches, with a ragged edge
       .replace('#include <color_fragment>', '#include <color_fragment>\n' +
+        // (its colour wanders: in broad patches its depth of colour and its warmth, in smaller ones how light it is)
+        'if (uVary > 0.0) { vec3 ltP = vLtObj * (2.4 / uGotB.w);\n' +
+        '  float ltW1 = sin(ltP.x * 2.3 + 1.0) * sin(ltP.y * 2.9 + 2.0) * sin(ltP.z * 2.6) + 0.5 * sin(ltP.x * 5.3 + ltP.y * 3.1) * sin(ltP.z * 4.7 + 1.0);\n' +
+        '  float ltW2 = sin(ltP.x * 9.1 + 2.0 * ltW1) * sin(ltP.y * 8.3 + 1.0) * sin(ltP.z * 8.7 + 3.0);\n' +
+        '  float ltW0 = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));\n' +
+        '  diffuseColor.rgb = max(vec3(0.0), mix(vec3(ltW0), diffuseColor.rgb, 1.0 + uVary * (0.2 * ltW1 - 0.1)));\n' +
+        '  diffuseColor.rgb *= (1.0 + uVary * (0.1 * ltW2 + 0.07 * ltW1)) * mix(vec3(1.0), vec3(1.05, 0.98, 0.9), uVary * (0.5 + 0.33 * ltW1)); }\n' +
         '{ float ltG = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));\n' +
         '  diffuseColor.rgb = max(vec3(0.0), mix(vec3(ltG), diffuseColor.rgb, 1.0 + 0.45 * uVig));\n' +
         '  if (uAil.w > 0.0) {\n' +
@@ -93,6 +190,21 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
         '    float ltB = smoothstep(0.25, 0.6, sin(vLtObj.x * 44.0 + 3.0 * ltR) * sin(vLtObj.y * 41.0) * sin(vLtObj.z * 47.0));\n' +
         '    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(ltG) * vec3(0.6, 0.66, 0.5), vec3(0.1, 0.13, 0.09), 0.25 + 0.6 * ltB), ltAil * 0.9); } }')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' +
+        'totalEmissiveRadiance += diffuseColor.rgb * ltFlush * 0.16;\n' +
+        // What it took shows in its light too. The edge of it, as it travels, gives a little light in any lamp, and so does a
+        // blister. Where a charge came in, the body is lit in the giver's colour, in bands that run out from where it came.
+        // And under black light all of it is seen outright: it glows in the other body's colour as far as that has gone
+        // into it, most along whatever is marked on it, and brighter bands travel through it
+        'if (ltGot + ltEdge + ltBoil + ltGlow > 0.0) { float ltGe = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));\n' +
+        '  vec3 ltGc = uGotCol; float ltGl = min(ltGc.r, min(ltGc.g, ltGc.b)); ltGc = ltGc - ltGl * 0.75; ltGc /= max(0.25, max(ltGc.r, max(ltGc.g, ltGc.b)));\n' +
+        '  float ltGd = distance(vLtObj, uGot.xyz) / uGotB.w;\n' +
+        '  float ltRun = pow(0.5 + 0.5 * sin(ltGd * 13.0 - uLtTime * 2.4), 6.0);\n' +
+        '  totalEmissiveRadiance += uGotCol * ltEdge * 0.34 * (1.0 - uBlack) + mix(vec3(1.0, 0.9, 0.7), uGotCol, 0.4) * ltBoil * 0.1;\n' +
+        '  totalEmissiveRadiance += ltGc * ltGlow * (0.1 + 0.22 * pow(ltGe, 1.5) + 0.3 * min(1.0, ltMark) + 0.45 * ltRun) * (1.0 - 0.2 * uBlack);\n' +
+        '  totalEmissiveRadiance += uBlack * ltGc * (ltGot * (0.05 + 0.2 * min(1.0, ltMark) + 0.16 * pow(ltGe, 1.5) + 0.18 * ltRun) + ltEdge * 0.3);\n' +
+        '  totalEmissiveRadiance += uBlack * mix(vec3(0.75, 1.0, 0.3), ltGc, 0.35) * ltBoil * 0.7;\n' +
+        // (and bleached bone, which has nothing left in it to answer the lamp, stands dark under it)
+        '  totalEmissiveRadiance *= 1.0 - 0.8 * uBlack * ltBleach; }\n' +
         'if (uBlack > 0.0) { float ltE = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));\n' +
         // (its own colour, with the grey taken out of it: fluorescence is never dull)
         '  vec3 ltOwn = diffuseColor.rgb; float ltLow = min(ltOwn.r, min(ltOwn.g, ltOwn.b)); ltOwn = (ltOwn - ltLow * 0.7) * 1.9;\n' +
@@ -112,6 +224,13 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
         '  float ltL = dot(outgoingLight, vec3(0.3, 0.55, 0.15));\n' +
         '  outgoingLight = mix(outgoingLight, outgoingLight * mix(vec3(1.0), ltHue * 1.5, 0.62) + ltHue * ltL * 0.22 * ltF, ltK);\n' +
         '}\n' +
+        // Light from behind comes through it. Two lamps stand behind whatever is looked at (see the stage), and what is thin
+        // lets them through: so an edge that turns away is lit from within, in the thing's own colour deepened, and most
+        // on the side the lamps are on. It is what a living thing looks like against the dark, and a drawing of one does not.
+        'if (uThin > 0.0) { vec3 ltN2 = normalize(normal); float ltF2 = 1.0 - abs(dot(ltN2, normalize(vViewPosition)));\n' +
+        '  float ltS1 = 0.5 + 0.5 * dot(ltN2, normalize(vec3(0.55, 0.4, -0.72))), ltS2 = 0.5 + 0.5 * dot(ltN2, normalize(vec3(-0.6, 0.55, -0.6)));\n' +
+        '  vec3 ltC2 = diffuseColor.rgb; float ltLo2 = min(ltC2.r, min(ltC2.g, ltC2.b)); ltC2 = (ltC2 - ltLo2 * 0.3) * 1.2;\n' +
+        '  outgoingLight += ltC2 * uThin * (1.0 - 0.9 * uBlack) * (0.03 + pow(ltF2, 2.4) * (0.06 + vec3(0.4, 0.46, 0.6) * ltS1 * ltS1 + vec3(0.52, 0.42, 0.3) * ltS2 * ltS2)); }\n' +
         'outgoingLight *= (1.0 - 0.5 * ltAil * (1.0 - uBlack)) * (1.0 + 0.18 * uVig);\n#include <opaque_fragment>')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' +
         // (by the way the surface itself faces, not by what is drawn on it: a film has no grain)
@@ -119,10 +238,21 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
         '  vec3 ltX = mix(diffuseColor.rgb, vec3(0.5, 0.74, 1.0), uXr.x) * (uXr.y + uXr.z * pow(ltE, uXr.w));\n' +
         '  gl_FragColor = mix(gl_FragColor, vec4(ltX, 1.0), uXray); }');
   });
-  kept.set(mat, { transparent: mat.transparent, depthWrite: mat.depthWrite, blending: mat.blending });
+  kept.set(mat, { transparent: mat.transparent, depthWrite: mat.depthWrite, blending: mat.blending, forceSinglePass: mat.forceSinglePass });
   mat.addEventListener('dispose', () => kept.delete(mat));
   if (LIGHT.mode === 'xray') dress(mat);
   return mat;
+}
+
+/**
+ * Change how a material is drawn in the room's own light, once it already answers to the lights: a skeleton that is to be
+ * seen through from now on, say. It is what the material goes back to when the X-ray is turned off.
+ */
+export function redress(mat: THREE.Material, to: Partial<Kept>) {
+  const k = kept.get(mat);
+  if (!k) return;
+  Object.assign(k, to);
+  dress(mat);
 }
 
 /** Turn the lights. Called by the stage, at the dark moment between one light and the next. */

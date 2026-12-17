@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Skin } from './tissue';
 import { rng } from './rng';
-import { lit, TOUCH } from './light';
+import { lit, patch, TOUCH } from './light';
 
 export interface Extra {
   mesh: THREE.Object3D;
@@ -20,14 +20,85 @@ export interface Extra {
 /** grown toward what is wanted, over some seconds */
 const toward = (now: number, want: number, dt: number) => now + (Math.max(0.05, Math.min(1, want)) - now) * (1 - Math.exp(-dt / 2.5));
 
+/**
+ * Blisters: what stands up on a body where something it took in is harming it. Each is a low dome of clear serum, seated in
+ * the surface, no two one size; they come up a few at a time, the first of them largest, throb, and go down again as the
+ * harm wears off. At nothing, none is there at all. `tint` gives them something of the colour of what raised them.
+ */
+export function growBoils(skin: Skin, spots: number[], size: number, seed: number): Extra & { tint(colour: THREE.Color): void } {
+  const rand = rng(seed);
+  const geo = new THREE.IcosahedronGeometry(1, 3);
+  const SERUM = new THREE.Color(0xffe2cf);
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: SERUM.clone(), roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.86,
+    emissive: new THREE.Color(0xffb49a).multiplyScalar(0.2), envMapIntensity: 1.5,
+  });
+  lit(mat, 'small');
+  // (a blister is itself what was done to the body: it is not stained or sickened in its turn, and under black light it
+  // glows as serum does, not as a bead)
+  mat.userData.plain = true;
+  mat.userData.light.uAilK.value = 0;
+  mat.userData.light.uFl.value.set(1, 0.2, 0.3, 0);
+  const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 13;
+  // (a few are large, most are small; and each is a little wider than it is high, lying on the surface it rose from)
+  const big = spots.map(() => size * (0.3 + 1.9 * Math.pow(rand(), 2.6))), flat = spots.map(() => 0.42 + 0.3 * rand()), phase = spots.map(() => rand() * 6.28);
+  const turn = spots.map(() => rand());
+  const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(), q = new THREE.Quaternion(), at = new THREE.Vector3(), sc = new THREE.Vector3(), m = new THREE.Matrix4();
+  let g = 0, idle = false;
+  const self = {
+    mesh, grow: 0,
+    from(now: number) { g = now; },
+    step(dt: number, secs: number) {
+      g += (Math.min(1, Math.max(0, self.grow)) - g) * (1 - Math.exp(-dt / 2.2));
+      // (at nothing it is still drawn, each at no size: so that the first of them to rise makes nothing new)
+      if (g < 0.002 && self.grow <= 0 && idle) return;
+      idle = g < 0.002;
+      const pos = skin.pos, nor = skin.normals();
+      spots.forEach((v, i) => {
+        const out = Math.min(1, Math.max(0, (g - turn[i] * 0.7) * 3.4));
+        const r = big[i] * out * (1 + 0.07 * Math.sin(secs * 2.3 + phase[i])) + 1e-5, o = v * 3;
+        n.set(nor[o], nor[o + 1], nor[o + 2]);
+        q.setFromUnitVectors(up, n);
+        m.compose(at.set(pos[o], pos[o + 1], pos[o + 2]).addScaledVector(n, r * 0.04), q, sc.set(r, r * flat[i], r));
+        mesh.setMatrixAt(i, m);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+    tint(colour: THREE.Color) { mat.color.copy(SERUM).lerp(colour, 0.22); mat.emissive.copy(SERUM).lerp(colour, 0.5).multiplyScalar(0.22); },
+    dispose() { geo.dispose(); mat.dispose(); },
+  };
+  self.step(0, 0);
+  return self;
+}
+
+/**
+ * A bead is a drop with something in it, not a ball of paint: its colour is deepest at its middle, where it is looked
+ * through at its thickest, and pale and clear toward its rim. (It gives no light of its own, or next to none: what lights
+ * it is the room, and the lamps behind it coming through.)
+ */
+function drop(mat: THREE.Material) {
+  patch(mat, 'drop', (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' +
+      '{ float dpF = abs(dot(normalize(vNormal), normalize(vViewPosition)));\n' +
+      // (what is in it is seen wherever the eye looks through its middle: a round dark heart in a pale jelly, as in spawn)
+      '  float dpIn = smoothstep(0.78, 0.87, dpF);\n' +
+      '  vec3 dpGel = mix(diffuseColor.rgb, vec3(1.0), 0.5) * (0.7 + 0.45 * (1.0 - dpF));\n' +
+      '  diffuseColor.rgb = mix(dpGel, pow(diffuseColor.rgb, vec3(1.5)) * 0.8, 0.92 * dpIn); }');
+  });
+}
+
 /** Small glossy beads seated in the skin, each swelling a little in its own time. */
 export function growNuclei(skin: Skin, spots: number[], colour: number, size: number, seed: number): Extra {
   const rand = rng(seed);
-  const geo = new THREE.IcosahedronGeometry(1, 2);
+  const geo = new THREE.IcosahedronGeometry(1, 6);
   const mat = new THREE.MeshPhysicalMaterial({
-    color: colour, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.1,
-    emissive: new THREE.Color(colour).multiplyScalar(0.22), envMapIntensity: 1.3,
+    color: colour, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04,
+    emissive: new THREE.Color(colour).multiplyScalar(0.05), envMapIntensity: 1.3,
   });
+  drop(mat);
+  mat.userData.thin = 0.85;
   lit(mat, 'small');
   const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -115,7 +186,7 @@ export function growCilia(skin: Skin, spots: number[], colour: number, length: n
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setIndex(index);
-  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.6, emissive: base.clone().multiplyScalar(0.18), side: THREE.DoubleSide });
+  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.6, emissive: base.clone().multiplyScalar(0.06), side: THREE.DoubleSide });
   lit(mat, 'small');
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;
@@ -225,7 +296,7 @@ export function growSuckers(skin: Skin, spots: number[], colour: number, size: n
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.24, clearcoat: 0.9, clearcoatRoughness: 0.15, side: THREE.DoubleSide, emissive: lip.clone().multiplyScalar(0.12) });
+  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.24, clearcoat: 0.9, clearcoatRoughness: 0.15, side: THREE.DoubleSide, emissive: lip.clone().multiplyScalar(0.05) });
   lit(mat, 'small');
   const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -271,7 +342,7 @@ const TURNED: Record<Exclude<FungusForm, 'shelf' | 'coral'>, { rings: [number, n
 };
 
 function turned(form: keyof typeof TURNED, cap: THREE.Color) {
-  const { rings, stalk, ruffle = 0 } = TURNED[form], T = 12, pos: number[] = [], col: number[] = [], index: number[] = [];
+  const { rings, stalk, ruffle = 0 } = TURNED[form], T = 22, pos: number[] = [], col: number[] = [], index: number[] = [];
   const pale = new THREE.Color(0xf3ead8);
   rings.forEach(([r, y, k], i) => {
     for (let j = 0; j < T; j++) {
@@ -358,7 +429,21 @@ export function growFungus(skin: Skin, spots: number[], colour: number, size: nu
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(index);
   geo.computeVertexNormals();
-  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, sheen: 0.8, sheenColor: cap, emissive: cap.clone().multiplyScalar(0.16), side: form === 'shelf' || form === 'funnel' ? THREE.DoubleSide : THREE.FrontSide });
+  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, sheen: 0.8, sheenColor: cap, emissive: cap.clone().multiplyScalar(0.06), side: form === 'shelf' || form === 'funnel' ? THREE.DoubleSide : THREE.FrontSide });
+  // A cap is not one even colour, as a painted one is. Fine streaks run from its middle out to its rim, it is flecked, and
+  // it is paler at the rim where it is thinnest.
+  patch(mat, 'fungus', (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFgP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFgP = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFgP;\nfloat fgH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\n' +
+        'float fgN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);\n' +
+        '  return mix(mix(mix(fgH(i), fgH(i + vec3(1,0,0)), f.x), mix(fgH(i + vec3(0,1,0)), fgH(i + vec3(1,1,0)), f.x), f.y), mix(mix(fgH(i + vec3(0,0,1)), fgH(i + vec3(1,0,1)), f.x), mix(fgH(i + vec3(0,1,1)), fgH(i + vec3(1,1,1)), f.x), f.y), f.z); }')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' +
+        '{ float fgR = length(vFgP.xz), fgA = atan(vFgP.z, vFgP.x), fgOut = smoothstep(0.12, 0.45, fgR);\n' +
+        '  float fgS = 0.5 + 0.5 * sin(fgA * 31.0 + 2.5 * fgN(vFgP * 5.0));\n' +
+        '  diffuseColor.rgb *= mix(1.0, mix(0.8, 1.08, fgS), fgOut) * mix(0.84, 1.1, fgN(vFgP * 26.0));\n' +
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * 0.6 + 0.4, 0.3 * smoothstep(0.38, 0.62, fgR)); }');
+  });
   lit(mat, 'small');
   const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -417,7 +502,7 @@ export function growVines(routes: THREE.Vector3[][], colour: number, tip: number
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setIndex(index);
-  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.7, sheen: 0.5, sheenColor: end, emissive: base.clone().multiplyScalar(0.12) });
+  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.7, sheen: 0.5, sheenColor: end, emissive: base.clone().multiplyScalar(0.05) });
   lit(mat, 'small');
   const stems = new THREE.Mesh(geo, mat);
   stems.castShadow = stems.receiveShadow = true;
@@ -428,8 +513,10 @@ export function growVines(routes: THREE.Vector3[][], colour: number, tip: number
   lines.forEach((l, f) => {
     for (let d = 0.16 + rand() * 0.1; d < l.length - 0.05; d += 0.2 + rand() * 0.18) buds.push({ f, at: d / l.length, side: buds.length % 2 ? 1 : -1, big: thick * (0.8 + rand() * 0.6) });
   });
-  const budGeo = new THREE.IcosahedronGeometry(1, 2);
-  const budMat = new THREE.MeshPhysicalMaterial({ color: tip, roughness: 0.2, clearcoat: 1, emissive: end.clone().multiplyScalar(0.3) });
+  const budGeo = new THREE.IcosahedronGeometry(1, 5);
+  const budMat = new THREE.MeshPhysicalMaterial({ color: tip, roughness: 0.2, clearcoat: 1, emissive: end.clone().multiplyScalar(0.08) });
+  drop(budMat);
+  budMat.userData.thin = 0.85;
   lit(budMat, 'small');
   const beads = new THREE.InstancedMesh(budGeo, budMat, Math.max(1, buds.length));
   beads.castShadow = true;

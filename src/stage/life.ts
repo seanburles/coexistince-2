@@ -20,5 +20,19 @@ export function liveByPressure(stage: Stage, body: Body, pressure: () => number,
   });
 }
 
+/**
+ * A body that answers to the ground shaking. `impulse` is how strong the last earthquake still is, 0 to 1: it leaps
+ * when one is reported and dies away over some minutes. A leap is a jolt: the body is stirred where it meets others,
+ * as hard as the leap was high. Read each time, so a new report is felt without a restart.
+ */
+export function liveByTremor(stage: Stage, body: Body, impulse: () => number) {
+  let was = impulse();
+  stage.each(() => {
+    const now = impulse();
+    if (now > was + 0.04) body.stir(body.mark, Math.min(1, 0.45 + 0.6 * now));
+    was = now;
+  });
+}
+
 /** Read a recipe that a page was built with. */
 export const recipeOf = <T>(el: HTMLElement): T => JSON.parse(el.dataset.recipe!) as T;

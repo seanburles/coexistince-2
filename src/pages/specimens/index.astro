@@ -4,6 +4,21 @@ import { getCollection } from 'astro:content';
 import Site from '../../layouts/Site.astro';
 
 const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
+
+// The other kinds of skeleton the Creator grows, beyond the first five: each follows one rule taken from nature, and each
+// is likelier in one kind of place (see `builds` in model/creature.ts). They are not named specimens: no two are alike,
+// and the picture is of one of them. The link grows one of that kind, at the place the picture was made.
+const kinds = [
+  { id: 'plated', name: 'Plated', place: 'atacama', rule: 'Not a net but plates, one to a cell, each raised to a boss at its middle, with a seam between it and the next.', where: 'Likelier where the year is dry' },
+  { id: 'scaled', name: 'Scaled', place: 'manaus', rule: 'Scales standing a golden angle apart, as on a cone, which lays them in two sets of spirals that cross.', where: 'Likelier under trees' },
+  { id: 'banded', name: 'Banded', place: 'ulaanbaatar', rule: 'Arched bands over its back from end to end, each lapping the one behind it, as on a woodlouse.', where: 'Likelier where the seasons differ most' },
+  { id: 'coil', name: 'Chambered coil', place: 'male', rule: 'A tube wound flat on itself, each turn wider than the last by one ratio, as a nautilus is.', where: 'Likelier with sea about it' },
+  { id: 'winged', name: 'Winged', place: 'alice-springs', rule: 'Veined sails standing from a slim body, each a golden angle round from the last.', where: 'Likelier in a warm month' },
+  { id: 'bladed', name: 'Bladed', place: 'hoh', rule: 'A cage of thin fins standing on edge round it, wound as a screw is.', where: 'Likelier where the air is damp' },
+  { id: 'pleated', name: 'Pleated', place: 'chamonix', rule: 'A fat tube wound a little over once round and folded in pleats, as a fan is.', where: 'Likelier where snow lies' },
+  { id: 'pillbox', name: 'Pillbox', place: 'cherrapunji', rule: 'Two lids and a belt between them, as a diatom has, each lid a lace of cells laid out by the golden angle.', where: 'Likelier in a wet year' },
+  { id: 'dollar', name: 'Sand dollar', place: 'papeete', rule: 'A low dome in five like parts, with a flower of five petals on its back and five slots through it.', where: 'Likelier on level ground' },
+];
 ---
 
 <Site title="Specimens" description="The published organisms of COEXISTENCE: each a rigid lattice with a soft inner body, answering to one natural source.">
@@ -11,7 +26,7 @@ const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.d
     <header>
       <p class="meta">Specimens</p>
       <h1>Bodies of the work</h1>
-      <p class="lede">Each is a rigid lattice with a soft body inside it, and each answers to one thing in the world. Orilia and Maévia have their inner bodies. The others are shown as shells while theirs are built.</p>
+      <p class="lede">Each is a rigid lattice with a soft body inside it, and each answers to one thing in the world. These five are the named ones. Below them are nine more kinds of skeleton, which the Creator grows from a place and its weather.</p>
     </header>
     <div class="gallery">
       {all.map((e) => (
@@ -23,6 +38,24 @@ const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.d
         </a>
       ))}
     </div>
+
+    <section class="kinds" aria-labelledby="kinds-title">
+      <header>
+        <p class="meta">Grown, not named</p>
+        <h2 id="kinds-title">Nine more kinds of skeleton</h2>
+        <p class="lede">The first five skeletons are lattices. These nine each follow another rule taken from nature: a spiral, a golden angle, a fold, five like parts. No two bodies of a kind are alike, so each picture is of one of them. Follow one to grow another of its kind in the Creator.</p>
+      </header>
+      <div class="gallery">
+        {kinds.map((k) => (
+          <a href={`/creator?place=${k.place}&build=${k.id}`}>
+            <img src={`/stills/kinds/${k.id}.jpg`} alt={`A ${k.name.toLowerCase()} skeleton. ${k.rule}`} loading="lazy" width="1220" height="1000" />
+            <p class="meta">{k.where}</p>
+            <h3>{k.name}</h3>
+            <p class="soft">{k.rule}</p>
+          </a>
+        ))}
+      </div>
+    </section>
   </main>
 </Site>
 
@@ -34,6 +67,10 @@ const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.d
   .gallery img { aspect-ratio: 1.22; object-fit: cover; width: 100%; mix-blend-mode: screen; transition: scale 0.6s; margin-bottom: 0.6rem; }
   .gallery a:hover img { scale: 1.03; }
   .gallery .meta span { color: var(--paper); }
+  .kinds { margin-top: clamp(5rem, 10vw, 10rem); padding-top: clamp(3rem, 5vw, 5rem); border-top: 1px solid color-mix(in srgb, var(--paper) 14%, transparent); }
+  .kinds .gallery { margin-top: clamp(2.5rem, 4vw, 4rem); }
+  /* (a kind's name is set as a specimen's is) */
+  .kinds .gallery h3 { font-size: clamp(2.3rem, 3.4vw, 4.3rem); letter-spacing: -0.045em; line-height: 0.99; }
   @media (max-width: 1100px) { .gallery { grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 720px) { .gallery { grid-template-columns: 1fr; gap: 3.4rem; } }
 </style>

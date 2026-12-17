@@ -5,6 +5,13 @@
 // inside. As a chamber fills, the skin there rises to the underside of the wall, is held
 // where there are ribs, and comes out through the openings as rounded caps, each pinched
 // at its rim and wider above it. The ribs never move.
+//
+// It has a second state. Left to itself it lies back behind the wall, thick and dark. When it
+// blooms, it fills from its first port outward until it stands in every pore of the wall as a
+// bead; and where it is stretched so, it is thin enough to see into: its rim stays solid and
+// its vessels stay drawn, and between them the deeper body shows, with what is adrift in the
+// fluid between the two. Touched, it draws back from the touch, and the drawing back travels
+// through it and passes.
 
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -37,6 +44,12 @@ export interface Tissue {
   hold: number;
   /** how much of another body's pearl gel it has taken in, 0 to 1; it shows as pale veins */
   pearl: number;
+  /** how large it is within its form, 0 to 1: drawn in along the form itself, so that in a wound body it stays in its tube. 1 unless it is growing, or drawing in to push */
+  size: number;
+  /** how far it is to stand out through every pore of the wall, 0 to 1. It comes to this slowly, from its first port outward, and goes back more slowly */
+  bloom: number;
+  /** it is touched at a point (in the body's own space), as hard as `power` (0..1), on a body `radius` across: it draws in there, and that travels */
+  flinch(at: THREE.Vector3, power: number, radius: number): void;
   /** where the top of a chamber's cap is just now, in the body's own space */
   apex(k: number, out: THREE.Vector3): THREE.Vector3;
   /** the skin as it is just now, for smaller things to ride on */
@@ -73,8 +86,10 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
   const form = former(R.form, R.seed);
 
   const S = wall.sites.length;
+  // (which cell a point lies under is asked on the ball the wall is even on: for most bodies that is the ball it is, for a wound one it is not; see `former`)
+  const even = new THREE.Vector3(), evenly = (x: number, y: number, z: number) => (form.round ? form.round(even.set(x, y, z), even) : even.set(x, y, z));
   const site = new Float32Array(S * 3);
-  wall.sites.forEach((p, i) => { site[i * 3] = p.x; site[i * 3 + 1] = p.y; site[i * 3 + 2] = p.z; });
+  wall.sites.forEach((p, i) => { evenly(p.x, p.y, p.z); site[i * 3] = even.x; site[i * 3 + 1] = even.y; site[i * 3 + 2] = even.z; });
 
   // the middle of each opening (a port is several cells joined, and has one middle)
   const mid = new Float32Array(S * 3);
@@ -90,16 +105,18 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
   const d = new THREE.Vector3();
   for (let v = 0; v < n; v++) {
     const x = dirs[v * 3], y = dirs[v * 3 + 1], z = dirs[v * 3 + 2];
+    evenly(x, y, z);
+    const ex = even.x, ey = even.y, ez = even.z;
     let best = -2, bi = 0;
     for (let j = 0; j < S; j++) {
-      const c = x * site[j * 3] + y * site[j * 3 + 1] + z * site[j * 3 + 2];
+      const c = ex * site[j * 3] + ey * site[j * 3 + 1] + ez * site[j * 3 + 2];
       if (c > best) { best = c; bi = j; }
     }
     const g = wall.group[bi];
     let other = -2;
     for (let j = 0; j < S; j++) {
       if (wall.group[j] === g) continue;
-      const c = x * site[j * 3] + y * site[j * 3 + 1] + z * site[j * 3 + 2];
+      const c = ex * site[j * 3] + ey * site[j * 3 + 1] + ez * site[j * 3 + 2];
       if (c > other) other = c;
     }
     under[v] = g;
@@ -158,8 +175,9 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
   // how much of each chamber's filling reaches each point, and how far a point can be pushed out
   const share = new Float32Array(n * K), rest = new Float32Array(n), dome = new Float32Array(n), cap = new Float32Array(n), lean = new Float32Array(n);
   const lying = R.inner > 0 ? R.inner - 0.12 : 0.66;
-  const margin = R.rib * Math.sqrt(R.flat) * 1.6 + 0.006;
-  const underside = 1 - (R.rib / Math.sqrt(R.flat)) * 1.5 - 0.012;
+  // (a rib is as thick on a narrow body as on a wide one: so it takes up more of a narrow one)
+  const margin = (R.rib * Math.sqrt(R.flat) * 1.6 + 0.006) * form.fine;
+  const underside = Math.max(0.72, 1 - ((R.rib / Math.sqrt(R.flat)) * 1.5 + 0.012) * form.fine);
   for (let v = 0; v < n; v++) {
     const x = dirs[v * 3], y = dirs[v * 3 + 1], z = dirs[v * 3 + 2];
     let most = 0;
@@ -180,6 +198,15 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
 
   const colour = new Float32Array(n * 3);
   geo.setAttribute('color', new THREE.BufferAttribute(colour, 3));
+  // how thin it is stretched at each point, 0 to 1: lying back it is thick, and nothing is seen through it
+  const thin = new Float32Array(n);
+  geo.setAttribute('aThin', new THREE.BufferAttribute(thin, 1));
+  // how late the bloom comes to each point: it starts at the first port and goes round the body from there
+  const late = new Float32Array(n);
+  for (let v = 0; v < n && K > 0; v++) {
+    const c = chambers[0].dir;
+    late[v] = (Math.acos(Math.max(-1, Math.min(1, dirs[v * 3] * c.x + dirs[v * 3 + 1] * c.y + dirs[v * 3 + 2] * c.z))) / Math.PI) * 0.6;
+  }
   // (which way it faces is worked out each frame from where it is: see normals.ts)
   const normal = new Float32Array(n * 3), faces = geo.getIndex()!.array;
   geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
@@ -187,11 +214,15 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
   // each bladder has a colour of its own, deepest in the creases where it meets its neighbours.
   // The ones behind ports take the first colour; the ones between take the others in turn.
   const shades = (tints.length > 0 ? tints : TINTS).map((h) => new THREE.Color(h));
-  const lain = new Float32Array(n * 3), most = new Float32Array(n);
+  // (and stretched thin it is that same colour with light through it: paler, and a little toward coral, as blood shows through skin)
+  const lain = new Float32Array(n * 3), most = new Float32Array(n), outs = new Float32Array(n * 3);
+  const PALE = new THREE.Color(0xfff1e6), thinned = new THREE.Color();
   for (let v = 0; v < n; v++) {
     const c = own[v] < K ? shades[0] : shades[1 + ((own[v] - K) % Math.max(1, shades.length - 1))] ?? shades[0];
     const w = 0.12 + 0.72 * sac[v];
     lain[v * 3] = DEEP.r + (c.r - DEEP.r) * w; lain[v * 3 + 1] = DEEP.g + (c.g - DEEP.g) * w; lain[v * 3 + 2] = DEEP.b + (c.b - DEEP.b) * w;
+    thinned.copy(c).lerp(PALE, 0.3).lerp(OUT, 0.34);
+    outs[v * 3] = thinned.r; outs[v * 3 + 1] = thinned.g; outs[v * 3 + 2] = thinned.b;
     for (let k = 0; k < K; k++) most[v] = Math.max(most[v], share[v * K + k]);
   }
 
@@ -219,14 +250,27 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
     sheenColor: 0xffb08a,
     emissive: 0x240604,
     envMapIntensity: 1.1,
+    // (it is drawn as a thing that can be seen through, though lying back nothing is: see below)
+    transparent: true,
   });
   // light gets into a membrane and comes out at its edges: it glows where it turns away from the eye
   patch(mat, 'tissue', (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace(
-      '#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\n{ float turn = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));\n' +
-        '  totalEmissiveRadiance += diffuseColor.rgb * pow(turn, 2.4) * 0.55; }',
-    );
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aThin;\nvarying float vThin;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvThin = aThin;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vThin;')
+      // Stretched thin it can be seen into, where it faces the eye. Where it turns away it is looked through
+      // along its length, and is solid; and whatever is marked on its skin is in the skin, and stays.
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' +
+        '{ float tsFace = abs(dot(normalize(vNormal), normalize(vViewPosition)));\n' +
+        '  float tsClear = vThin * 0.74 * smoothstep(0.12, 0.8, tsFace) * (1.0 - 0.85 * clamp(ltMark, 0.0, 1.0));\n' +
+        '  diffuseColor.a *= 1.0 - tsClear; }')
+      .replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n{ float turn = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));\n' +
+          '  totalEmissiveRadiance += diffuseColor.rgb * pow(turn, 2.4) * 0.55; }',
+      );
   });
   // (its skin is drawn from the way each point faces out of the body's middle, so it swells with the bladders)
   atRest(geo, dirs);
@@ -235,12 +279,71 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
   lit(mat, 'flesh', dress?.glow);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = mesh.receiveShadow = true;
+  // (before anything else that is seen through, so that mist and a clear skeleton are drawn over it and not under)
+  mesh.renderOrder = -1;
+
+  // What is inside it. A deeper body, darker, with vessels on it that carry light: it is what is seen
+  // through the skin where the skin is stretched thin. And between the two, in the fluid, small clear
+  // vesicles adrift, which are carried out into a cap as it fills.
+  const deepGeo = (() => { const g = new THREE.IcosahedronGeometry(1, 14); g.deleteAttribute('uv'); g.deleteAttribute('normal'); const m = mergeVertices(g, 1e-5); g.dispose(); return m; })();
+  {
+    const at = deepGeo.getAttribute('position') as THREE.BufferAttribute, p = new THREE.Vector3(), q = new THREE.Vector3();
+    const rests = new Float32Array(at.count * 3);
+    for (let i = 0; i < at.count; i++) {
+      p.fromBufferAttribute(at, i).normalize();
+      rests[i * 3] = p.x; rests[i * 3 + 1] = p.y; rests[i * 3 + 2] = p.z;
+      let a1 = 9, a2 = 9;
+      for (const s of sacs) { const a = p.angleTo(s); if (a < a1) { a2 = a1; a1 = a; } else if (a < a2) a2 = a; }
+      const t = Math.min(1, (a2 - a1) / 2 / 0.3), fat = 1 - (1 - t) * (1 - t);
+      form.put(p, form.radius(p) * lying * (0.8 + 0.24 * fat) * 0.7, q);
+      at.setXYZ(i, q.x, q.y, q.z);
+    }
+    deepGeo.computeVertexNormals();
+    atRest(deepGeo, rests);
+  }
+  const deepShade = shades[Math.min(1, shades.length - 1)].clone().lerp(DEEP, 0.45);
+  const deepMat = new THREE.MeshPhysicalMaterial({ color: deepShade, roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.3, emissive: deepShade.clone().multiplyScalar(0.5), envMapIntensity: 0.8 });
+  skinned(deepMat, 'veined', { second: DEEP, vein: dress?.pale ?? 0xffd9c2, pale: dress?.pale ?? 0xffd9c2 });
+  lit(deepMat, 'flesh', dress?.glow);
+  const deep = new THREE.Mesh(deepGeo, deepMat);
+  deep.frustumCulled = false;
+  mesh.add(deep);
+
+  const DRIFT = 110;
+  const driftGeo = new THREE.IcosahedronGeometry(1, 2);
+  const driftMat = new THREE.MeshPhysicalMaterial({ color: dress?.pale ?? 0xffe2d0, roughness: 0.15, clearcoat: 1, emissive: new THREE.Color(dress?.pale ?? 0xffe2d0).multiplyScalar(0.35), envMapIntensity: 1.4 });
+  lit(driftMat, 'small');
+  const drift = new THREE.InstancedMesh(driftGeo, driftMat, DRIFT);
+  drift.frustumCulled = false;
+  mesh.add(drift);
+  // each vesicle: the point of the skin it lies under, where the deeper body is below that, how far between the two it floats, its size, and its own time
+  const under0 = new Int32Array(DRIFT), floor = new Float32Array(DRIFT * 3), depth = new Float32Array(DRIFT), big = new Float32Array(DRIFT), own0 = new Float32Array(DRIFT);
+  {
+    const p = new THREE.Vector3(), q = new THREE.Vector3();
+    for (let i = 0; i < DRIFT; i++) {
+      // (half of them gather behind the ports, where they will be seen first)
+      let v = Math.floor(rand() * n);
+      if (i % 2 === 0 && K > 0) for (let tries = 0; tries < 40 && most[v] < 0.75; tries++) v = Math.floor(rand() * n);
+      under0[i] = v;
+      p.set(dirs[v * 3], dirs[v * 3 + 1], dirs[v * 3 + 2]);
+      form.put(p, wallR[v] * rest[v] * 0.72, q);
+      floor[i * 3] = q.x; floor[i * 3 + 1] = q.y; floor[i * 3 + 2] = q.z;
+      depth[i] = 0.3 + 0.55 * rand();
+      big[i] = 0.011 + 0.02 * rand() * rand();
+      own0[i] = rand() * 6.283;
+    }
+  }
+  const one = new THREE.Matrix4();
 
   let want = 0, held = 0, lead = 0;
+  // how far the bloom has come, and the last touch: where, how long ago (below 0, none), how hard, and on how large a body
+  let open = 0, stirAge = -1, stirPow = 0, stirRad = 1;
+  const stirAt = new THREE.Vector3();
   const out = new THREE.Vector3();
 
   const tissue: Tissue = {
-    mesh, chambers, pressure: 0, hold: 0, pearl: 0,
+    mesh, chambers, pressure: 0, hold: 0, pearl: 0, bloom: 0, size: 1,
+    flinch(at, power, radius) { stirAt.copy(at); stirAge = 0; stirPow = power; stirRad = radius; },
     press(amount = 1, at) {
       want = Math.min(1.7, want + amount);
       // (the lead passes to the next chamber only once the last has let go: pressure never hops from one to another)
@@ -283,6 +386,10 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
         }
       }
 
+      // the bloom comes on over some seconds and is let go over more; touched, it is let go at once
+      if (stirAge >= 0 && (stirAge += dt) > 7) stirAge = -1;
+      const shut = stirAge >= 0 && stirAge < 3;
+      open += ((shut ? 0 : tissue.bloom) - open) * (1 - Math.exp(-dt / (shut ? 0.7 : tissue.bloom > open ? 2.6 : 4.5)));
       const base = tissue.pressure * 0.3;
       for (let v = 0; v < n; v++) {
         let f = 0;
@@ -291,6 +398,13 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
           if (Math.abs(w) > Math.abs(f)) f = w;
         }
         f += base;
+        if (open > 0.002) f = Math.max(f, 0.9 * sm(late[v], late[v] + 0.4, open));
+        // touched, it draws in: first where the touch fell, then further off, and each part lets go in its turn
+        let drawn = 0;
+        if (stirAge >= 0) {
+          const o = v * 3, far = Math.hypot(pos[o] - stirAt.x, pos[o + 1] - stirAt.y, pos[o + 2] - stirAt.z) / stirRad, ts = stirAge - far / 0.85;
+          if (ts > 0) { drawn = stirPow * Math.exp(-0.3 * far) * sm(0, 0.14, ts) * (1 - sm(0.5, 3.4, ts)); f *= 1 - drawn; }
+        }
         const x = dirs[v * 3], y = dirs[v * 3 + 1], z = dirs[v * 3 + 2];
         const breath = 0.012 * Math.sin(secs * 0.9 + x * 3.1 + y * 2.3 + z * 2.7);
         let rho: number, b = 0, a = 0;
@@ -301,16 +415,18 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
           b = f > 1 ? 1 + (f - 1) * 0.8 : sm(0.35, 1, f);
           rho = rest[v] + breath * (1 - a) + a * (underside - rest[v]) + b * dome[v];
         }
+        rho *= 1 - 0.15 * drawn;
         // above the wall a cap spreads wider than the opening it came through
         const push = 0.9 * b * lean[v];
         d.set(x, y, z);
         if (push > 0) d.set(x + tan[v * 3] * push, y + tan[v * 3 + 1] * push, z + tan[v * 3 + 2] * push).normalize();
-        form.put(d, wallR[v] * rho, out);
+        form.put(d, wallR[v] * rho * tissue.size, out);
         pos[v * 3] = out.x; pos[v * 3 + 1] = out.y; pos[v * 3 + 2] = out.z;
-        // stretched thin it lets more light through: deep garnet lying back, coral where it is out
+        // stretched thin it lets more light through: deep lying back, its own colour paled where it is out
         const q = Math.min(1, 0.16 * a + 0.84 * Math.min(1, b) * cap[v]);
+        thin[v] = Math.min(1, b) * cap[v];
         const lr = lain[v * 3], lg = lain[v * 3 + 1], lb = lain[v * 3 + 2];
-        let cr = lr + (OUT.r - lr) * q, cg = lg + (OUT.g - lg) * q, cb = lb + (OUT.b - lb) * q;
+        let cr = lr + (outs[v * 3] - lr) * q, cg = lg + (outs[v * 3 + 1] - lg) * q, cb = lb + (outs[v * 3 + 2] - lb) * q;
         if (tissue.pearl > 0) {
           const pw = Math.min(1, tissue.pearl * 1.6) * vein[v] * (0.35 + 0.65 * sac[v]);
           cr += (PEARL.r - cr) * pw; cg += (PEARL.g - cg) * pw; cb += (PEARL.b - cb) * pw;
@@ -319,12 +435,29 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
       }
       posAttr.needsUpdate = true;
       geo.getAttribute('color').needsUpdate = true;
+      geo.getAttribute('aThin').needsUpdate = true;
       normalsInto(pos, faces, normal);
       geo.getAttribute('normal').needsUpdate = true;
+      // (what is inside it is there once it is its full size, or nearly)
+      deep.visible = drift.visible = tissue.size > 0.94;
+      // what is adrift in it keeps between the deeper body and the skin, wherever the skin is just now, and is never quite still
+      for (let i = 0; i < DRIFT && drift.visible; i++) {
+        const o = under0[i] * 3, g = i * 3, t = depth[i] + 0.08 * Math.sin(secs * 0.31 + own0[i]);
+        const bob = 0.012 * Math.sin(secs * 0.47 + own0[i] * 2.1), s = big[i] * (1 + 0.12 * Math.sin(secs * 0.8 + own0[i] * 3.3));
+        one.makeScale(s, s, s).setPosition(
+          floor[g] + (pos[o] - floor[g]) * t + bob,
+          floor[g + 1] + (pos[o + 1] - floor[g + 1]) * t + 0.012 * Math.sin(secs * 0.39 + own0[i]),
+          floor[g + 2] + (pos[o + 2] - floor[g + 2]) * t - bob,
+        );
+        drift.setMatrixAt(i, one);
+      }
+      drift.instanceMatrix.needsUpdate = true;
     },
     dispose() {
       geo.dispose();
       mat.dispose();
+      deepGeo.dispose(); deepMat.dispose();
+      driftGeo.dispose(); driftMat.dispose();
     },
   };
   tissue.step(0, 0);
