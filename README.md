@@ -70,7 +70,7 @@ thirty days. `node scripts/maker.mjs <name>` asks for a password and prints what
 |---|---|
 | `DASHBOARD_USERS` | `name:salt:hash`, with a comma between makers. Made by `scripts/maker.mjs` |
 | `DASHBOARD_SECRET` | Forty or more random characters (the script offers one). Changing it signs everybody out |
-| `BLOB_READ_WRITE_TOKEN` | Set by Vercel when a Blob store is joined to the project. Bodies being made are kept there, privately |
+| `BLOB_STORE_ID` or `BLOB_READ_WRITE_TOKEN` | Set by Vercel when a Blob store is joined to the project (one or the other, by how the store is joined). Bodies being made are kept there, privately |
 | `GITHUB_TOKEN` | A fine-grained token that may read and write *Contents* of this one repository, and nothing else |
 | `GITHUB_REPO` | `owner/name` of this repository |
 | `GITHUB_BRANCH` | Left out, `main` |
