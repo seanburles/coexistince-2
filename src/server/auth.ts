@@ -32,6 +32,27 @@ export function standing(): 'ready' | 'open' | 'shut' {
   return import.meta.env.DEV && makers().length === 0 ? 'open' : 'shut';
 }
 
+/** Why the door is shut, for whoever is setting the site up: which setting is missing, or in what way it is not in the right form.
+ *  Nothing of what a setting holds is said. */
+export function faults(): string[] {
+  const out: string[] = [];
+  const users = (getSecret('DASHBOARD_USERS') ?? '').trim();
+  if (!users) out.push('DASHBOARD_USERS is not in this deployment.');
+  else if (makers().length === 0) {
+    const first = users.split(',')[0].trim(), parts = first.split(':');
+    out.push('DASHBOARD_USERS is here, but no maker in it is in the form name:salt:hash that scripts/maker.mjs prints: ' + (
+      /^["'`]|["'`]$/.test(first) ? 'it has quote marks around it.'
+      : first.includes('=') ? 'it seems to hold the setting’s own name as well as its value.'
+      : parts.length !== 3 ? `it has ${parts.length === 1 ? 'one part' : `${parts.length} parts`} between colons where three are needed.`
+      : !NAME.test(parts[0]) ? 'the name must be small letters, figures or hyphens.'
+      : 'the salt must be 32 and the hash 64 of the characters 0 to 9 and a to f.'));
+  }
+  const key = getSecret('DASHBOARD_SECRET') ?? '';
+  if (!key) out.push('DASHBOARD_SECRET is not in this deployment.');
+  else if (key.length < 32) out.push('DASHBOARD_SECRET is here, but shorter than the 32 characters it needs.');
+  return out;
+}
+
 const b64 = (s: string | Buffer) => Buffer.from(s).toString('base64url');
 const sign = (body: string, key: string) => createHmac('sha256', key).update(body).digest('base64url');
 const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };

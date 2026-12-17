@@ -5,11 +5,13 @@ import '@fontsource-variable/dm-sans';
 import '@fontsource/dm-mono/400.css';
 import '../styles/site.css';
 import '../styles/dash.css';
-import { COOKIE, LASTS, signIn, standing, who } from '../server/auth';
+import { COOKIE, LASTS, faults, signIn, standing, who } from '../server/auth';
 
 export const prerender = false;
 
 const state = standing();
+// (a shut door says which setting keeps it shut, so whoever is setting the site up need not guess)
+const why = state === 'shut' ? faults() : [];
 // (only ever back into the dashboard: never to an address handed in from outside)
 const asked = Astro.url.searchParams.get('to') ?? '';
 const to = /^\/dashboard(\/[A-Za-z0-9/_-]*)?(\?[A-Za-z0-9=&_.-]*)?$/.test(asked) ? asked : '/dashboard';
@@ -49,7 +51,11 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
       <p class="meta">Dashboard</p>
       <h1>Makers’ door</h1>
       {state === 'shut' ? (
-        <p class="lede">The dashboard is not set up on this site yet: no makers are named. Until they are, nobody can come in.</p>
+        <Fragment>
+          <p class="lede">The dashboard is not set up on this site yet. Until it is, nobody can come in.</p>
+          <ul class="why">{why.map((w) => <li>{w}</li>)}</ul>
+          <p class="why">A setting reaches the site with the next deployment made after it was added.</p>
+        </Fragment>
       ) : (
         <form method="post">
           <p class="lede">Bodies are made, kept and published from here.</p>
@@ -72,4 +78,6 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
   .lede { font-size: 1.02rem; margin-bottom: 0.4rem; }
   .btn { height: 46px; margin-top: 0.5rem; }
   .wrong { color: #f3b3a3; font-size: 0.92rem; }
+  .why { font-size: 0.86rem; line-height: 1.5; color: color-mix(in srgb, currentColor 72%, transparent); }
+  ul.why { display: grid; gap: 0.6rem; padding-left: 1.1rem; list-style: disc; overflow-wrap: anywhere; }
 </style>
