@@ -11,10 +11,18 @@ interface Props {
   description?: string;
   /** a page that is all stage has no credits under it */
   bare?: boolean;
+  /** the picture shown where the page is shared, where it has one of its own: its address on the site, its size, and what it is of */
+  image?: { src: string; width: number; height: number; alt: string };
 }
-const { title, description = 'An artificial ecosystem in which real natural events shape the lives of imagined organisms.', bare = false } = Astro.props;
+const { title, description = 'An artificial ecosystem in which real natural events shape the lives of imagined organisms.', bare = false, image } = Astro.props;
 const here = Astro.url.pathname;
-const links = [['/exhibition', 'Exhibition'], ['/specimens', 'Specimens'], ['/creator', 'Creator'], ['/about', 'About']];
+// What a link to this page looks like where it is shared: its name, what it says of itself, and a picture. A picture
+// must be given by its whole address, so the site's own is put before it (see astro.config.mjs).
+const site = Astro.site ?? new URL(Astro.url.origin);
+const name = title ? `${title} · COEXISTENCE` : 'COEXISTENCE · Mot Lopez';
+const address = new URL(here, site).href;
+const card = image ?? { src: '/og.jpg', width: 1200, height: 630, alt: 'Two organisms of COEXISTENCE in a dark room: a pale lattice skeleton with coral bladders inside it, and a pearl one of three lobes round a violet core.' };
+const links = [['/exhibition', 'Exhibition'], ['/specimens', 'Specimens'], ['/about', 'About']];
 ---
 
 <html lang="en">
@@ -23,8 +31,25 @@ const links = [['/exhibition', 'Exhibition'], ['/specimens', 'Specimens'], ['/cr
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <meta name="theme-color" content="#0e0e0f" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>{title ? `${title} · COEXISTENCE` : 'COEXISTENCE · Mot Lopez'}</title>
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="canonical" href={address} />
+    <title>{name}</title>
+    <meta property="og:site_name" content="COEXISTENCE" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={name} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={address} />
+    <meta property="og:image" content={new URL(card.src, site).href} />
+    <meta property="og:image:width" content={String(card.width)} />
+    <meta property="og:image:height" content={String(card.height)} />
+    <meta property="og:image:alt" content={card.alt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={name} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={new URL(card.src, site).href} />
+    <meta name="twitter:image:alt" content={card.alt} />
   </head>
   <body>
     <header class="bar">

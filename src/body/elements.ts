@@ -1,11 +1,16 @@
 // Smaller things that live on an inner body and are carried by it: clusters of nuclei, like
 // roe, and tufts of cilia that sway. Each has a colour of its own, so a body is never one
 // colour all through. They ride the skin they are rooted in: where it goes, they go.
+//
+// And they keep the body's time (see pulse.ts). Each knows how late the beat is where it is rooted. A bead swells as the
+// beat passes under it, a cup opens, and hairs lean one after another in a wave that crosses the body, as the cilia of
+// a comb jelly do: none of them moves in a time of its own.
 
 import * as THREE from 'three';
 import type { Skin } from './tissue';
 import { rng } from './rng';
 import { lit, patch, TOUCH } from './light';
+import type { Pulse } from './pulse';
 
 export interface Extra {
   mesh: THREE.Object3D;
@@ -18,7 +23,10 @@ export interface Extra {
 }
 
 /** grown toward what is wanted, over some seconds */
-const toward = (now: number, want: number, dt: number) => now + (Math.max(0.05, Math.min(1, want)) - now) * (1 - Math.exp(-dt / 2.5));
+export const toward = (now: number, want: number, dt: number) => now + (Math.max(0.05, Math.min(1, want)) - now) * (1 - Math.exp(-dt / 2.5));
+
+/** how late the body's beat is at each of a set of points of a skin, as the skin lies when this is asked */
+export const lateAt = (heart: Pulse | undefined, skin: Skin, spots: number[]) => spots.map((v) => (heart ? heart.late(skin.pos[v * 3], skin.pos[v * 3 + 1], skin.pos[v * 3 + 2]) : 0));
 
 /**
  * Blisters: what stands up on a body where something it took in is harming it. Each is a low dome of clear serum, seated in
@@ -38,6 +46,7 @@ export function growBoils(skin: Skin, spots: number[], size: number, seed: numbe
   // glows as serum does, not as a bead)
   mat.userData.plain = true;
   mat.userData.light.uAilK.value = 0;
+  mat.userData.light.uPulseK.value = 0;
   mat.userData.light.uFl.value.set(1, 0.2, 0.3, 0);
   const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
   mesh.frustumCulled = false;
@@ -90,7 +99,7 @@ function drop(mat: THREE.Material) {
 }
 
 /** Small glossy beads seated in the skin, each swelling a little in its own time. */
-export function growNuclei(skin: Skin, spots: number[], colour: number, size: number, seed: number): Extra {
+export function growNuclei(skin: Skin, spots: number[], colour: number, size: number, seed: number, heart?: Pulse): Extra {
   const rand = rng(seed);
   const geo = new THREE.IcosahedronGeometry(1, 6);
   const mat = new THREE.MeshPhysicalMaterial({
@@ -103,7 +112,7 @@ export function growNuclei(skin: Skin, spots: number[], colour: number, size: nu
   const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
-  const big = spots.map(() => size * (0.55 + 0.9 * rand() * rand())), phase = spots.map(() => rand() * 6.28);
+  const big = spots.map(() => size * (0.55 + 0.9 * rand() * rand())), phase = spots.map(() => rand() * 6.28), late = lateAt(heart, skin, spots);
   const m = new THREE.Matrix4();
   let g = 1;
   const self: Extra = {
@@ -115,7 +124,8 @@ export function growNuclei(skin: Skin, spots: number[], colour: number, size: nu
       spots.forEach((v, i) => {
         // (the less grown, the fewer are out: each has its own turn to appear)
         const out = Math.min(1, Math.max(0, (g - (i / spots.length) * 0.75) * 4));
-        const r = big[i] * out * (1 + 0.1 * Math.sin(secs * 1.6 + phase[i])) + 1e-5, o = v * 3;
+        // (it swells as the beat passes under it; and a very little in a time of its own, so that no two are quite alike)
+        const r = big[i] * out * (heart ? 1 + 0.17 * heart.beat(late[i]) + 0.025 * Math.sin(secs * 0.9 + phase[i]) : 1 + 0.1 * Math.sin(secs * 1.6 + phase[i])) + 1e-5, o = v * 3;
         // seated a third of the way into the skin
         m.makeScale(r, r, r).setPosition(pos[o] + nor[o] * r * 0.35, pos[o + 1] + nor[o + 1] * r * 0.35, pos[o + 2] + nor[o + 2] * r * 0.35);
         mesh.setMatrixAt(i, m);
@@ -142,6 +152,8 @@ export interface Hairs {
   band?: number;
   bead?: boolean;
   ringed?: boolean;
+  /** the heart of the body they are on: they lean one after another, as the beat goes */
+  heart?: Pulse;
 }
 
 /**
@@ -196,6 +208,9 @@ export function growCilia(skin: Skin, spots: number[], colour: number, length: n
   const long = spots.map(() => length * (0.55 + 0.6 * rand())), curl = spots.map(() => 0.5 + 0.9 * rand());
   const pace = spots.map(() => (o.wave ? 0.9 : 0.7 + 0.8 * rand())), phase = spots.map((_, i) => (o.wave ? -o.wave[i] + rand() * 0.5 : rand() * 6.28));
   const lean = spots.map(() => new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5));
+  // With a heart, every hair sways at the one pace, and each is behind its neighbour by how far apart they are rooted:
+  // so a wave is seen to cross them. (Each is a very little out of its place in it, or they would look combed.)
+  const heart = o.heart, late = lateAt(heart, skin, spots), own = spots.map(() => (rand() - 0.5) * 0.7);
   const N = new THREE.Vector3(), S = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3(), E = new THREE.Vector3(), P = new THREE.Vector3();
 
   const taper = o.tip === undefined ? 0.7 : 0.45;
@@ -250,12 +265,15 @@ export function growCilia(skin: Skin, spots: number[], colour: number, length: n
           if (l > 1e-5) F.set(flow[o], flow[o + 1], flow[o + 2]).transformDirection(inv).multiplyScalar(Math.min(1.5, l * gives)); else F.set(0, 0, 0);
         }
         const step = len / (rings - 1);
+        // where it is in its sway: by the body's heart, as late as it is rooted; or, with none, in a time of its own
+        const sway = heart ? (o.wave ? heart.turn(0, 0.45) - o.wave[f] : heart.turn(late[f], 0.45, 1.7)) + own[f] : secs * pace[f] + phase[f];
         for (let i = 0; i < rings; i++) {
-          const t = i / (rings - 1);
-          const bend = (curl[f] + 0.55 * Math.sin(secs * pace[f] + phase[f] - t * 2.4) + 1.3 * swept) * t;
+          const t = i / (rings - 1), at = sway - t * 2.4;
+          // (it goes over quicker than it comes back, as a cilium does: a stroke, and a slower recovery)
+          const bend = (curl[f] + 0.55 * (Math.sin(at) + (heart ? 0.2 * Math.sin(2 * at + 0.9) : 0)) + 1.3 * swept) * t;
           D.copy(N).multiplyScalar(Math.cos(bend)).addScaledVector(S, Math.sin(bend));
           // a hanging thread leaves as it is rooted and is straight down by its end, swinging a little
-          if (hang > 0) { D.multiplyScalar(1 - hang * Math.min(1, t * 2.2)).addScaledVector(G, hang * Math.min(1, t * 2.2)); D.x += 0.1 * hang * t * Math.sin(secs * 0.7 + phase[f]); }
+          if (hang > 0) { D.multiplyScalar(1 - hang * Math.min(1, t * 2.2)).addScaledVector(G, hang * Math.min(1, t * 2.2)); D.x += 0.1 * hang * t * Math.sin(heart ? sway * 0.64 : secs * 0.7 + phase[f]); }
           // and it trails in the water going past it, more toward its end
           D.addScaledVector(F, Math.min(1, t * 1.6));
           if (D.lengthSq() < 1e-6) D.copy(N);
@@ -283,25 +301,30 @@ export function growCilia(skin: Skin, spots: number[], colour: number, length: n
   return self;
 }
 
-/** Suckers: small cups seated in the skin, rim outward, each opening and closing a little in its own time. */
-export function growSuckers(skin: Skin, spots: number[], colour: number, size: number, seed: number, rim?: number): Extra {
-  const rand = rng(seed);
-  // a cup turned from its profile: a raised lip round a hollow
-  const geo = new THREE.LatheGeometry([[0.001, 0.03], [0.3, 0.05], [0.5, 0.17], [0.68, 0.36], [0.85, 0.43], [1, 0.31], [1.06, 0.1], [1, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 14);
+/** A cup turned from its profile: a raised lip round a hollow, deep in colour at its middle and the colour of its rim at its lip. One across, standing up along y. */
+export function cup(colour: number, rim: number = colour, round = 14): THREE.BufferGeometry {
+  const geo = new THREE.LatheGeometry([[0.001, 0.03], [0.3, 0.05], [0.5, 0.17], [0.68, 0.36], [0.85, 0.43], [1, 0.31], [1.06, 0.1], [1, 0]].map(([x, y]) => new THREE.Vector2(x, y)), round);
   const at = geo.getAttribute('position'), col = new Float32Array(at.count * 3);
-  const deep = new THREE.Color(colour).multiplyScalar(0.35), lip = new THREE.Color(rim ?? colour), c = new THREE.Color();
+  const deep = new THREE.Color(colour).multiplyScalar(0.35), lip = new THREE.Color(rim), c = new THREE.Color();
   for (let i = 0; i < at.count; i++) {
     const r = Math.hypot(at.getX(i), at.getZ(i));
     c.copy(deep).lerp(lip, Math.min(1, Math.max(0, (r - 0.35) / 0.45)));
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+
+/** Suckers: small cups seated in the skin, rim outward, each opening and closing a little in its own time. */
+export function growSuckers(skin: Skin, spots: number[], colour: number, size: number, seed: number, rim?: number, heart?: Pulse): Extra {
+  const rand = rng(seed);
+  const geo = cup(colour, rim), lip = new THREE.Color(rim ?? colour);
   const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.24, clearcoat: 0.9, clearcoatRoughness: 0.15, side: THREE.DoubleSide, emissive: lip.clone().multiplyScalar(0.05) });
   lit(mat, 'small');
   const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
-  const big = spots.map(() => size * (0.5 + 0.7 * rand())), phase = spots.map(() => rand() * 6.28);
+  const big = spots.map(() => size * (0.5 + 0.7 * rand())), phase = spots.map(() => rand() * 6.28), late = lateAt(heart, skin, spots);
   const up = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3(), q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), m = new THREE.Matrix4();
   let g = 1;
   const self: Extra = {
@@ -313,7 +336,8 @@ export function growSuckers(skin: Skin, spots: number[], colour: number, size: n
       spots.forEach((v, i) => {
         const out = Math.min(1, Math.max(0, (g - (i / spots.length) * 0.7) * 4));
         // it opens wide and flat, then draws in and stands up
-        const open = Math.sin(secs * 0.9 + phase[i]), r = big[i] * out + 1e-5, o = v * 3;
+        // (with a heart, it opens as the beat passes under it and draws in between)
+        const open = heart ? 1.5 * heart.beat(late[i]) - 0.4 + 0.12 * Math.sin(secs * 0.6 + phase[i]) : Math.sin(secs * 0.9 + phase[i]), r = big[i] * out + 1e-5, o = v * 3;
         N.set(nor[o], nor[o + 1], nor[o + 2]).normalize();
         q.setFromUnitVectors(up, N);
         m.compose(P.set(pos[o], pos[o + 1], pos[o + 2]).addScaledVector(N, -r * 0.04), q, S.set(r * (1 + 0.12 * open), r * (1 - 0.22 * open), r * (1 + 0.12 * open)));
@@ -418,7 +442,7 @@ function coral(cap: THREE.Color) {
  * fruit as far as they are grown: after a wet week they are out, in a dry one they are pins.
  * `form` is the kind: caps on stalks, parasols, bonnets, trumpets, brackets, or coral.
  */
-export function growFungus(skin: Skin, spots: number[], colour: number, size: number, seed: number, form: FungusForm = 'cap'): Extra {
+export function growFungus(skin: Skin, spots: number[], colour: number, size: number, seed: number, form: FungusForm = 'cap', heart?: Pulse): Extra {
   const rand = rng(seed);
   const cap = new THREE.Color(colour);
   const { pos, col, index } = form === 'shelf' ? shelf(cap) : form === 'coral' ? coral(cap) : turned(form, cap);
@@ -450,6 +474,7 @@ export function growFungus(skin: Skin, spots: number[], colour: number, size: nu
   mesh.frustumCulled = false;
   const big = spots.map(() => size * large * (0.45 + 0.75 * rand())), tilt = spots.map(() => new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(form === 'shelf' ? 0.25 : 0.5)), roll = spots.map(() => rand() * Math.PI * 2);
   const up = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3(), q = new THREE.Quaternion(), r = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), m = new THREE.Matrix4();
+  const late = lateAt(heart, skin, spots);
   let g = 1;
   const self: Extra = {
     mesh, grow: 1,
@@ -463,7 +488,7 @@ export function growFungus(skin: Skin, spots: number[], colour: number, size: nu
         q.setFromUnitVectors(up, N).multiply(r.setFromAxisAngle(up, roll[i]));
         // a pin first, then the stalk lengthens and the cap opens
         const out = Math.min(1, Math.max(0.12, (g - (i / spots.length) * 0.5) * 2.2));
-        const h = big[i] * out, w = big[i] * (0.35 + 0.65 * out * out) * (1 + 0.03 * Math.sin(secs * 0.8 + i));
+        const h = big[i] * out, w = big[i] * (0.35 + 0.65 * out * out) * (1 + 0.03 * (heart ? heart.swing(late[i], 0.35) : Math.sin(secs * 0.8 + i)));
         P.set(sp[o], sp[o + 1], sp[o + 2]).addScaledVector(N, -h * 0.05);
         mesh.setMatrixAt(i, m.compose(P, q, S.set(w, h, w)));
       });
@@ -481,9 +506,19 @@ const VRINGS = 70, VSIDES = 6;
  * pores of the wall, with small buds along them. A vine is drawn only as far as it is grown,
  * and its tip is always fine and always searching a little from side to side.
  */
-export function growVines(routes: THREE.Vector3[][], colour: number, tip: number, thick: number, seed: number): Extra {
+export function growVines(routes: THREE.Vector3[][], colour: number, tip: number, thick: number, seed: number, out?: number[], heart?: Pulse): Extra {
   const rand = rng(seed), n = routes.length;
   const curves = routes.map((r) => new THREE.CatmullRomCurve3(r, false, 'centripetal'));
+  // How far along its route each vine is at the least: `out` is which of its points that is (the first one over a rib,
+  // from `weave`). Drawn back as far as it goes, a vine is still out of its pore and lying on the first rib: a stub
+  // that can be seen, as a hair drawn back is still a short hair. Left out, it may be drawn back to its root.
+  const stub = routes.map((r, f) => {
+    const k = Math.min(out?.[f] ?? 0, r.length - 1);
+    if (k <= 0) return 0;
+    let to = 0, all = 0;
+    for (let i = 1; i < r.length; i++) { const d = r[i].distanceTo(r[i - 1]); all += d; if (i <= k) to += d; }
+    return all > 0 ? Math.min(0.6, to / all) : 0;
+  });
   // each route, walked once at even steps, with a frame at every step
   const M = 160;
   const lines = curves.map((c) => {
@@ -534,6 +569,8 @@ export function growVines(routes: THREE.Vector3[][], colour: number, tip: number
     N.copy(l.nor[i]).lerp(l.nor[i + 1], t).normalize();
     B.copy(l.bin[i]).lerp(l.bin[i + 1], t).normalize();
   };
+  // (how late the beat is at each bud: it passes along a vine, bud after bud)
+  const lateBud = buds.map((b) => { at(b.f, b.at); return heart ? heart.late(P.x, P.y, P.z) : 0; });
   const self: Extra = {
     mesh: group, grow: 1,
     from(now) { g = now; },
@@ -542,7 +579,7 @@ export function growVines(routes: THREE.Vector3[][], colour: number, tip: number
       for (let f = 0; f < n; f++) {
         for (let i = 0; i < VRINGS; i++) {
           const t = i / (VRINGS - 1);
-          at(f, t * g);
+          at(f, t * (stub[f] + (1 - stub[f]) * g));
           // the last quarter of what has grown searches from side to side
           const loose = Math.max(0, (t - 0.72) / 0.28), sway = loose * loose * 0.07 * Math.sin(secs * 0.9 + phase[f] + t * 3);
           P.addScaledVector(B, sway).addScaledVector(N, sway * 0.6 * Math.cos(secs * 0.7 + phase[f]));
@@ -559,9 +596,9 @@ export function growVines(routes: THREE.Vector3[][], colour: number, tip: number
       }
       buds.forEach((b, i) => {
         // a bud opens once the vine has grown a little way past it
-        const out = Math.min(1, Math.max(0, (g - b.at - 0.03) * 9));
+        const out = Math.min(1, Math.max(0, (stub[b.f] + (1 - stub[b.f]) * g - b.at - 0.03) * 9));
         at(b.f, b.at);
-        const r = b.big * out * (1 + 0.08 * Math.sin(secs * 1.4 + i)) + 1e-5;
+        const r = b.big * out * (1 + (heart ? 0.16 * heart.beat(lateBud[i]) : 0.08 * Math.sin(secs * 1.4 + i))) + 1e-5;
         P.addScaledVector(B, b.side * (thick * 0.8 + r * 0.6));
         beads.setMatrixAt(i, m.makeScale(r, r, r).setPosition(P));
       });

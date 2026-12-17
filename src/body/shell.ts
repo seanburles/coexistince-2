@@ -63,6 +63,14 @@ export interface Form {
   coilGrow?: number;
   /** how far each turn stands off from the last along the axis it winds about: 0 is flat; 1 is turns that just touch. Wound nearly once round or more, it is never less than clear, unless it is asked to lie flat (0) and widens fast enough (`coilGrow` 0.14 or more) for each turn to lie outside the last, as a nautilus does */
   coilRise?: number;
+  /** a wound body: how far the ball it is made from has become a tube with rounded ends, 0 to 1. Left out, wholly */
+  tube?: number;
+  /** a beaded body: each bead wrung about the body's length on its own, by so many radians either way of its middle, and let back at the necks */
+  wring?: number;
+  /** whatever stands off the body (limbs, spines, needles) is swept round its length, the further off the more: radians for each unit it stands off */
+  swirl?: number;
+  /** it holds what the ball it was made from held, whatever it is drawn into. (A body with limbs, beads, a waist or a swollen side always does; one made by hand does from the first, so that its first limb or bead changes nothing else)  */
+  even?: boolean;
 }
 
 export interface Recipe {
@@ -145,6 +153,24 @@ export interface Recipe {
   span?: number;
   /** the share of its junctions that carry a needle: one straight spine, standing off as far as `reach`, some far longer than others */
   needles?: number;
+  /** its sails are turned along their length, as a propeller's blades are: by so many radians from root to tip */
+  furl?: number;
+  /**
+   * Thorns: solid cones standing on its junctions, broad at the foot and drawn to a point, as a rose's are or a
+   * murex's. `thorns` is the share of junctions that carry one. Most are short and a few long: `thorn` is how far the
+   * longest stand, `stout` how broad a foot is, in ribs, and `hook` how far the long ones lean over as they rise, which
+   * makes horns of them. They stand on any wall, since each is rooted where the wall is solid.
+   */
+  thorns?: number;
+  thorn?: number;
+  stout?: number;
+  hook?: number;
+  /**
+   * Made by hand, with weights that are meant to be moved. Each part of its making then draws its chances from a run of
+   * its own, and each junction has a lot of its own: so asking for more spines adds spines to the ones it had, and moves
+   * no sail, port or strut. Left out, it is made as bodies always were, one run of chances through all of it.
+   */
+  steady?: boolean;
   form: Form;
   /** how finely the field is sampled along the body's longest side */
   res: number;
@@ -213,6 +239,8 @@ interface Rib {
   seg?: number;
   /** it goes round the body's middle line, keeping its place along it, and does not cut across from one end to the other */
   arc?: boolean;
+  /** a thorn: it rises nearly evenly and narrows evenly, from its whole thickness at the foot to a point, as a cone does */
+  cone?: boolean;
 }
 
 /** One rib as a run of points, each with a thickness, a facing and a flatness. */
@@ -256,11 +284,10 @@ export function former(form: Form, seed: number) {
     const lobe = form.lobes > 0 ? Math.cos(form.lobes * az + phase + d.y * wind) * band * uneven : 0;
     let r = 1 + form.fold * lobe + form.bump * noise3(d.x * 1.6 + 11, d.y * 1.6 + 11, d.z * 1.6 + 11, seed + 1);
     if (form.waist) { const t = (d.y - (form.waistAt ?? 0)) / 0.36; r *= 1 - form.waist * Math.exp(-t * t); }
-    if (form.beads && form.bead) r *= 1 - form.bead * (0.5 + 0.5 * Math.cos(form.beads * Math.PI * (d.y + 1)));
     if (form.dimple) r *= 1 - form.dimple * Math.pow(Math.abs(d.y), 2.5);
     if (form.drum) { const e = 2 + 4 * form.drum; r *= Math.pow(Math.pow(Math.max(0, 1 - d.y * d.y), e / 2) + Math.pow(Math.abs(d.y), e), -1 / e); }
     // (what is to be wound is a tube with rounded ends, not a ball drawn out: it is as thick near its ends as at its middle)
-    if (form.coil) { const c2 = d.y * d.y, s2 = 1 - c2; r *= Math.pow(c2 * c2 + s2 * s2, -0.25); }
+    if (form.coil) { const c2 = d.y * d.y, s2 = 1 - c2; r *= Math.pow(c2 * c2 + s2 * s2, -0.25 * (form.tube ?? 1)); }
     if (form.lop) { const c = d.dot(heavy); r *= 1 + form.lop * (c > 0 ? c * c : -0.4 * c * c); }
     if (limbs.length) {
       let most = 0;
@@ -271,7 +298,7 @@ export function former(form: Form, seed: number) {
   };
   // (a body drawn into limbs or beads holds about as much as the ball it was made from, and never reaches out of the room)
   let fit = 1;
-  if (form.waist || form.bead || form.dimple || form.lop || limbs.length) {
+  if (form.even || form.waist || form.bead || form.dimple || form.lop || limbs.length) {
     const d = new THREE.Vector3();
     let cube = 0, most = 0;
     for (let i = 0; i < 500; i++) {
@@ -279,6 +306,24 @@ export function former(form: Form, seed: number) {
       cube += r * r * r; most = Math.max(most, r);
     }
     fit = Math.min(1 / Math.cbrt(cube / 500), 1.7 / most);
+  }
+  // Beads. The body is drawn in across its length at even steps along it, so that between one neck and the next it
+  // stands out as a bead: `beads` of them from end to end, the necks `bead` of the way in. (It is the body's width
+  // that is drawn in, at a height along it, and not how far it reaches from its middle: so a neck is a true neck,
+  // with a round bead on either side of it, however many there are.)
+  const strung = form.beads && form.bead ? form.beads : 0, neck = form.bead ?? 0;
+  let long = 1;
+  const pinch = (u: number) => (strung ? 1 - neck * (0.5 + 0.5 * Math.cos(strung * Math.PI * (u / long + 1))) : 1);
+  if (strung) {
+    // (it is as long as its ends reach; and with its necks drawn in it holds less, which is made up all over)
+    const d = new THREE.Vector3();
+    long = Math.max(plain(d.set(0, 1, 0)), plain(d.set(0, -1, 0))) * fit;
+    let whole = 0, left = 0;
+    for (let i = 0; i < 200; i++) { const y = -1 + (2 * (i + 0.5)) / 200, a = 1 - y * y, k = pinch(y * long); whole += a; left += a * k * k; }
+    // (a wound body is left as thick as it was: its turns were set to clear one another at that)
+    const up = form.coil ? 1 : Math.min(1.25, Math.cbrt(whole / Math.max(1e-6, left)));
+    fit *= up;
+    long *= up;
   }
   const radius = (d: THREE.Vector3) => plain(d) * fit;
   // Wound round on itself. Its length is laid along a spiral, which may open as it goes; its thickness
@@ -310,6 +355,8 @@ export function former(form: Form, seed: number) {
     }
     c.divideScalar(400);
     small = Math.min(1, 1.5 / Math.max(...pts.map((q) => q.distanceTo(c))));
+    // (one only bent, and not yet wound, is no larger than it was straight: it comes to this by degrees)
+    if (coil < 0.8) small = 1 + (small - 1) * (coil / 0.8);
   }
   /** a point `rr` out from the middle along `d`, after the form has been applied */
   const put = (d: THREE.Vector3, rr: number, out: THREE.Vector3) => {
@@ -317,9 +364,13 @@ export function former(form: Form, seed: number) {
     const y = d.y * rr * sy * (form.sole && d.y < 0 ? 1 - form.sole : 1);
     let z = d.z * rr * sz;
     const u = (d.y * rr * sy) / sy;
-    const k = 1 + form.taper * u;
+    const k = (1 + form.taper * u) * pinch(u);
     x *= k; z *= k;
-    const a = form.twist * u, ca = Math.cos(a), sa = Math.sin(a);
+    // (wrung along its length; each bead of it wrung besides, on its own; and what stands off it swept round it)
+    let a = form.twist * u;
+    if (form.wring && strung) a -= form.wring * Math.sin(strung * Math.PI * (u / long + 1));
+    if (form.swirl) { const over = Math.max(0, Math.hypot(d.x, d.z) * rr - 0.85); a += (form.swirl * over * over) / (over + 0.25); }
+    const ca = Math.cos(a), sa = Math.sin(a);
     const tx = x * ca - z * sa;
     z = x * sa + z * ca;
     x = tx + form.bend * u * u + (form.sway ? form.sway * Math.sin(u * Math.PI) : 0);
@@ -825,7 +876,7 @@ function winged(R: Recipe, rand: Rand, shape: ReturnType<typeof former>, nodes: 
     const flat = up.clone().addScaledVector(s, -s.dot(up)).normalize(), lean = (rand() - 0.5) * 1.2 + 0.3;
     const c = flat.clone().multiplyScalar(Math.cos(lean)).addScaledVector(new THREE.Vector3().crossVectors(s, flat), Math.sin(lean)).normalize(), n = new THREE.Vector3().crossVectors(s, c);
     const L = span * (0.82 + 0.3 * rand()) * (w === 1 ? 1.2 : 1), wide = L * (0.24 + 0.1 * rand());
-    const bow = L * (0.6 + 0.8 * rand()), cup = rand() < 0.5 ? 1 : -1, turn = ((rand() - 0.5) * 1.2) / L, droop = ((rand() - 0.4) * 0.5) / L;
+    const bow = L * (0.6 + 0.8 * rand()), cup = rand() < 0.5 ? 1 : -1, turn = ((rand() - 0.5) * 1.2 + (R.furl ?? 0)) / L, droop = ((rand() - 0.4) * 0.5) / L;
     const chord = (x: number) => { const u = unit(x / L); return wide * Math.pow(Math.sin(Math.PI * u), 0.7) * (1 + 0.45 * u) * (1 - 0.35 * u * u * u); };
     const swept = (x: number) => wide * 0.45 * Math.pow(unit(x / L), 1.5);
     const put = (x: number, v: number) => {
@@ -1137,6 +1188,13 @@ function rayRibs(R: Recipe, rand: Rand, shape: ReturnType<typeof former>, nodes:
 
 function network(R: Recipe) {
   const rand = rng(R.seed);
+  // (a steady body: see `Recipe.steady`. `run` is a part's own run of chances; `lot` is a junction's own, the same whatever is asked)
+  const steady = !!R.steady, run = (k: number) => (steady ? rng(R.seed * 31 + k * 7919 + 17) : rand);
+  const lot = (i: number, k: number) => {
+    let h = (Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(R.seed + 1, 0x85ebca6b) ^ Math.imul(k + 1, 0xc2b2ae35)) | 0;
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+    return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+  };
   const nodes: Node[] = [];
   const ribs: Rib[] = [];
   const dense = (d: THREE.Vector3) => {
@@ -1180,8 +1238,9 @@ function network(R: Recipe) {
   if (rays) for (const slot of rays.slots) for (const e of ribs) if (!e.cut && slot.includes(e.l) && slot.includes(e.q)) { e.cut = true; joined.push([e.l, e.q]); }
 
   // ports, on the side that faces +x, away from the two ends
+  const portRand = run(1);
   for (let k = 0, tries = 0; net && k < R.ports && tries < 200; tries++) {
-    const c = Math.floor(rand() * outer.length);
+    const c = Math.floor(portRand() * outer.length);
     if (outer[c].x < 0.2 || Math.abs(outer[c].y) > 0.6 || ports.some((o) => outer[o].angleTo(outer[c]) < 1.05)) continue;
     if (port(c, ribs, joined)) ports.push(c);
     k++;
@@ -1226,14 +1285,30 @@ function network(R: Recipe) {
       ribs.push({ a, b, r: R.rib * 1.5, l: 0, q: 0, cut: false });
       nodes[a].deg++; nodes[b].deg++;
     });
-  } else for (const nd of nodes) {
-    if (!nd.gone || nd.deg === 0) continue;
+  } else nodes.forEach((nd, i) => {
+    if (!nd.gone || nd.deg === 0) return;
     nd.tip = true;
-    nd.lift = R.reach * (0.25 + 0.6 * rand());
-  }
+    nd.lift = R.reach * (0.25 + 0.6 * (steady ? lot(i, 10) : rand()));
+  });
   // spines: a junction is drawn outward, and the ribs that met there follow it to a point
   const gather = R.crown ?? 0;
-  for (let i = 0; (net || plan === 'hoops' || plan === 'slats') && i < outerNodes; i++) {
+  if (steady && (net || plan === 'hoops' || plan === 'slats')) {
+    // (the junctions with the least lots are drawn out first, so a body asked for more spines keeps every one it had)
+    const drawn: [number, number][] = [];
+    for (let i = 0; i < outerNodes; i++) {
+      const nd = nodes[i];
+      if (nd.gone || nd.deg < 3) continue;
+      const k = lot(i, 1) / Math.max(0.04, Math.min(3, 1 + gather * 2.4 * nd.dir.y));
+      if (k <= R.spikes) drawn.push([k, i]);
+    }
+    drawn.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (const [, i] of drawn) {
+      const nd = nodes[i];
+      if (next[i].some((j) => nodes[j].tip)) continue;
+      nd.tip = true;
+      nd.lift = R.reach * (0.45 + 0.9 * lot(i, 2)) * (1 + 0.7 * Math.max(0, gather * nd.dir.y));
+    }
+  } else for (let i = 0; (net || plan === 'hoops' || plan === 'slats') && i < outerNodes; i++) {
     const nd = nodes[i];
     if (nd.gone || nd.deg < 3 || rand() > R.spikes * Math.max(0.04, Math.min(3, 1 + gather * 2.4 * nd.dir.y))) continue;
     if (next[i].some((j) => nodes[j].tip)) continue;
@@ -1248,18 +1323,41 @@ function network(R: Recipe) {
     for (let i = 0; i < outerNodes; i++) {
       const nd = nodes[i];
       if (stems && !stems.has(i)) continue;
-      if (nd.gone || nd.tip || nd.deg < 3 || rand() > R.needles) continue;
-      const dir = nd.dir.clone().add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.22)).normalize(), long = rand();
-      nodes.push({ dir, s: nd.s, lift: R.reach * (0.3 + 1.1 * long * long + 0.25 * rand()), tip: true, gone: false, deg: 1 });
+      const roll = (k: number) => (steady ? lot(i, k) : rand());
+      if (nd.gone || nd.tip || nd.deg < 3 || roll(3) > R.needles) continue;
+      const dir = nd.dir.clone().add(new THREE.Vector3(roll(4) - 0.5, roll(5) - 0.5, roll(6) - 0.5).multiplyScalar(0.22)).normalize(), long = roll(7);
+      nodes.push({ dir, s: nd.s, lift: R.reach * (0.3 + 1.1 * long * long + 0.25 * roll(8)), tip: true, gone: false, deg: 1 });
       nd.deg++;
-      ribs.push({ a: i, b: nodes.length - 1, r: R.rib * (1.25 + 0.6 * rand()), l: -1, q: -1, cut: false });
+      ribs.push({ a: i, b: nodes.length - 1, r: R.rib * (1.25 + 0.6 * roll(9)), l: -1, q: -1, cut: false });
+    }
+  }
+
+  // thorns: a cone on a junction, broad where it stands and drawn to a point. The junctions with the least lots carry
+  // them first, so more thorns are added to those it had. A long one leans as it rises, and so is a horn.
+  if (R.thorns) {
+    const far = R.thorn ?? 0.5, stout = R.stout ?? 2.6, hook = R.hook ?? 0.3;
+    const stood: [number, number][] = [];
+    for (let i = 0; i < outerNodes; i++) {
+      const nd = nodes[i];
+      if (nd.gone || nd.tip || nd.at || nd.deg < 2 || (stems && !stems.has(i))) continue;
+      const k = lot(i, 11);
+      if (k <= R.thorns) stood.push([k, i]);
+    }
+    stood.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (const [, i] of stood) {
+      const nd = nodes[i], long = lot(i, 12), big = long * long;
+      const dir = nd.dir.clone().add(new THREE.Vector3(lot(i, 13) - 0.5, lot(i, 14) - 0.5, lot(i, 15) - 0.5).multiplyScalar(0.1 + 1.6 * hook * big)).normalize();
+      nodes.push({ dir, s: nd.s, lift: nd.lift + (far * (0.3 + 0.7 * big)) / lifts(shape, nd.dir), tip: true, gone: false, deg: 1 });
+      nd.deg++;
+      ribs.push({ a: i, b: nodes.length - 1, r: R.rib * stout * (0.65 + 0.75 * big), r2: R.rib * 0.3, whole: true, cone: true, seg: 7, l: -1, q: -1, cut: false });
     }
   }
 
   // struts between the two walls
   if (R.inner > 0 && net) {
+    const strutRand = run(2);
     for (let i = outerNodes; i < nodes.length; i++) {
-      if (nodes[i].gone || rand() > 0.16) continue;
+      if (nodes[i].gone || strutRand() > 0.16) continue;
       let best = -1, bd = -1;
       for (let j = 0; j < outerNodes; j++) {
         if (nodes[j].gone || nodes[j].tip) continue;
@@ -1273,7 +1371,7 @@ function network(R: Recipe) {
   // what a net may carry besides: the walls of its chambers, where it is wound; and sails
   const before = ribs.length;
   if (net && R.septa && R.form.coil) septate(R, shape, nodes, ribs);
-  if (net && R.wings) winged(R, rand, shape, nodes, ribs, outerNodes);
+  if (net && R.wings) winged(R, run(3), shape, nodes, ribs, outerNodes);
   if (net && R.valves && !shape.flat) valveRibs(R, rand, shape, nodes, ribs, outerRibs);
   if (rays) rayRibs(R, rand, shape, nodes, ribs, outerNodes, outerRibs, rays.slots, rays.first, rays.pores);
   for (let i = before; i < ribs.length; i++) { nodes[ribs[i].a].deg++; nodes[ribs[i].b].deg++; }
@@ -1328,7 +1426,7 @@ function lines(R: Recipe, nodes: Node[], ribs: Rib[]): Line[] {
       const t = i / m;
       d.copy(A.dir).lerp(B.dir, t).normalize();
       const s = A.s + (B.s - A.s) * t;
-      const wa = A.tip ? sway(1 - t) : 0, wb = B.tip ? sway(t) : 0;
+      const wa = A.tip ? sway(1 - t) : 0, wb = B.tip ? (e.cone ? Math.pow(t, 1.25) : sway(t)) : 0;
       // (a spine is drawn up in a curve; anything else that stands off the wall rises evenly from one end to the other)
       let lift = (A.tip ? A.lift * wa : A.lift * (1 - t)) + (B.tip ? B.lift * wb : B.lift * t);
       if (ra && rb) {
@@ -1364,7 +1462,7 @@ function lines(R: Recipe, nodes: Node[], ribs: Rib[]): Line[] {
       // (where a wound body is narrower its ribs are finer, and where it is wider, heavier: though never by as much)
       // (a needle, which stands alone, keeps more of its thickness to its point than a spine drawn up from several ribs: it has to be made)
       const thick = e.r + ((e.r2 ?? e.r) - e.r) * t;
-      L.r[i] = (e.whole ? thick : Math.max(thick * 0.45, thick - give)) * (1 - (needle ? 0.66 : 0.92) * drawn) * Math.min(1.3, Math.max(0.55, Math.pow(scale(d), 0.75)));
+      L.r[i] = (e.whole ? thick : Math.max(thick * 0.45, thick - give)) * (e.cone ? 1 : 1 - (needle ? 0.66 : 0.92) * drawn) * Math.min(1.3, Math.max(0.55, Math.pow(scale(d), 0.75)));
       L.fl[i] = e.f ?? (e.l < 0 ? 1 : R.flat + (1 - R.flat) * drawn);
     }
     // leaned about its own length: its flat side is turned, so one edge lies on the wall and the other stands off it

@@ -10,6 +10,7 @@
 // turns the lights; nothing else needs to know.
 
 import * as THREE from 'three';
+import { LUBDUB } from './pulse';
 
 export type Mode = 'room' | 'black' | 'xray';
 
@@ -95,6 +96,11 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
     // how far the body it belongs to is dead: where it was emptied from (in the body's own space) and how far that has gone,
     // 0 to 1; and how far this material shows it. Bone shows it half as much: it goes dull and chalky, and keeps its form (see `Body.dead`)
     uDead: { value: new THREE.Vector4(0, 0, 0, 0) }, uDeadK: { value: kind === 'bone' ? 0.5 : 1 },
+    // The beat of the body it belongs to (see pulse.ts: every material of a body shares the first three): which way it
+    // travels, where the body's middle is, and how the beat stands; and how far this material answers. Bone does not: it
+    // has no blood in it.
+    uPulse: { value: new THREE.Vector4(0, 0, 0, 0) }, uPulseB: { value: new THREE.Vector4(0, 0, 0, 0) }, uPulseC: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uPulseK: { value: kind === 'bone' ? 0 : 1 },
   };
   mat.userData.light = u;
   patch(mat, 'lit', (sh) => {
@@ -106,7 +112,7 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
       .replace('#include <project_vertex>', '#ifdef USE_INSTANCING\nvLtObj = (instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvLtObj = transformed;\n#endif\n#include <project_vertex>');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uBlack;\nuniform float uXray;\nuniform vec4 uFl;\nuniform vec4 uXr;\nuniform vec3 uMarkGlow;\nuniform float uMarkOwn;\n' +
-        'uniform float uThin;\nuniform float uVary;\nuniform vec4 uAil;\nuniform float uAilK;\nuniform float uVig;\nuniform float uPearl;\nuniform vec4 uStir;\nuniform vec2 uStirB;\nuniform float uStirK;\nuniform vec4 uGot;\nuniform vec4 uGotB;\nuniform vec4 uGotC;\nuniform vec3 uGotCol;\nuniform float uGotK;\nuniform float uLtTime;\nuniform vec4 uDead;\nuniform float uDeadK;\n' + (placed ? 'varying vec3 vLtObj;\n' : 'const vec3 vLtObj = vec3(0.0);\n') +
+        'uniform float uThin;\nuniform float uVary;\nuniform vec4 uAil;\nuniform float uAilK;\nuniform float uVig;\nuniform float uPearl;\nuniform vec4 uStir;\nuniform vec2 uStirB;\nuniform float uStirK;\nuniform vec4 uGot;\nuniform vec4 uGotB;\nuniform vec4 uGotC;\nuniform vec3 uGotCol;\nuniform float uGotK;\nuniform float uLtTime;\nuniform vec4 uDead;\nuniform float uDeadK;\nuniform vec4 uPulse;\nuniform vec4 uPulseB;\nuniform vec4 uPulseC;\nuniform float uPulseK;\n' + LUBDUB + '\n/* how far through a stroke of its heart it is here, 0 to 1 */\nfloat ltBeat = 0.0;\n' + (placed ? 'varying vec3 vLtObj;\n' : 'const vec3 vLtObj = vec3(0.0);\n') +
         '/* what is marked on it, 0 to 1: set by whatever draws its skin, read by the black light */\nfloat ltMark = 0.0;\n/* how far gone it is here, 0 to 1 */\nfloat ltAil = 0.0;\n' +
         '/* a number for the cell of its skin this point is in, where its skin has cells; and how far it is flushed just now, 0 to 1 */\nfloat ltCell = 0.0;\nfloat ltFlush = 0.0;\n' +
         '/* how far the other body\'s colour is in it here, how far that is its travelling edge, and how high a blister stands here: each 0 to 1 */\nfloat ltGot = 0.0;\nfloat ltEdge = 0.0;\nfloat ltBoil = 0.0;\n/* and how far it is glazed, clear, lit and bleached here */\nfloat ltGloss = 0.0;\nfloat ltClear = 0.0;\nfloat ltGlow = 0.0;\nfloat ltBleach = 0.0;\n/* how far it is dead here, 0 to 1 */\nfloat ltDead = 0.0;\n' +
@@ -120,7 +126,25 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
       // paleness runs outward through the body, with a ragged front, each cell of its skin in its own moment. Behind the
       // front the colour comes back deeper than it was, and gives a little light; and over some seconds that passes too.
       // (it is done after the skin is drawn, so that what is marked on the skin pales and flushes with the rest)
-      .replace('#include <roughnessmap_fragment>', 'if (uStir.w >= 0.0 && uStirB.x * uStirK > 0.0) {\n' +
+      // Its heart beats, and the beat is seen in its colour as it passes: where a stroke is, the blood is up, and each
+      // colour is turned a little way round toward amber, by the shorter way, and lightened: violet toward rose, teal
+      // toward green and yellow, red toward orange. It is turned, not mixed with another, so a body of three colours is
+      // still three colours; none is turned past amber, and what is amber already only lightens.
+      // (it is done after the skin is drawn, so that what is marked on the skin warms with the rest)
+      .replace('#include <roughnessmap_fragment>', 'if (uPulseC.y * uPulseK > 0.0) { vec3 plP = vLtObj - uPulseB.xyz;\n' +
+        '  ltBeat = plBeat(uPulseC.x - dot(plP, uPulse.xyz) - uPulse.w * length(plP) - uPulseB.w) * uPulseC.y * uPulseK;\n' +
+        '  const vec3 plK = vec3(0.57735), plW = vec3(0.6809, 0.0498, -0.7307);\n' +
+        '  float plL = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), plG = dot(diffuseColor.rgb, plK);\n' +
+        '  vec3 plH = diffuseColor.rgb - plK * plG; float plN = length(plH);\n' +
+        '  if (plN > 0.0001) { plH /= plN;\n' +
+        // (how far round it is from amber, and which way; a colour straight across from amber has no shorter way, and is left)
+        '    float plCo = dot(plH, plW), plTo = atan(dot(cross(plH, plW), plK), plCo), plMost = uPulseC.z * ltBeat * smoothstep(0.0, 0.3, 1.0 + plCo);\n' +
+        '    float plA = clamp(plTo, -plMost, plMost), plC = cos(plA), plS = sin(plA);\n' +
+        '    vec3 plT = max(vec3(0.0), diffuseColor.rgb * plC + cross(plK, diffuseColor.rgb) * plS + plK * plG * (1.0 - plC));\n' +
+        // (turned, it is as light as it was: a blue turned toward rose would otherwise come out far brighter than it went in)
+        '    diffuseColor.rgb = plT * min(1.6, plL / max(0.02, dot(plT, vec3(0.3, 0.55, 0.15)))); }\n' +
+        '  diffuseColor.rgb *= 1.0 + uPulseC.w * ltBeat; }\n' +
+        'if (uStir.w >= 0.0 && uStirB.x * uStirK > 0.0) {\n' +
         '  float ltD = distance(vLtObj, uStir.xyz) / uStirB.y;\n' +
         '  float ltRag = sin(vLtObj.x * 9.0 + 1.0) * sin(vLtObj.y * 8.0 + 2.0) * sin(vLtObj.z * 8.5) + 0.5 * sin(vLtObj.x * 23.0) * sin(vLtObj.y * 21.0 + 1.0) * sin(vLtObj.z * 19.0);\n' +
         '  float ltT = uStir.w - (ltD + 0.1 * ltRag) / 0.85 - 0.3 * ltCell;\n' +
@@ -204,7 +228,7 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
         '    float ltB = smoothstep(0.25, 0.6, sin(vLtObj.x * 44.0 + 3.0 * ltR) * sin(vLtObj.y * 41.0) * sin(vLtObj.z * 47.0));\n' +
         '    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(ltG) * vec3(0.6, 0.66, 0.5), vec3(0.1, 0.13, 0.09), 0.25 + 0.6 * ltB), ltAil * 0.9); } }')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' +
-        'totalEmissiveRadiance += diffuseColor.rgb * ltFlush * 0.16;\n' +
+        'totalEmissiveRadiance += diffuseColor.rgb * (ltFlush * 0.16 + ltBeat * 0.09 * (1.0 - uBlack));\n' +
         // What it took shows in its light too. The edge of it, as it travels, gives a little light in any lamp, and so does a
         // blister. Where a charge came in, the body is lit in the giver's colour, in bands that run out from where it came.
         // And under black light all of it is seen outright: it glows in the other body's colour as far as that has gone

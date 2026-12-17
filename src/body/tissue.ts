@@ -12,6 +12,10 @@
 // its vessels stay drawn, and between them the deeper body shows, with what is adrift in the
 // fluid between the two. Touched, it draws back from the touch, and the drawing back travels
 // through it and passes.
+//
+// And it has a heart (see pulse.ts). Lying back, each of its bladders swells a little on the beat and sinks again, one
+// after another, from the one behind its first port round to the far side: so the body is never still, and never all
+// of it moving at once. A cap that stands out through a port throbs with it.
 
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -20,6 +24,7 @@ import { noise3, rng } from './rng';
 import { lit, patch } from './light';
 import { atRest, skinned, type Dress } from './skin';
 import { normalsInto } from './normals';
+import type { Pulse } from './pulse';
 
 export interface Chamber {
   /** the direction of the port it is anchored to */
@@ -73,7 +78,7 @@ const DEEP = new THREE.Color(0x5e150f), OUT = new THREE.Color(0xf0875a), PEARL =
 /** The colours bladders are given when none are asked for: the ones at the ports first, then the ones between. */
 const TINTS = [0xc8553a, 0xd9963a, 0x7c3f72, 0xb44a63];
 
-export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress?: Dress): Tissue {
+export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress?: Dress, heart?: Pulse): Tissue {
   const base = new THREE.IcosahedronGeometry(1, 56);
   base.deleteAttribute('uv');
   base.deleteAttribute('normal');
@@ -194,6 +199,22 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
     cap[v] = Math.sqrt(1 - (1 - t) * (1 - t));
     dome[v] = Math.min(wide, 0.36) * cap[v] * (ports.includes(under[v]) ? 1.05 : 0.85);
     lean[v] = dome[v] * (1 - t);
+  }
+  // Its heart. The beat starts behind its first port and crosses the body from there. Each bladder takes it whole, as
+  // late as its own middle is: its crown rises, and the creases where it meets its neighbours do not, so it is seen
+  // to swell. No point rises further than there is room for under the wall it lies behind.
+  const lateSac = new Float32Array(sacs.length), swell = new Float32Array(sacs.length), rise = new Float32Array(n), out0 = new THREE.Vector3();
+  let lateMid = 0;
+  if (heart) {
+    const p = new THREE.Vector3(), seats: number[] = [];
+    // (where it lies: a scatter of points over it, as it is lying back)
+    for (let v = 0; v < n; v += 97) { form.put(p.set(dirs[v * 3], dirs[v * 3 + 1], dirs[v * 3 + 2]), wallR[v] * rest[v], out0); seats.push(out0.x, out0.y, out0.z); }
+    heart.seat(seats);
+    if (K > 0) { form.put(chambers[0].dir, form.radius(chambers[0].dir), p); heart.aim(p.x, p.y, p.z); }
+    sacs.forEach((q, i) => { form.put(q, form.radius(q) * lying, p); lateSac[i] = heart.late(p.x, p.y, p.z); });
+    lateMid = heart.spread / 2;
+    const roof = (R.inner > 0 ? R.inner : underside) - 0.02;
+    for (let v = 0; v < n; v++) rise[v] = Math.max(0, Math.min(0.1 * lying, 0.85 * (roof - rest[v]))) * sac[v];
   }
 
   const colour = new Float32Array(n * 3);
@@ -372,16 +393,17 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
     },
     step(dt, secs) {
       // what was pressed in is held a while, then let go, quickly at the last
-      want *= Math.exp(-dt / (want > 0.3 ? 6 : 0.55));
+      want *= Math.exp(-dt / (want > 0.3 ? 6 : 1));
       if (want < tissue.hold) want = tissue.hold;
-      held += (want - held) * (1 - Math.exp(-dt / (want > held ? 0.8 : 0.35)));
+      held += (want - held) * (1 - Math.exp(-dt / (want > held ? 0.8 : 0.7)));
       let left = held;
       for (let i = 0; i < K; i++) {
         const c = chambers[(lead + i) % K];
         const target = Math.min(1.05, left / c.size);
         left = Math.max(0, left - target * c.size);
         for (let s = 0, h = dt / 4; s < 4; s++) {
-          c.vel += (c.pace * c.pace * (target - c.fill) - 2 * 0.52 * c.pace * c.vel) * h;
+          // (it comes to what it is given and settles there: it goes a little past, once, and does not shake)
+          c.vel += (c.pace * c.pace * (target - c.fill) - 2 * 0.8 * c.pace * c.vel) * h;
           c.fill += c.vel * h;
         }
       }
@@ -391,6 +413,7 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
       const shut = stirAge >= 0 && stirAge < 3;
       open += ((shut ? 0 : tissue.bloom) - open) * (1 - Math.exp(-dt / (shut ? 0.7 : tissue.bloom > open ? 2.6 : 4.5)));
       const base = tissue.pressure * 0.3;
+      if (heart) for (let i = 0; i < swell.length; i++) swell[i] = heart.beat(lateSac[i]);
       for (let v = 0; v < n; v++) {
         let f = 0;
         for (let k = 0; k < K; k++) {
@@ -406,14 +429,14 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
           if (ts > 0) { drawn = stirPow * Math.exp(-0.3 * far) * sm(0, 0.14, ts) * (1 - sm(0.5, 3.4, ts)); f *= 1 - drawn; }
         }
         const x = dirs[v * 3], y = dirs[v * 3 + 1], z = dirs[v * 3 + 2];
-        const breath = 0.012 * Math.sin(secs * 0.9 + x * 3.1 + y * 2.3 + z * 2.7);
+        const breath = 0.012 * Math.sin(secs * 0.9 + x * 3.1 + y * 2.3 + z * 2.7), beat = swell[own[v]], up = rise[v] * beat;
         let rho: number, b = 0, a = 0;
         if (f <= 0) {
-          rho = rest[v] * (1 + 0.25 * Math.max(-0.4, f)) + breath;
+          rho = rest[v] * (1 + 0.25 * Math.max(-0.4, f)) + breath + up;
         } else {
           a = sm(0, 0.5, f);
           b = f > 1 ? 1 + (f - 1) * 0.8 : sm(0.35, 1, f);
-          rho = rest[v] + breath * (1 - a) + a * (underside - rest[v]) + b * dome[v];
+          rho = rest[v] + (breath + up) * (1 - a) + a * (underside - rest[v]) + b * dome[v] * (1 + 0.06 * beat);
         }
         rho *= 1 - 0.15 * drawn;
         // above the wall a cap spreads wider than the opening it came through
@@ -440,6 +463,8 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
       geo.getAttribute('normal').needsUpdate = true;
       // (what is inside it is there once it is its full size, or nearly)
       deep.visible = drift.visible = tissue.size > 0.94;
+      // (the deeper body is the heart itself: it beats a moment before the skin over it does)
+      if (heart) deep.scale.setScalar(1 + 0.045 * heart.beat(lateMid - 0.12));
       // what is adrift in it keeps between the deeper body and the skin, wherever the skin is just now, and is never quite still
       for (let i = 0; i < DRIFT && drift.visible; i++) {
         const o = under0[i] * 3, g = i * 3, t = depth[i] + 0.08 * Math.sin(secs * 0.31 + own0[i]);

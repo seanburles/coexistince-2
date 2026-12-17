@@ -1,0 +1,188 @@
+// What a maker asks for in the Creator, beside what a place gives and what chance settles.
+//
+// A body is still made from a place: its weather and its ground decide what they always
+// decided, and chance throws for its build. A design is laid over that. Its pushes are
+// amounts: each adds more of one thing to the body that was thrown, by degrees, and none
+// of them throws again. Its nudges move a figure the place gave, a little either way. And
+// a few things may be set outright (its shape and its wall by name, the kind of inner
+// body, what the bone is made of, its hue). Whatever the maker left alone is the place's
+// and chance's, as it was. Every body says which was which.
+
+import type { ArmKind } from '../body/arms';
+import type { FinishName } from '../body/bone';
+import type { Inner } from '../stage/stage';
+
+/** How much of each character the skeleton is given, 0 to 1. At 0 it is as its place and chance made it; more is more of the one thing, by degrees. */
+export interface Push {
+  /** wound as a shell is: bent, then a horn, then a spire */
+  shell: number;
+  /** wrung about its length as it grew: wall, folds, beads, limbs and sails all turn */
+  twist: number;
+  /** drawn out */
+  long: number;
+  /** pressed flat */
+  flat: number;
+  /** drawn into beads along its length */
+  bulbs: number;
+  /** limbs standing out from it */
+  limbs: number;
+  /** spines drawn up from its net, and then needles: fine things */
+  spiky: number;
+  /** thorns: solid cones on a broad foot, few and short, then many, then long and leaning as horns do */
+  thorny: number;
+  /** open work: more and smaller cells on finer ribs */
+  lacy: number;
+  /** closed over: ribs broadened until the cells are pores; seams closed */
+  armour: number;
+  /** sails standing from it */
+  finned: number;
+}
+
+/** Figures moved by hand, each from -1 to 1 about what the place gave. At 0 the figure is left where it was. */
+export interface Nudge {
+  size: number;
+  folds: number;
+  /** (from before these were pushes of their own: still read, no longer offered) */
+  length?: number;
+  twist?: number;
+  /** how open it is: an open end, more ports */
+  open: number;
+  /** how heavy its ribs are */
+  thick: number;
+}
+
+/** What reaches out from its soft body, by hand: each from -1 (none of what its place gave) through 0 (as given) to 1 (far more). Arms are added only: 0 to 1. */
+export interface Grow {
+  /** its fine hairs */
+  hairs: number;
+  /** vines that leave through its pores and weave over its ribs */
+  vines: number;
+  /** threads that hang from its ribs */
+  threads: number;
+  /** arms from its soft body, out through its skeleton: how many */
+  arms: number;
+  /** its arms: shorter or longer than their kind is, and finer or fatter. Each from -1 to 1, and neither moves the other */
+  armLong: number;
+  armThick: number;
+}
+
+/** How it carries itself among others, each from -1 to 1. */
+export interface Temper {
+  /** -1 shy: it keeps off and offers nothing unasked. 1 aggressive: it hunts, and takes */
+  bold: number;
+  /** -1 fragile: more things harm it. 1 robust: nothing does */
+  hardy: number;
+}
+
+/** A reading something on the body answers to as it is shown: a measure, at a place. */
+export interface Bind { place: string; measure: string }
+
+/** What of a design goes into the making of the body itself. */
+export interface Hand {
+  push?: Partial<Push>;
+  nudge?: Partial<Nudge>;
+  /** left out or null: as its place gives */
+  inner?: Inner | null;
+  bone?: FinishName | null;
+  /** degrees round the wheel; null, as the warmth of its month gives */
+  hue?: number | null;
+  grow?: Partial<Grow>;
+  /** which kind its arms are. Left out or null: the kind its life grows (see `ARM_OF`) */
+  arm?: ArmKind | null;
+  /** its shape and its wall, by name, with no throw for either. Left out: as its place threw */
+  pick?: { shape?: string; wall?: string };
+}
+
+export interface Design extends Hand {
+  /** the place whose weather and ground make it, and which of the bodies that place could make it is */
+  place: string;
+  turn: number;
+  push: Push;
+  nudge: Nudge;
+  grow: Grow;
+  inner: Inner | null;
+  bone: FinishName | null;
+  hue: number | null;
+  temper: Temper;
+  /** what its body swells and shrinks by, and what its hairs, vines and threads reach out by. Null: nothing */
+  mass: Bind | null;
+  reach: Bind | null;
+  /** its skeleton was made before there was a dashboard: it is kept as it is, and not grown again from the above */
+  frozen?: boolean;
+  /** the weather it was made from, and when that was read: with the rest, the same body can be made again */
+  weather?: Record<string, number | null> | null;
+  read?: string;
+}
+
+/** The pushes, in the order they are offered: those that move its shape, then those that move its wall. */
+export const PUSHES: { key: keyof Push; name: string; of: 'shape' | 'wall'; says: string }[] = [
+  { key: 'shell', name: 'Wound', of: 'shape', says: 'Bent, then a horn, then a spire wound round and round' },
+  { key: 'twist', name: 'Twisted', of: 'shape', says: 'Wrung as it grew: wall, folds, beads, limbs and sails all turn' },
+  { key: 'long', name: 'Long', of: 'shape', says: 'Drawn out along its length' },
+  { key: 'flat', name: 'Flat', of: 'shape', says: 'Pressed down toward a disc' },
+  { key: 'bulbs', name: 'Bulbed', of: 'shape', says: 'Drawn into beads, with necks between them' },
+  { key: 'limbs', name: 'Limbed', of: 'shape', says: 'Limbs stand out from it every way' },
+  { key: 'spiky', name: 'Spiky', of: 'wall', says: 'Fine spines drawn up from its net, more and longer; then needles' },
+  { key: 'thorny', name: 'Thorny', of: 'wall', says: 'Solid cones on a broad foot: a few thorns, then many, then long leaning horns' },
+  { key: 'lacy', name: 'Lacy', of: 'wall', says: 'More and smaller cells on finer ribs' },
+  { key: 'armour', name: 'Armoured', of: 'wall', says: 'Closed over: ribs broaden until the cells are pores' },
+  { key: 'finned', name: 'Finned', of: 'wall', says: 'Sails grow from it' },
+];
+
+export const NUDGES: { key: keyof Nudge; name: string; less: string; more: string }[] = [
+  { key: 'size', name: 'Size', less: 'Smaller', more: 'Larger' },
+  { key: 'folds', name: 'Folds', less: 'Smooth', more: 'Folded' },
+  { key: 'open', name: 'Openness', less: 'Closed', more: 'Open' },
+  { key: 'thick', name: 'Ribs', less: 'Fine', more: 'Heavy' },
+];
+
+/** The shapes and walls that may be named, with a word for each. A kind of inner body has only some of them: see `Creature.shapes`. */
+export const SHAPES: Record<string, string> = {
+  plain: 'Plain', spindle: 'Spindle', star: 'Star', disc: 'Disc', cup: 'Cup', gourd: 'Gourd', beads: 'String of beads', crescent: 'Crescent', screw: 'Screw', lump: 'Lump', lopsided: 'Lopsided',
+  horn: 'Horn', spire: 'Spire', coil: 'Chambered coil', pleated: 'Pleated fan', pillbox: 'Pillbox', dollar: 'Sand dollar',
+  dome: 'Dome', clover: 'Clover', wheel: 'Wheel', boat: 'Boat', sleeve: 'Sleeve', sickle: 'Sickle', bulb: 'Bulb', wrung: 'Wrung',
+};
+export const WALLS: Record<string, string> = { net: 'Net', urchin: 'Needles', hooped: 'Hoops', slatted: 'Slats', plated: 'Plates', scaled: 'Scales', banded: 'Bands', winged: 'Sails', bladed: 'Blades' };
+
+const PUSH0: Push = { shell: 0, twist: 0, long: 0, flat: 0, bulbs: 0, limbs: 0, spiky: 0, thorny: 0, lacy: 0, armour: 0, finned: 0 };
+const NUDGE0: Nudge = { size: 0, folds: 0, open: 0, thick: 0 };
+const GROW0: Grow = { hairs: 0, vines: 0, threads: 0, arms: 0, armLong: 0, armThick: 0 };
+/** What its place may have given it, of which a maker asks for more or fewer. */
+export const GROWS: { key: 'hairs' | 'vines' | 'threads'; name: string; less: string; more: string; one: string; many: string }[] = [
+  { key: 'hairs', name: 'Hairs', less: 'None', more: 'Thick, long', one: 'hair', many: 'hairs' },
+  { key: 'vines', name: 'Vines', less: 'None', more: 'Many, heavy', one: 'vine', many: 'vines' },
+  { key: 'threads', name: 'Threads', less: 'None', more: 'A curtain', one: 'thread', many: 'threads' },
+];
+/** How its arms may be moved from what their kind is. */
+export const ARM_WEIGHTS: { key: 'armLong' | 'armThick'; name: string; less: string; more: string }[] = [
+  { key: 'armLong', name: 'Length', less: 'Short', more: 'Long' },
+  { key: 'armThick', name: 'Thickness', less: 'Fine', more: 'Fat' },
+];
+/** The kinds of arm, with a word for each. */
+export const ARMS: Record<ArmKind, { name: string; one: string; says: string }> = {
+  tendril: { name: 'Tendrils', one: 'tendril', says: 'Long and fine, with lit knots along them. They give light of their own, in beats that travel from root to tip' },
+  tentacle: { name: 'Tentacles', one: 'tentacle', says: 'Muscle: thick at the root, drawn to a point and curled at the end, with two rows of cups down the inside of the curl' },
+  club: { name: 'Clubs', one: 'club', says: 'Fingers that keep their width and end in a knob' },
+};
+/** The kind of arm each life grows, where the maker has not said: muscle grows tentacles, jelly and a core grow tendrils, a mantle and a ferrofluid grow clubs. */
+export const ARM_OF: Record<Inner, ArmKind> = { chambers: 'tentacle', strands: 'tendril', core: 'tendril', mantle: 'club', ferro: 'club', none: 'club' };
+/** A design read from where it was kept, with whatever it was kept without (it may be older than a push) at nothing. */
+export const whole = (d: Design): Design => ({
+  ...d, push: { ...PUSH0, ...d.push }, nudge: { ...NUDGE0, ...d.nudge }, grow: { ...GROW0, ...d.grow },
+  // (a body kept before arms had kinds had clubs, whatever its life: it keeps them)
+  arm: d.arm === undefined ? ((d.grow?.arms ?? 0) > 0 ? 'club' : null) : d.arm,
+});
+
+export const plain = (place: string, turn: number): Design => ({
+  place, turn,
+  push: { ...PUSH0 },
+  nudge: { ...NUDGE0 },
+  grow: { ...GROW0 },
+  inner: null, bone: null, hue: null, arm: null,
+  temper: { bold: 0, hardy: 0 },
+  mass: null, reach: null,
+});
+
+/** true where the maker has asked anything of the body's making at all */
+export const asked = (h: Hand | null | undefined): boolean =>
+  !!h && (Object.values(h.push ?? {}).some((v) => (v ?? 0) > 0) || Object.values(h.nudge ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || !!h.inner || !!h.bone || typeof h.hue === 'number' || Object.values(h.grow ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || !!h.pick?.shape || !!h.pick?.wall);

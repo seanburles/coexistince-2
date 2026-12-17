@@ -1,0 +1,44 @@
+---
+// The frame of the dashboard: the makers' side of the work. The same room, type and one
+// peach mark as the public pages, with a bar of its own.
+import '@fontsource/cormorant-garamond/400.css';
+import '@fontsource/cormorant-garamond/400-italic.css';
+import '@fontsource-variable/dm-sans';
+import '@fontsource/dm-mono/400.css';
+import '../styles/site.css';
+import '../styles/dash.css';
+
+interface Props { title: string; here?: 'animals' | 'creator' }
+const { title, here } = Astro.props;
+const maker = Astro.locals.maker;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0e0e0f" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>{title} · COEXISTENCE dashboard</title>
+  </head>
+  <body class="dash">
+    <header class="dbar">
+      <a class="brand" href="/dashboard" aria-label="COEXISTENCE dashboard, home">COEXISTENCE <span>Dashboard</span></a>
+      <nav aria-label="Dashboard">
+        <a href="/dashboard" aria-current={here === 'animals' ? 'page' : undefined}>Animals</a>
+        <a href="/dashboard/creator" aria-current={here === 'creator' ? 'page' : undefined}>Creator</a>
+        <a href="/specimens">The site</a>
+      </nav>
+      <div class="who">
+        {maker?.open
+          ? <span class="meta quiet" title="No makers are named on this machine, so the dashboard stands open here. On the site it is shut until they are.">Open · this machine only</span>
+          : <span class="meta quiet">{maker?.name}</span>}
+        {!maker?.open && <form method="post" action="/api/dashboard/out"><button class="meta quiet out">Sign out</button></form>}
+      </div>
+    </header>
+    <slot />
+  </body>
+</html>

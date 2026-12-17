@@ -6,6 +6,9 @@
 // One strand can be put out through the pore at its tip, to touch another body. What it
 // takes from that body comes in as beads of the other's colour, runs to the hub, and
 // spreads into the other strands, each in its own time.
+//
+// The knot is its heart (see pulse.ts). It swells on the beat, and the beat goes out along every strand from there as
+// a slight thickening that travels to the tip: so the strands are seen to carry something even when no bead is on them.
 
 import * as THREE from 'three';
 import { former, type Recipe, type Wall } from './shell';
@@ -13,6 +16,7 @@ import type { Skin } from './tissue';
 import { noise3, rng } from './rng';
 import { lit, patch } from './light';
 import { atRest, skinned, type Dress } from './skin';
+import type { Pulse } from './pulse';
 
 export interface Strands {
   mesh: THREE.Mesh;
@@ -69,7 +73,7 @@ const sm = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number, dress?: Dress): Strands {
+export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number, dress?: Dress, heart?: Pulse): Strands {
   const GEL = gel === undefined ? PEARL : new THREE.Color(gel), GLINT = GEL.clone().lerp(new THREE.Color(0xffffff), 0.6);
   const CORE = core === undefined ? GEL : new THREE.Color(core);
   const form = former(R.form, R.seed);
@@ -157,6 +161,13 @@ export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number, 
     tubes.push({ rings: TWIG, at: 0, beads: [], parent: k, from, path, nodes: [0.6], wait: 0, lag: 0 });
   });
 
+  // Its heart is the knot: the beat starts there, in the middle, and goes outward along every strand at once.
+  if (heart) {
+    const seats: number[] = [], at = new THREE.Vector3();
+    for (const t of tubes) for (const s of [0, 0, 1]) { t.path(s, at); seats.push(at.x, at.y, at.z); }
+    heart.seat(seats);
+    heart.outward();
+  }
   // the buffers: every tube's rings, then the knot at the hub
   let rings = 0;
   for (const t of tubes) { t.at = rings; rings += t.rings; }
@@ -233,7 +244,8 @@ export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number, 
   const mids = new Float32Array(Math.max(RINGS, TWIG) * 3);
   const P = new THREE.Vector3(), T = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Vector3();
   const thick = 0.05;
-  let knotSwell = 0;
+  // (how far the knot is swollen by what has come home to it, and how far it is still to swell: it takes a bead in over a moment, not in one frame)
+  let knotSwell = 0, knotTo = 0;
 
   strands.step = (dt, secs) => {
     pulled *= Math.exp(-dt / 1.5);
@@ -246,7 +258,7 @@ export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number, 
       const want = order === 0 ? Math.min(1, strands.taken / 0.4) : Math.min(1, Math.max(0, (strands.taken - 0.3 - 0.14 * (order - 1)) / 0.45));
       tubes[k].lag += (want - tubes[k].lag) * (1 - Math.exp(-dt / (1.2 + order * 1.4)));
     }
-    knotSwell *= Math.exp(-dt / 0.9);
+    knotSwell += (knotTo - knotSwell) * (1 - Math.exp(-dt / 0.16)); knotTo *= Math.exp(-dt / 0.9);
 
     tubes.forEach((t, ti) => {
       const branch = t.parent >= 0;
@@ -270,7 +282,7 @@ export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number, 
         if (b.s > len) { b.arrived?.(); t.beads.splice(i, 1); }
         else if (b.s < 0.02) {
           if (b.other) strands.taken = Math.min(1, strands.taken + b.vol);
-          knotSwell = Math.min(1, knotSwell + 0.5 * b.vol);
+          knotTo = Math.min(1, knotTo + 0.5 * b.vol);
           t.beads.splice(i, 1);
         }
       }
@@ -299,7 +311,8 @@ export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number, 
         // beads, and the other body's tissue where it has come
         let swell = 0, foreign = 0, glint = 0;
         for (const b of t.beads) {
-          const g = Math.exp(-(((s - b.s) / 0.045) ** 2)) * b.vol;
+          // (a bead gathers as it sets out and is taken in as it arrives: it is never there, or gone, all at once)
+          const g = Math.exp(-(((s - b.s) / 0.045) ** 2)) * b.vol * sm(0.02, 0.14, b.s) * sm(len + 0.005, len - 0.06, b.s);
           swell += g;
           if (b.other) foreign += g; else glint += g;
         }
@@ -309,6 +322,8 @@ export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number, 
         // (where the other's tissue lies, the strand keeps the other's slow pulse, each strand a little behind the last)
         r *= 1 + 1.25 * swell + patch * (0.35 + 0.3 * Math.sin(secs * 1.5 - s * 5 - ti * 1.3));
         r += 0.0012 * Math.sin(secs * 1.1 + s * 9 + ti);
+        // the beat, going out along it
+        if (heart) r *= 1 + 0.2 * heart.beat(heart.late(mids[i * 3], mids[i * 3 + 1], mids[i * 3 + 2]));
 
         const w = Math.min(1, Math.max(foreign, patch * 0.85)), gl = Math.min(1, glint * 0.7);
         const cr = GEL.r + (GLINT.r - GEL.r) * gl, cg = GEL.g + (GLINT.g - GEL.g) * gl, cb = GEL.b + (GLINT.b - GEL.b) * gl;
@@ -323,7 +338,7 @@ export function growStrands(R: Recipe, wall: Wall, core?: number, gel?: number, 
     });
 
     // the core: a lobed organ of its own colour where the strands meet, which takes a beat when a bead comes home
-    const kr = thick * 3.1 * (1 + 0.3 * knotSwell + 0.05 * Math.sin(secs * 1.3)), kw = Math.min(0.7, strands.taken * 1.2), lit = 1 + 0.9 * knotSwell;
+    const kr = thick * 3.1 * (1 + 0.3 * knotSwell + (heart ? 0.14 * heart.beat(0) : 0.05 * Math.sin(secs * 1.3))), kw = Math.min(0.7, strands.taken * 1.2), lit = 1 + 0.9 * knotSwell;
     for (let v = 0; v < knotN; v++) {
       const o = (rings * SIDES + v) * 3, x = knotDirs[v * 3], y = knotDirs[v * 3 + 1], z = knotDirs[v * 3 + 2];
       const lump = 1 + 0.34 * noise3(x * 1.3 + 4, y * 1.3 + 4, z * 1.3 + 4, R.seed + 5);

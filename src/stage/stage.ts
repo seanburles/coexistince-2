@@ -14,11 +14,13 @@ import { growShellAside } from '../body/grow';
 import { growTissue, type Tissue } from '../body/tissue';
 import { growStrands, type Strands } from '../body/strands';
 import { growBoils, growCilia, growFungus, growMist, growNuclei, growSuckers, growVines, weave, type Extra, type FungusForm } from '../body/elements';
+import { growArms, type ArmKind } from '../body/arms';
 import { SKINS, type Dress, type SkinName } from '../body/skin';
 import { LIGHT, TOUCH, redress, setMode, type Mode } from '../body/light';
 import { growFlow, type Flow, type Stuff } from '../body/flow';
 import { growCore, growFerro, growMantle, type Soft } from '../body/soft';
 import { noise3, rng } from '../body/rng';
+import { BEAT, pulse, type Pulse } from '../body/pulse';
 
 /** The colours and smaller things an inner body is given. A body with no look is one plain colour. */
 export interface Look {
@@ -47,17 +49,21 @@ export type Levels = Partial<Record<By, number>>;
 export type Inner = 'chambers' | 'strands' | 'mantle' | 'core' | 'ferro' | 'none';
 
 export interface Element {
-  kind: 'nuclei' | 'cilia' | 'fungus' | 'vines' | 'drape' | 'mist' | 'suckers';
+  kind: 'nuclei' | 'cilia' | 'fungus' | 'vines' | 'drape' | 'mist' | 'suckers' | 'arms';
   /** what it is rooted in: a part of the inner body, the bone itself, or under the wall */
   on: 'creases' | 'crowns' | 'nodes' | 'core' | 'edge' | 'sheet' | 'shell' | 'wall' | 'air';
   colour: string;
   /** a second colour, for the tips of hairs and vines */
   tip?: string;
   count: number;
-  /** a nucleus's or a cap's width, a hair's length, or a vine's thickness, as a part of the body's size */
+  /** a nucleus's or a cap's width, a hair's or an arm's length, or a vine's thickness, as a part of the body's size */
   size: number;
-  /** how fat a hair is, as a part of its length */
+  /** how fat a hair is, as a part of its length; how thick an arm is where it leaves the body, as a part of the body's size */
   thick?: number;
+  /** on arms: which kind they are (see src/body/arms.ts) */
+  arm?: ArmKind;
+  /** how far out it is at the least, 0 to 1, however its reading stands: what a maker gave it by hand is never drawn back to nothing */
+  least?: number;
   /** on a fungus: the kind of fruiting body. Left out, caps on stalks */
   form?: FungusForm;
   /** on a hair: a band of this colour below its tip, a bead at its tip, rings along it */
@@ -102,6 +108,8 @@ export interface Body {
   tint: THREE.Color;
   /** what moves inside it, shown under the X-ray */
   flow: Flow;
+  /** its heart: the one time that everything soft on it keeps (see src/body/pulse.ts) */
+  pulse: Pulse;
   /** grow it from nothing, where it stands: the lattice from its lowest junction outward, then its life inside, then the small things */
   sprout(): void;
   /** true while it is growing so */
@@ -128,6 +136,19 @@ export interface Body {
    * some seconds.
    */
   dead: number;
+  /**
+   * How far its soft parts are swollen or shrunk by a reading it answers to while it is shown: 0 where that reading
+   * usually stands, 1 at the most it has lately been, -1 at the least. Above 0 a body of chambers stands out through
+   * every pore of its wall, and any other kind swells; below 0 it is drawn back inside its bone. Null, as it is unless
+   * set: it answers to nothing so, and blooms in its own time.
+   */
+  swell: number | null;
+  /** how far its hairs, vines and threads are out, 0 to 1, where they answer to a reading of their own. Null: each grows by what it always grew by */
+  reach: number | null;
+  /** how many seconds its fullness takes to follow what it is set to: 5 unless set */
+  follow: number;
+  /** A shock, as hard as `power` (0..1): its soft parts start out through its bone and fall back within a second or two. An earthquake does this. */
+  jolt(power?: number): void;
   /** Begin again as it was before anything happened to it: nothing taken, nothing ailing, alive. (Call `sprout` to grow it anew.) */
   renew(): void;
   /**
@@ -192,21 +213,26 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     const marks = look.marks ?? look.gel ?? pale;
     return { skin, second, vein: marks, pale, glow: look.marks ?? `#${new THREE.Color(marks).offsetHSL(0, 0.4, 0).getHexString()}` };
   })();
-  const tissue = kind === 'chambers' ? growTissue(recipe, shell.wall, look.tints?.map(hex), dress) : null;
-  const strands = inner === 'strands' ? growStrands(recipe, shell.wall, look.core ? hex(look.core) : undefined, look.gel ? hex(look.gel) : undefined, dress) : null;
+  // Its heart (see pulse.ts): made before anything soft is, so that all of it is grown already knowing how late the
+  // beat is where it lies. The inner body says where the beat starts.
+  const heart = pulse({ centre: shell.geometry.boundingSphere!.center, radius: shell.geometry.boundingSphere!.radius, start: recipe.seed });
+  const tissue = kind === 'chambers' ? growTissue(recipe, shell.wall, look.tints?.map(hex), dress, heart) : null;
+  const strands = inner === 'strands' ? growStrands(recipe, shell.wall, look.core ? hex(look.core) : undefined, look.gel ? hex(look.gel) : undefined, dress, heart) : null;
   if (tissue) {
     tissue.mesh.frustumCulled = false;
     group.add(tissue.mesh);
   }
   if (strands) group.add(strands.mesh);
   const tints = look.tints?.map(hex);
-  const soft = inner === 'mantle' ? growMantle(recipe, shell.wall, tints && tints.length >= 4 ? tints : [0x7a4fc0, 0x5a3aa8, 0x4fc4b8, 0xf08a4b], new THREE.Vector3(...(look.seam ?? [0.45, 0, 1])), dress)
-    : inner === 'core' ? growCore(recipe, shell.wall, tints && tints.length >= 2 ? tints : [0x3d2f8f, 0xbfe6e2], dress)
-    : inner === 'ferro' ? growFerro(recipe, shell.wall, tints && tints.length >= 2 ? tints : [0x4a5a8c, 0x9fd0ff]) : null;
+  const soft = inner === 'mantle' ? growMantle(recipe, shell.wall, tints && tints.length >= 4 ? tints : [0x7a4fc0, 0x5a3aa8, 0x4fc4b8, 0xf08a4b], new THREE.Vector3(...(look.seam ?? [0.45, 0, 1])), dress, heart)
+    : inner === 'core' ? growCore(recipe, shell.wall, tints && tints.length >= 2 ? tints : [0x3d2f8f, 0xbfe6e2], dress, heart)
+    : inner === 'ferro' ? growFerro(recipe, shell.wall, tints && tints.length >= 2 ? tints : [0x4a5a8c, 0x9fd0ff], heart) : null;
   if (soft) group.add(soft.mesh);
   const form = former(recipe.form, recipe.seed);
   const b = shell.geometry.boundingSphere!;
-  const extras: Extra[] = [], grows: { extra: Extra; by: By }[] = [], onBone = new Set<Extra>(), airy = new Set<Extra>();
+  const extras: Extra[] = [], grows: { extra: Extra; by: By }[] = [], onBone = new Set<Extra>(), airy = new Set<Extra>(), tendrils = new Set<Extra>();
+  // (what has a least it is out by: a level of nothing is that least, and a level of 1 is all of it)
+  const floor = new Map<Extra, number>(), raised = (x: Extra, level: number) => { const f = floor.get(x) ?? 0; return f + (1 - f) * level; };
   // how far each small thing would be grown were the body neither fed nor ailing
   const wants = new Map<Extra, number>();
 
@@ -246,7 +272,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       extra = growMist((d, s, out) => form.place(d, s, 0, out), e.size, hex(e.colour), LITE ? Math.round(e.count / 2) : e.count, seed);
     } else if (e.kind === 'drape') {
       const spots = boneSpots(e.count, seed, e.size * 0.12, true);
-      if (spots.length > 0) extra = growCilia({ pos: bonePos, normals: () => boneNor }, spots, hex(e.colour), e.size, seed, { tip: e.tip ? hex(e.tip) : undefined, thick: e.thick ?? 0.03, hang: 1 });
+      if (spots.length > 0) extra = growCilia({ pos: bonePos, normals: () => boneNor }, spots, hex(e.colour), e.size, seed, { tip: e.tip ? hex(e.tip) : undefined, thick: e.thick ?? 0.03, hang: 1, heart });
     } else if (e.kind === 'vines') {
       const pick = rng(seed), routes: THREE.Vector3[][] = [];
       const second = shell.wall.depth > 0 ? { cells: shell.wall.inner, depth: shell.wall.depth } : null;
@@ -259,7 +285,8 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
         routes.push(route);
         k++;
       }
-      if (routes.length > 0) extra = growVines(routes, hex(e.colour), hex(e.tip ?? e.colour), e.size, seed);
+      // (the fourth point of a route is the first that lies over a rib: see `weave`)
+      if (routes.length > 0) extra = growVines(routes, hex(e.colour), hex(e.tip ?? e.colour), e.size, seed, routes.map(() => 3), heart);
     } else {
       let skin = null, spots: number[] = [], wave: number[] | undefined;
       if (e.on === 'shell') {
@@ -269,7 +296,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       } else if (tissue && (e.on === 'creases' || e.on === 'crowns')) {
         tissue.step(0, 0);
         skin = tissue.skin;
-        spots = tissue.spots(e.on, e.count, seed, e.kind === 'nuclei' || e.kind === 'suckers' ? e.size * 2.4 : e.kind === 'fungus' ? e.size * 0.8 : e.size * (e.bead ? 0.5 : 0.22));
+        spots = tissue.spots(e.on, e.count, seed, e.kind === 'arms' ? 0.34 : e.kind === 'nuclei' || e.kind === 'suckers' ? e.size * 2.4 : e.kind === 'fungus' ? e.size * 0.8 : e.size * (e.bead ? 0.5 : 0.22));
       } else if (strands && (e.on === 'nodes' || e.on === 'core')) {
         skin = strands.skin;
         spots = strands.spots(e.on, e.count, seed);
@@ -279,15 +306,18 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
         if (e.on === 'edge') wave = spots.map((v) => soft.phase(v));
       }
       if (!skin || spots.length === 0) return null;
-      extra = e.kind === 'nuclei' ? growNuclei(skin, spots, hex(e.colour), e.size, seed)
-        : e.kind === 'fungus' ? growFungus(skin, spots, hex(e.colour), e.size, seed, e.form)
-        : e.kind === 'suckers' ? growSuckers(skin, spots, hex(e.colour), e.size, seed, e.tip ? hex(e.tip) : undefined)
-        : growCilia(skin, spots, hex(e.colour), e.size, seed, { tip: e.tip ? hex(e.tip) : undefined, thick: e.thick, wave, band: e.band ? hex(e.band) : undefined, bead: e.bead, ringed: e.ringed });
+      extra = e.kind === 'arms' ? growArms(skin, spots, seed, { kind: e.arm ?? 'club', colour: hex(e.colour), tip: hex(e.tip ?? e.colour), length: e.size, thick: e.thick ?? e.size * 0.08, wave, cups: LITE ? 20 : 44, heart })
+        : e.kind === 'nuclei' ? growNuclei(skin, spots, hex(e.colour), e.size, seed, heart)
+        : e.kind === 'fungus' ? growFungus(skin, spots, hex(e.colour), e.size, seed, e.form, heart)
+        : e.kind === 'suckers' ? growSuckers(skin, spots, hex(e.colour), e.size, seed, e.tip ? hex(e.tip) : undefined, heart)
+        : growCilia(skin, spots, hex(e.colour), e.size, seed, { tip: e.tip ? hex(e.tip) : undefined, thick: e.thick, wave, band: e.band ? hex(e.band) : undefined, bead: e.bead, ringed: e.ringed, heart });
     }
     if (!extra) return null;
     if (e.kind === 'fungus' && e.on === 'shell') fruiting[fruiting.length - 1].extra = extra;
     wants.set(extra, e.kind === 'mist' ? extra.grow : 1);
     if (e.by) grows.push({ extra, by: e.by });
+    if (e.kind === 'cilia' || e.kind === 'vines' || e.kind === 'drape' || e.kind === 'arms') tendrils.add(extra);
+    if (e.least) floor.set(extra, Math.min(1, Math.max(0, e.least)));
     if (e.on === 'shell' || e.on === 'air') onBone.add(extra);
     // what hangs in the air about a clear skeleton is drawn after it, so the skeleton still stands in front of what is behind it
     if (e.on === 'air') { airy.add(extra); if (clear) extra.mesh.renderOrder = 12; }
@@ -305,6 +335,8 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
   // (how much has come in all told, which is how far it has gone; then each thing it has done; and how long each lasts, in seconds)
   // how full its soft parts are, and how far it is dead, as they are shown (see `Body.girth` and `Body.dead`)
   let girth = 1, gone = 0;
+  // a shock: how far it has started out, and how far it is still to (see `Body.jolt`)
+  let kick = 0, kickTo = 0;
   const deadAt = new THREE.Vector4(0, 0, 0, 0);
   const GOT = ['dose', 'stain', 'boil', 'spent', 'gloss', 'clear', 'glow', 'bleach'] as const;
   const LASTS = { dose: 300, stain: 260, boil: 110, spent: 140, gloss: 170, clear: 240, glow: 150, bleach: 280 };
@@ -319,8 +351,10 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       // (a blister is itself what was done to the body: nothing more is done to it)
       if (u?.uGot && !m!.userData.plain) { u.uGot.value = gotAt; u.uGotB.value = gotHow; u.uGotC.value = gotDid; u.uGotCol.value = gotCol; }
       if (u?.uDead) u.uDead.value = deadAt;
+      if (u?.uPulse) { u.uPulse.value = heart.uniforms.way; u.uPulseB.value = heart.uniforms.mid; u.uPulseC.value = heart.uniforms.now; }
     });
-    for (const x of onBone) x.mesh.traverse((o) => { const u = ((o as THREE.Mesh).material as THREE.Material | undefined)?.userData?.light; if (u?.uStirK) u.uStirK.value = 0; });
+    // (nor does the blood come up in it: it sways in the body's time, and keeps its own colour)
+    for (const x of onBone) x.mesh.traverse((o) => { const u = ((o as THREE.Mesh).material as THREE.Material | undefined)?.userData?.light; if (u?.uStirK) { u.uStirK.value = 0; u.uPulseK.value = 0; } });
   };
   told();
   // its second state, where it has one: now and then it blooms, by how damp the air is, holds so, and lets go
@@ -377,8 +411,8 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
   const wound = !!recipe.form.coil && !strands;
   const sized = (s = full) => {
     full = s;
-    const small = age >= 0 && age <= SMALL, to = wound ? 1 : Math.max(1e-3, s * breath * girth);
-    if (wound) { const z = Math.max(0.02, s * breath * girth); if (tissue) tissue.size = z; if (soft) soft.size = z; }
+    const small = age >= 0 && age <= SMALL, to = wound ? 1 : Math.max(1e-3, s * breath * girth * (1 + kick));
+    if (wound) { const z = Math.max(0.02, s * breath * girth * (1 + kick)); if (tissue) tissue.size = z; if (soft) soft.size = z; }
     for (const m of inners) put(m, to);
     for (const x of extras) put(x.mesh, small ? 1e-3 : onBone.has(x) ? 1 : to);
   };
@@ -403,9 +437,10 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     return us;
   };
   const self: Body = {
-    kind, flow, tint: growing.colour.value, sprouting: false, growth: null, vigour: 0, ail: 0, girth: 1, dead: 0,
+    kind, flow, pulse: heart, tint: growing.colour.value, sprouting: false, growth: null, vigour: 0, ail: 0, girth: 1, dead: 0, swell: null, reach: null, follow: 5,
+    jolt(power = 1) { if (age < 0 && gone < 0.5) { kickTo = Math.max(kickTo, 0.26 * Math.min(1, Math.max(0, power))); tissue?.press(0.6 + 0.4 * power); soft?.stroke(0.5 + 0.5 * power); heart.race(0.5 * power); } },
     renew() {
-      self.vigour = self.ail = self.dead = 0; self.girth = 1;
+      self.vigour = self.ail = self.dead = 0; self.girth = 1; kick = kickTo = 0;
       ailing = fed = gone = 0; girth = 1;
       deadAt.w = 0;
       for (const k of GOT) got[k] = shown[k] = 0;
@@ -438,6 +473,8 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       tissue?.flinch(at, power, b.radius);
       soft?.stroke(0.85 * power);
       strands?.flinch(power);
+      // (and its heart goes faster for a while)
+      heart.race(0.7 * power);
       // (a body in bloom shuts; and it is a while before it opens again)
       bloomFor = 0; bloomIn = Math.max(bloomIn, 9);
     },
@@ -493,9 +530,15 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       const a = self.ail < 0.004 ? 0 : self.ail, v = Math.abs(self.vigour) < 0.004 ? 0 : self.vigour;
       // it withers, or swells, or dies, over some seconds: never in one frame
       const was0 = gone, girth0 = girth;
-      girth += (self.girth - girth) * (1 - Math.exp(-dt / 5));
+      // (a reading it answers to swells it or draws it in, over what it already is: a body of chambers swells little, and comes out through its pores instead)
+      const aim = self.girth * (self.swell === null ? 1 : 1 + (self.swell < 0 ? 0.36 : tissue ? 0.07 : 0.24) * Math.min(1, Math.max(-1, self.swell)));
+      girth += (aim - girth) * (1 - Math.exp(-dt / Math.max(0.3, self.follow)));
       gone += (self.dead - gone) * (1 - Math.exp(-dt / 4));
-      if (Math.abs(self.girth - girth) < 0.001) girth = self.girth;
+      if (Math.abs(aim - girth) < 0.001) girth = aim;
+      // (a shock goes out in a few frames and comes back over a second: fast, but never in one frame)
+      const kick0 = kick;
+      if (kickTo > 0.002 || kick > 0.002) { kick += (kickTo - kick) * (1 - Math.exp(-dt / 0.07)); kickTo *= Math.exp(-dt / 0.55); } else kick = kickTo = 0;
+      if (kick !== kick0 && age < 0) sized();
       if (Math.abs(self.dead - gone) < 0.002) gone = self.dead;
       if (girth !== girth0 && age < 0) sized();
       if (gone !== was0) {
@@ -513,6 +556,14 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
         for (const x of extras) x.grow = Math.min(1, Math.max(0.05, (wants.get(x) ?? 1) * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.8 * gone);
       }
       if (stirred.w >= 0 && (stirred.w += dt) > 8) stirred.w = -1;
+      // Its heart. It beats faster by whatever already sets the pace of the body it is in: rain for a body of chambers,
+      // wind for a mantle or a ferrofluid, the moon for a core, how hard its gel is running for one of strands. It beats
+      // faster and shallower where it ails; and as it dies it slows, and stops. A body with nothing soft in it has none.
+      {
+        const quick = tissue ? 0.85 + 0.4 * tissue.pressure : soft ? 0.72 + 0.28 * Math.min(2, soft.pace) : strands ? 0.85 + 0.3 * Math.min(1, Math.abs(strands.flow)) : 1;
+        heart.rate = CALM ? 0 : BEAT * quick * (1 + 0.35 * ailing) * (1 - 0.7 * gone);
+        heart.depth = CALM || kind === 'none' ? 0 : (1 - 0.3 * ailing) * (1 - gone);
+      }
       // what it took wears off, each thing in its own time: a blister first, and last the other's colour goes out of it
       let any = 0;
       // (and whatever a body had taken in goes out of it as it dies: a dead thing holds no one's colour, and nothing on it is wet)
@@ -530,7 +581,10 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       } else if (gotAny) { for (const k of GOT) got[k] = shown[k] = 0; gotHow.set(0, 0, 0, b.radius); gotDid.set(0, 0, 0, 0); gotAny = false; if (boils) boils.grow = 0; }
       if (boils && part === 'whole' && age < 0) boils.step(dt, secs);
       // blooming: seldom and a little in dry air, often and fully in damp. Not while it grows, nor while it holds a lobe out to another
-      if (tissue && !CALM) {
+      if (tissue && self.swell !== null) {
+        // (it answers to a reading: it stands out through its pores as far as that reading is above its usual level, and no further)
+        tissue.bloom = age >= 0 || tissue.hold > 0 || gone > 0.05 ? 0 : Math.max(0, Math.min(1, self.swell));
+      } else if (tissue && !CALM) {
         if (age >= 0 || tissue.hold > 0 || gone > 0.05) { tissue.bloom = 0; bloomFor = 0; bloomIn = Math.max(bloomIn, 6); }
         else if (bloomFor > 0) { if ((bloomFor -= dt) <= 0) { tissue.bloom = 0; bloomIn = 30 - 14 * dampNow + 8 * Math.random(); } }
         else if ((bloomIn -= dt) <= 0) { tissue.bloom = 0.55 + 0.45 * dampNow; bloomFor = 9 + 5 * dampNow + 3 * Math.random(); }
@@ -553,7 +607,10 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     radius: b.radius,
     feed(levels) {
       if (levels.damp !== undefined) dampNow = levels.damp;
-      for (const g of grows) { const l = levels[g.by]; if (l !== undefined) { wants.set(g.extra, l); g.extra.grow = Math.min(1, Math.max(0.05, l * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.8 * gone); } }
+      const out = self.reach;
+      for (const g of grows) { const at = out !== null && tendrils.has(g.extra) ? undefined : levels[g.by]; if (at !== undefined) { const l = raised(g.extra, at); wants.set(g.extra, l); g.extra.grow = Math.min(1, Math.max(0.05, l * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.8 * gone); } }
+      // (its hairs, vines and threads, where they answer to a reading of their own)
+      if (out !== null) for (const x of tendrils) { const l = raised(x, out); wants.set(x, l); x.grow = Math.min(1, Math.max(0.05, l * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.8 * gone); }
       if (soft?.kind === 'mantle') {
         if (levels.damp !== undefined) soft.hold = levels.damp;
         if (levels.wind !== undefined) soft.pace = 0.5 + 1.8 * levels.wind;
@@ -1050,6 +1107,7 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
       secs += dt;
       drift.uTime.value = secs;
       for (const b of bodies) {
+        b.pulse.step(dt);
         if (b.tissue?.mesh.visible) b.tissue.step(dt, secs);
         if (b.strands?.mesh.visible) b.strands.step(dt, secs);
         if (b.soft?.mesh.visible) b.soft.step(dt, secs);

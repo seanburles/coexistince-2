@@ -6,6 +6,8 @@ import Reading from '../../components/Reading.astro';
 import Lights from '../../components/Lights.astro';
 import { STUFF } from '../../body/flow';
 import { READS } from '../../signals/drive';
+import { MEASURES } from '../../signals/bind';
+import world from '../../data/places.json';
 
 export async function getStaticPaths() {
   const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
@@ -15,11 +17,20 @@ const { e, next } = Astro.props;
 const d = e.data;
 const second = ({ rain: 'rainWeek', tide: 'tideTrend', humidity: 'wind' } as Record<string, string>)[d.reading];
 const alive = d.inner !== 'none';
+// A body made in the dashboard lives by the weather of the place it was made from, and answers to what its maker bound
+// it to there: its body to one reading, its tendrils to another. One from before the dashboard keeps the park's.
+const design = d.design ?? null;
+const home = design && !design.frozen ? world.places.find((p) => p.id === design.place) ?? null : null;
+const bound = (['mass', 'reach'] as const).flatMap((c) => {
+  const b = design?.[c], m = b ? MEASURES.find((x) => x.id === b.measure) : null;
+  return b && m ? [{ c, m }] : [];
+});
 ---
 
-<Site title={d.name} description={d.action} bare>
+<Site title={d.name} description={d.action} image={{ src: `/stills/${e.id}.jpg`, width: 1220, height: 1000, alt: `${d.name}: ${d.exoskeleton}` }} bare>
   <main id="viewer">
-    <section class="stage" id="stage" data-carries={d.carries} data-recipe={JSON.stringify(d.recipe)} data-look={JSON.stringify(d.look)} data-inner={d.inner} data-answers={d.reading} data-slug={e.id} data-view={d.view?.join(',')}>
+    <section class="stage" id="stage" data-carries={d.carries} data-recipe={JSON.stringify(d.recipe)} data-look={JSON.stringify(d.look)} data-inner={d.inner} data-answers={d.reading} data-slug={e.id} data-view={d.view?.join(',')}
+      data-home={home ? JSON.stringify(home) : undefined} data-binds={bound.length > 0 ? JSON.stringify({ mass: design!.mass ?? null, reach: design!.reach ?? null }) : undefined}>
       <img class="still" src={`/stills/${e.id}.jpg`} alt={`${d.name}: ${d.exoskeleton}`} />
       <canvas aria-label={`${d.name}, turning. Drag to turn it, scroll to come closer.`}></canvas>
       <p class="meta quiet growing">Growing the shell…</p>
@@ -50,21 +61,41 @@ const alive = d.inner !== 'none';
         <div><dt class="meta quiet">What it is responding to</dt><dd>{d.response}</dd></div>
       </dl>
 
-      <section class="live" aria-label="The reading it answers to, now">
-        <Reading id={READS[d.reading][0]} />
-        {second && <Reading id={second} trace={false} />}
-        <div class="drive" data-drive={d.reading}>
-          <p class="meta quiet"><span data-r="drive-name">Response</span> · simulated by the work</p>
-          <p class="amount"><span data-r="drive-value">—</span><span class="rail"><i data-r="drive-bar"></i></span></p>
-          <p class="soft" data-r="drive-says"></p>
-        </div>
-      </section>
+      {bound.length > 0 ? (
+        <section class="live" aria-label="What it answers to, now">
+          {bound.map(({ c, m }) => (
+            <div class="bound" data-own={c}>
+              <p class="meta whose">{c === 'mass' ? 'Its body answers to' : 'Its tendrils answer to'}</p>
+              <Reading id={m.id} />
+              {m.event ? (
+                <p class="soft">Every earthquake of magnitude 2.5 or more, anywhere on Earth, is a shock to it: it starts out through its skeleton and falls back, harder the greater the earthquake was. Most hours there are one or two.</p>
+              ) : (
+                <div class="drive">
+                  <p class="meta quiet">Against its usual level · simulated by the work</p>
+                  <p class="amount"><span data-r="stand-value">—</span><span class="rail mid"><i data-r="stand-bar"></i></span></p>
+                  <p class="soft" data-r="stand-says"></p>
+                </div>
+              )}
+            </div>
+          ))}
+        </section>
+      ) : (
+        <section class="live" aria-label="The reading it answers to, now" data-own={home ? 'home' : undefined}>
+          <Reading id={READS[d.reading][0]} />
+          {second && <Reading id={second} trace={false} />}
+          <div class="drive" data-drive={d.reading}>
+            <p class="meta quiet"><span data-r="drive-name">Response</span> · simulated by the work</p>
+            <p class="amount"><span data-r="drive-value">—</span><span class="rail"><i data-r="drive-bar"></i></span></p>
+            <p class="soft" data-r="drive-says"></p>
+          </div>
+        </section>
+      )}
 
       <div class="meet">
         <p class="meta quiet">In the exhibition</p>
         <p>{d.encounter}</p>
         <p class="meta quiet">Carries {STUFF[d.carries].name.toLowerCase()} · short of {d.needs.map((n) => STUFF[n].name.toLowerCase()).join(' and ')}</p>
-        <p class="links"><a class="second" href="/exhibition">Enter Exhibition</a>{d.kind && <a class="second" href={`/creator?place=${d.from}&build=${d.kind}`}>Grow another of its kind</a>}<a class="second" href={`/specimens/${next.id}`}>Next: {next.data.name}</a></p>
+        <p class="links">{alive && <a class="second" href={`/specimens?meet=${e.id}`}>Choose who it meets</a>}<a class="second" href="/exhibition">Enter Exhibition</a><a class="second" href={`/specimens/${next.id}`}>Next: {next.data.name}</a></p>
       </div>
     </aside>
   </main>
@@ -94,6 +125,13 @@ const alive = d.inner !== 'none';
   .drive .amount { display: flex; align-items: center; gap: 1rem; font: 400 2rem/1 var(--display); margin: 0.3rem 0 0.5rem; }
   .rail { flex: 1; height: 2px; background: var(--edge); border-radius: 2px; }
   .rail i { display: block; height: 100%; width: 0; background: var(--peach); border-radius: 2px; transition: width 1.2s; }
+  /* a reading against its usual level: the middle of the rail is where it usually stands */
+  .rail.mid { position: relative; }
+  .rail.mid::after { content: ''; position: absolute; left: 50%; top: -5px; width: 1px; height: 12px; background: var(--soft); opacity: 0.6; }
+  .rail.mid i { position: absolute; left: 50%; top: 0; transition: width 1.2s, left 1.2s; }
+  .bound { display: grid; gap: 0.9rem; }
+  .bound + .bound { padding-top: 1.5rem; border-top: 1px solid var(--edge); }
+  .whose { color: var(--peach); margin-bottom: -0.3rem; }
   .meet { display: grid; gap: 0.5rem; color: var(--soft); }
   .links { display: flex; gap: 1.6rem; flex-wrap: wrap; }
   .links .second { padding: 0.7rem 0; }
@@ -115,12 +153,16 @@ const alive = d.inner !== 'none';
   import { liveByPressure, liveByTremor, recipeOf } from '../../stage/life';
   import { anyone, individual } from '../../model/individual';
   import type { Recipe } from '../../body/shell';
-  import { followSignals } from '../../signals/read';
+  import { again as keepHearing, followSignals } from '../../signals/read';
   import { showSignals } from '../../signals/show';
   import { drive, levels, type Reading } from '../../signals/drive';
   import { carried, showCarried, wireLights } from '../../stage/lights';
   import type { Stuff } from '../../body/flow';
   import type { Signals } from '../../signals/types';
+  import { fullness, hearPlace, liveByBinding, pressureBy, standSays, type Binds } from '../../stage/bound';
+  import type { Place } from '../../model/creature';
+  import { levelsAt, weatherOf } from '../../signals/weather';
+  import type { Levels } from '../../stage/stage';
 
   const host = document.getElementById('stage')!;
   const answers = host.dataset.answers as Reading;
@@ -128,8 +170,40 @@ const alive = d.inner !== 'none';
   if (capture) document.body.classList.add('capture');
 
   let signals: Signals | null = null;
-  followSignals((s) => { signals = s; showSignals(s); });
-  addEventListener('resize', () => signals && showSignals(signals));
+  // (what it is bound to that is asked of the whole world is read again when the world's readings come)
+  let again: (() => void) | null = null;
+  followSignals((s) => { signals = s; showSignals(s); again?.(); });
+
+  // A body made in the dashboard lives by its own place, and not by the park: its weather is asked for here.
+  const home = host.dataset.home ? (JSON.parse(host.dataset.home) as Place) : null;
+  const binds = host.dataset.binds ? (JSON.parse(host.dataset.binds) as Binds) : null;
+  let mine: Signals | null = null, lived: Levels | null = null;
+  if (home) {
+    const hear = async () => {
+      const s = await hearPlace(home.id), w = weatherOf(s);
+      if (!s) return;
+      mine = s;
+      if (w) lived = levelsAt(home, w);
+      showSignals(s, document, 'home');
+    };
+    keepHearing(hear);
+  }
+  /** the levels it grows by: its own place's, if it was made from one; the park's otherwise */
+  const lv = (): Levels | null => (home ? lived : signals ? levels(signals) : null);
+  /** how what it answers to stands, where it is shown beside the body */
+  const tellBound = (all: import('../../stage/bound').Told[]) => {
+    for (const t of all) {
+      const box = document.querySelector<HTMLElement>(`.bound[data-own="${t.channel}"]`);
+      if (!box) continue;
+      if (t.from) showSignals(t.from, box, t.channel);
+      const st = standSays(t), bar = box.querySelector<HTMLElement>('[data-r="stand-bar"]');
+      box.querySelectorAll('[data-r="stand-value"]').forEach((n) => (n.textContent = st.value));
+      box.querySelectorAll('[data-r="stand-says"]').forEach((n) => (n.textContent = st.says));
+      if (bar) { bar.style.left = `${st.z >= 0 ? 50 : 50 + st.z * 50}%`; bar.style.width = `${Math.abs(st.z) * 50}%`; }
+    }
+  };
+  let told: import('../../stage/bound').Told[] = [];
+  addEventListener('resize', () => { if (signals) showSignals(signals); if (mine) showSignals(mine, document, 'home'); tellBound(told); });
 
   let stage: Stage | null = null, body: Body | null = null;
   try {
@@ -154,16 +228,23 @@ const alive = d.inner !== 'none';
       ? new THREE.Vector3(...host.dataset.view.split(',').map(Number))
       : body.mark.clone().setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.75).setY(0.28);
     st.face(side);
-    liveByPressure(st, body, () => (signals && drive(answers, signals)?.value) || 0.25, capture ? 0.2 : 2.5);
-    if (answers === 'quake') liveByTremor(st, body, () => (signals && drive(answers, signals)?.value) || 0);
+    // what its maker bound it to: its body swells and draws in by one reading, its tendrils reach by another (a still is of it at rest)
+    const live = capture ? null : liveByBinding(st, body, binds, () => signals, (all) => { told = all; tellBound(all); });
+    if (live) again = () => void live.read();
+    const massNow = () => live?.now.mass?.st ?? null;
+    /** how much it has of what it carries, 0 to 1: by what its body is bound to, or by the reading it has always answered to */
+    const has = () => { const m = massNow() ?? live?.now.reach?.st; const from = home ? mine : signals; return m ? fullness(m) : from ? drive(answers, from)?.value : undefined; };
+    liveByPressure(st, body, () => (home ? pressureBy(lived ?? {}, massNow()) : has() || 0.25), capture ? 0.2 : 2.5);
+    if (answers === 'quake' && !binds) liveByTremor(st, body, () => (signals && drive(answers, signals)?.value) || 0);
     // whatever grows by a reading is told how the reading stands
     const grown = body;
-    st.each(() => { if (signals) grown.feed(levels(signals)); });
+    st.each(() => { const l = lv(); if (l) grown.feed(l); });
     // what moves inside it, for the X-ray: most of all what it carries, by the reading it answers to
     const carries = host.dataset.carries as Stuff;
     st.each(() => {
-      if (!signals) return;
-      const moving = carried(levels(signals)), own = drive(answers, signals)?.value;
+      const l = lv();
+      if (!l) return;
+      const moving = carried(l), own = has();
       for (const k in moving) if (k !== carries) moving[k as Stuff] *= 0.35;
       if (own !== undefined) moving[carries] = 0.25 + 0.7 * own;
       grown.flow.levels = moving;
@@ -171,7 +252,7 @@ const alive = d.inner !== 'none';
     });
     // strands carry their gel the way the tide is going
     const gel = body.strands;
-    if (gel) st.each(() => { const dr = signals && drive(answers, signals); if (dr) gel.flow = dr.value * 2 - 1; });
+    if (gel) st.each(() => { const own = home && !massNow() ? lived?.wet : has(); if (own !== undefined) gel.flow = own * 2 - 1; });
     host.classList.add('grown');
     if (capture) setTimeout(() => Object.assign(window, { __ready: true }), 3200);
 

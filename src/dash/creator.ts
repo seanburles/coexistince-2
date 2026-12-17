@@ -1,0 +1,718 @@
+// The Creator's working (its page is pages/dashboard/creator.astro).
+//
+// One body is on the stage. It is made from a place and its weather, as a body always was,
+// with what the maker has asked laid over that (see model/design.ts). The weather it was
+// made from is kept with it, so the same body can be made again whatever the weather does
+// after. Two things on it may each answer to a reading of their own while it is shown
+// (see signals/bind.ts), and what really led up to now can be played back quickly.
+
+import * as THREE from 'three';
+import { createStage, growBody, type Body, type Inner, type Levels, type Look, type Stage } from '../stage/stage';
+import { creature, hueName, levelsAt, type Creature, type Place, type Weather } from '../model/creature';
+import { plain, whole, ARM_OF, ARMS, GROWS, SHAPES, WALLS, type Bind, type Design, type Grow, type Nudge, type Push } from '../model/design';
+import type { ArmKind } from '../body/arms';
+import { FINISHES } from '../body/bone';
+import { toLch } from '../body/colour';
+import type { Recipe } from '../body/shell';
+import { carried, showCarried, wireLights } from '../stage/lights';
+import { clock } from '../signals/read';
+import { about, measure, sampleFor, shock, standing, type Measure, type Standing } from '../signals/bind';
+import { download, inspect, toSTL } from '../export/stl';
+import type { Sample, Signals } from '../signals/types';
+import { weatherOf } from '../signals/weather';
+import world from '../data/places.json';
+import { heardAs, spotName } from '../signals/spots';
+import { wireAtlas } from './atlas';
+
+type Stuff = 'water' | 'food' | 'charge' | 'spores';
+type Reach = 'strand' | 'vines' | 'drop' | 'swarm';
+type WordKey = 'signal' | 'action' | 'innerName' | 'exoskeleton' | 'innerBody' | 'response' | 'encounter';
+type Words = Record<WordKey, string>;
+interface Shown { recipe: Recipe; inner: Inner; look: Look; scale: number; build: string; cross?: [string, string] }
+interface Life { carries: Stuff; needs: Stuff[]; harmed: Stuff[]; reaches: Reach; hunts: boolean; gives?: unknown }
+interface Kept { id: string; name: string; updated: string; specimen?: string; publishedAt?: string; from?: string; design: Design; body: Shown; life: Life; words: Words; reading: string; view?: [number, number, number] }
+
+const places = world.places as Place[];
+const placeOf = (id: string) => places.find((p) => p.id === id) ?? places[0];
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const all = <T extends HTMLElement = HTMLElement>(q: string, root: ParentNode = document) => [...root.querySelectorAll<T>(q)];
+const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+const list = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
+const fresh = () => 1 + Math.floor(Math.random() * 99990);
+const query = new URLSearchParams(location.search);
+const host = $('stage');
+
+// --- what is being made ---
+// (`?turn=` asks for one body of the place by its number, so the same one can be looked at twice)
+let design: Design = plain(placeOf(query.get('place') ?? '').id, Math.floor(Number(query.get('turn'))) > 0 ? Math.floor(Number(query.get('turn'))) : fresh());
+let shown: Shown | null = null, made: Creature | null = null, body: Body | null = null, kept: Kept | null = null;
+let weather: Weather | null = null, readAt: string | null = null;
+let life: Life = { carries: 'water', needs: ['food', 'charge'], harmed: [], reaches: 'drop', hunts: false };
+const words: Words = { signal: '', action: '', innerName: '', exoskeleton: '', innerBody: '', response: '', encounter: '' };
+/** what the maker has written or chosen themself: it is not written over */
+const own = new Set<string>();
+let dirty = false, asked = 0, mm = 120, levels: Levels = {}, wait = 3, faced = false;
+/** what the last look over its skeleton found: one closed piece, or not. Null while it has not been looked over */
+let printable: boolean | null = null;
+
+// --- the page says what it has done ---
+let hide = 0;
+const tell = (text: string, bad = false) => {
+  const say = $('say');
+  say.textContent = text; say.classList.toggle('bad', bad); say.classList.add('on');
+  clearTimeout(hide);
+  hide = window.setTimeout(() => say.classList.remove('on'), bad ? 6500 : 2800);
+};
+const api = async (url: string, method = 'GET', body?: unknown) => {
+  const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+  const got = await r.json().catch(() => ({}));
+  if (r.status === 401) { location.href = `/login?to=${encodeURIComponent(location.pathname + location.search)}`; throw new Error('Sign in first.'); }
+  if (!r.ok) throw new Error(got.error ?? 'It could not be done.');
+  return got;
+};
+function status() {
+  const el = $('status');
+  const at = kept ? new Date(kept.updated).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '';
+  el.textContent = !kept ? 'Not saved' : `${dirty ? 'Changed since it was saved' : `Saved ${at}`}${kept.specimen ? ` · published as ${kept.specimen}` : ' · not published'}`;
+  el.classList.toggle('on', dirty || !kept);
+  $<HTMLButtonElement>('publish').textContent = kept?.specimen ? 'Publish again' : 'Publish';
+}
+const touch = () => { dirty = true; status(); };
+// (a working aid, ?still, leaves without asking: it is how the page is looked over by a machine)
+addEventListener('beforeunload', (e) => { if (dirty && shown && !query.has('still')) e.preventDefault(); });
+
+// --- the stage ---
+let stage: Stage | null = null;
+try {
+  stage = createStage(host.querySelector('canvas')!, { motes: true, turn: true });
+} catch {
+  host.querySelector('.growing')!.textContent = 'This device cannot draw the body.';
+  host.querySelector<HTMLElement>('.under')!.hidden = true;
+}
+if (stage) wireLights(stage);
+
+// --- readings: each place's, and the world's, asked for when wanted and kept ten minutes ---
+const heard = new Map<string, { at: number; s: Signals | null }>();
+let globe: Signals | null = null, quakeSeen: string | null = null;
+async function hear(id: string, again = false): Promise<Signals | null> {
+  const had = heard.get(id);
+  if (had && !again && Date.now() - had.at < 540000) return had.s;
+  try {
+    const r = await fetch(`/api/place/${id}.json`, { signal: AbortSignal.timeout(12000) });
+    const s = r.ok ? ((await r.json()) as Signals) : null;
+    heard.set(id, { at: Date.now(), s: s ?? had?.s ?? null });
+  } catch {
+    heard.set(id, { at: Date.now() - 480000, s: had?.s ?? null });
+  }
+  return heard.get(id)!.s;
+}
+async function hearWorld() {
+  try {
+    const r = await fetch('/api/signals.json');
+    if (!r.ok) return;
+    globe = (await r.json()) as Signals;
+    const q = globe.samples.quake;
+    // an earthquake that has happened since the page last looked is a shock to a body that answers to them
+    if (q?.event && quakeSeen !== null && q.event !== quakeSeen && answersToQuakes() && !play) { body?.jolt(shock(q.value)); said(`Earthquake · ${q.text} · ${q.note ?? ''}`, 9); }
+    if (q?.event) quakeSeen = q.event;
+  } catch { /* the next asking may fare better */ }
+}
+
+// --- what it answers to while it is shown ---
+type Channel = 'mass' | 'reach';
+const stands: Record<Channel, { m: Measure; st: Standing | null; sample: Sample | undefined } | null> = { mass: null, reach: null };
+let play: { t: number; dur: number; next: number } | null = null;
+let shook = { at: 0, text: '', left: 0 };
+const answersToQuakes = () => design.mass?.measure === 'quake' || design.reach?.measure === 'quake';
+/** where a channel's reading stands just now: as it is, or as it was at this point of what is being played back */
+function zOf(c: Channel): { z: number; v: number; t: number } | null {
+  const s = stands[c];
+  if (!s?.st) return null;
+  const st = s.st;
+  if (!play) return { z: st.z, v: st.value, t: Date.parse(st.sample.valid) };
+  const tr = st.trace, t = tr[0][0] + play.t * (tr.at(-1)![0] - tr[0][0]);
+  let i = 0;
+  while (i + 2 < tr.length && tr[i + 1][0] < t) i++;
+  const f = clamp((t - tr[i][0]) / Math.max(1, tr[i + 1][0] - tr[i][0])), v = tr[i][1] + (tr[i + 1][1] - tr[i][1]) * f;
+  return { z: about(v, st.mean, st.low, st.high, s.m.least), v, t };
+}
+
+let eventFor = 0;
+function said(text: string, secs = 6) { $('event').textContent = text; eventFor = secs; }
+
+stage?.each((dt) => {
+  // (a maker's room is always lit as by day: a picture taken here is not darker for being taken at night)
+  stage!.exposure += (1.05 - stage!.exposure) * (1 - Math.exp(-dt / 1.5));
+  if (eventFor > 0 && !play && (eventFor -= dt) <= 0) $('event').textContent = '';
+  if (!body) return;
+  body.feed(levels);
+  body.flow.levels = carried(levels);
+  showCarried(body.flow.levels);
+  const wet = levels.wet ?? 0.5;
+  if (body.strands) body.strands.flow = wet * 2 - 1;
+  // what it answers to: its body by one reading, its tendrils by another
+  if (play) {
+    play.t += dt / play.dur;
+    // each earthquake of the day played back is a shock, as it comes
+    const q = globe?.samples.quake?.trace;
+    if (answersToQuakes() && q && q.length > 1) {
+      const now = q[0][0] + play.t * (q.at(-1)![0] - q[0][0]);
+      while (play.next < q.length && q[play.next][0] <= now) { body.jolt(shock(q[play.next][1])); shook = { at: q[play.next][0], text: `earthquake, M ${q[play.next][1].toFixed(1)}`, left: 1.4 }; play.next++; }
+    }
+    if (play.t >= 1) stop();
+  }
+  const m = zOf('mass'), r = zOf('reach');
+  body.swell = m ? m.z : null;
+  body.reach = r ? clamp(0.5 + 0.5 * r.z) : null;
+  if (play) {
+    // (a shock is named for a moment beside the readings, so it is seen to be what moved it)
+    const quake = shook.left > 0 ? shook.text : null;
+    shook.left -= dt;
+    const line = [m && `${stands.mass!.m.name} ${fmt(m.v, stands.mass!.sample!)}`, r && `${stands.reach!.m.name} ${fmt(r.v, stands.reach!.sample!)}`, quake].filter(Boolean);
+    const t = m?.t ?? r?.t ?? (quake ? shook.at : 0);
+    if (line.length > 0 && t) $('event').textContent = `Playing · ${clock(t)} · ${line.join(' · ')}`;
+    for (const c of ['mass', 'reach'] as Channel[]) moveDot(c);
+  }
+  if (body.tissue) {
+    body.tissue.pressure = 0.12 + 0.6 * Math.max(wet, 0.85 * (levels.flow ?? 0), m ? clamp(0.5 + 0.5 * m.z) : 0);
+    if (!stage!.calm && (wait -= dt) <= 0) { wait = 14 - 8 * wet + Math.random() * 4; body.tissue.press(0.7 + 0.6 * wet + Math.random() * 0.25); }
+  }
+});
+function stop() {
+  play = null;
+  if (body) body.follow = 5;
+  $('play').textContent = 'Play what led up to now';
+  $('playsays').textContent = '';
+  $('event').textContent = '';
+  for (const c of ['mass', 'reach'] as Channel[]) moveDot(c);
+}
+
+const fmt = (v: number, s: Sample) => `${Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2)}${s.unit ? ` ${s.unit}` : ''}`;
+const SX = 320, SY0 = 10, SY1 = 58;
+const svg = (name: string, attrs: Record<string, string | number>, text?: string) => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  if (text) el.textContent = text;
+  return el;
+};
+const ago = (ms: number) => { const h = ms / 3600000; return h < 36 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
+
+/** Draw a channel's reading: what led up to now as a line, its usual level across it, and now as a dot. */
+function drawBind(c: Channel) {
+  const box = document.querySelector<HTMLElement>(`[data-bind="${c}"]`)!, b = design[c];
+  const meter = box.querySelector<HTMLElement>('.meter')!, none = box.querySelector<HTMLElement>('[data-none]')!, pic = box.querySelector<SVGSVGElement>('.spark')!;
+  box.querySelector<HTMLSelectElement>('[data-measure]')!.value = b?.measure ?? '';
+  const at = box.querySelector<HTMLSelectElement>('[data-at]')!;
+  at.value = b?.place ?? design.place;
+  const m = b ? measure(b.measure) : null;
+  at.disabled = !m || !!m.world;
+  stands[c] = null;
+  meter.hidden = none.hidden = true;
+  if (!b || !m) { enablePlay(); return; }
+  const sample = sampleFor(m, heard.get(b.place)?.s ?? null, globe);
+  const st = standing(sample, m);
+  stands[c] = { m, st, sample };
+  pic.replaceChildren();
+  if (m.event) {
+    // things that happen, each a bar as tall as it was strong
+    const tr = sample?.trace ?? [];
+    if (!sample || tr.length === 0) { none.hidden = false; none.textContent = 'No earthquakes could be read just now.'; enablePlay(); return; }
+    const t0 = tr[0][0], t1 = Math.max(tr.at(-1)![0], t0 + 1);
+    for (const [t, mag] of tr) { const x = 4 + ((t - t0) / (t1 - t0)) * (SX - 8); pic.append(svg('line', { class: 'bar', x1: x, x2: x, y1: SY1, y2: SY1 - shock(mag) * (SY1 - SY0), opacity: 0.35 + 0.65 * shock(mag) })); }
+    pic.append(svg('text', { x: 0, y: 72 }, ago(Date.now() - t0)), svg('text', { x: SX, y: 72, 'text-anchor': 'end' }, 'now'));
+    box.querySelector('[data-now]')!.textContent = sample.text;
+    box.querySelector('[data-against]')!.textContent = `${sample.note ?? ''} · ${tr.length} in the last day. Each is a shock to it, harder the greater it was.`;
+    box.querySelector('[data-source]')!.textContent = `${sample.place} · ${sample.provider} · ${sample.status}`;
+    meter.hidden = false;
+    enablePlay();
+    return;
+  }
+  if (!st || !sample) {
+    none.hidden = false;
+    none.textContent = heard.has(b.place) ? `${spotName(b.place)} has no ${m.name.toLowerCase()} to read${m.id === 'seaLevel' || m.id === 'waves' ? ': there is no open sea beside it' : ''}. Choose another place, or another reading.` : 'Reading…';
+    enablePlay();
+    return;
+  }
+  const tr = st.trace, t0 = tr[0][0], t1 = tr.at(-1)![0], pad = Math.max(st.high - st.low, m.least, 1e-6) * 0.08, lo = Math.min(st.low, st.mean - m.least / 2) - pad, hi = Math.max(st.high, st.mean + m.least / 2) + pad;
+  const X = (t: number) => ((t - t0) / Math.max(1, t1 - t0)) * SX, Y = (v: number) => SY1 - ((v - lo) / (hi - lo)) * (SY1 - SY0);
+  const pts = tr.map(([t, v]) => `${X(t).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+  pic.append(
+    svg('polygon', { class: 'fill', points: `0,${Y(st.mean).toFixed(1)} ${pts} ${SX},${Y(st.mean).toFixed(1)}` }),
+    svg('line', { class: 'usual', x1: 0, x2: SX, y1: Y(st.mean), y2: Y(st.mean) }),
+    svg('polyline', { class: 'line', points: pts }),
+    svg('circle', { class: 'dot', r: 4.5, cx: SX, cy: Y(st.value) }),
+    svg('text', { x: 0, y: 72 }, ago(t1 - t0)), svg('text', { x: SX, y: 72, 'text-anchor': 'end' }, 'now'),
+    svg('text', { x: 4, y: Y(st.mean) - 4 }, `usual · ${fmt(st.mean, sample)}`),
+  );
+  pic.dataset.lo = String(lo); pic.dataset.hi = String(hi);
+  box.querySelector('[data-now]')!.textContent = sample.text;
+  const pct = Math.round(Math.abs(st.z) * 100);
+  box.querySelector('[data-against]')!.textContent = pct < 4 ? 'At its usual level: at rest' : st.z > 0 ? `${pct}% of the way up to the most it has lately been: ${c === 'mass' ? 'swollen' : 'reaching out'}` : `${pct}% of the way down to the least it has lately been: ${c === 'mass' ? 'drawn in' : 'drawn back'}`;
+  box.querySelector('[data-source]')!.textContent = `${sample.place} · ${sample.provider} · ${sample.status}`;
+  meter.hidden = false;
+  enablePlay();
+}
+/** the dot follows what is being played back, and goes home to now after */
+function moveDot(c: Channel) {
+  const s = stands[c], pic = document.querySelector<SVGSVGElement>(`[data-bind="${c}"] .spark`)!, dot = pic.querySelector('.dot');
+  if (!s?.st || !dot) return;
+  const lo = Number(pic.dataset.lo), hi = Number(pic.dataset.hi), now = zOf(c)!;
+  dot.setAttribute('cx', String(play ? play.t * SX : SX));
+  dot.setAttribute('cy', String(SY1 - ((now.v - lo) / (hi - lo)) * (SY1 - SY0)));
+}
+function enablePlay() {
+  const can = !!stands.mass?.st || !!stands.reach?.st || (answersToQuakes() && (globe?.samples.quake?.trace?.length ?? 0) > 1);
+  $<HTMLButtonElement>('play').disabled = !can;
+}
+async function bound() {
+  // whatever it answers to is asked for where it is
+  await Promise.all((['mass', 'reach'] as Channel[]).map((c) => { const b = design[c]; return b && !measure(b.measure)?.world ? hear(b.place) : null; }));
+  drawBind('mass'); drawBind('reach');
+}
+
+// --- its words, written from the body until the maker writes their own ---
+const LIFE: Record<Inner, string> = { chambers: 'pressure chambers', strands: 'capillary strands', mantle: 'a mantle', core: 'a core with vines', ferro: 'a ferrofluid', none: 'nothing' };
+const ACTS: Record<Inner, string> = { chambers: 'Its chambers press against', strands: 'Its strands carry gel from arm to arm inside', mantle: 'Its mantle sends a wave along its seam inside', core: 'Its core draws in and lets go inside', ferro: 'Its dark fluid stands up in spines inside', none: 'Nothing lives inside' };
+const STUFF: Record<Stuff, string> = { water: 'moisture', food: 'nutrients', charge: 'charge', spores: 'spores' };
+const STUFFS: Stuff[] = ['water', 'food', 'charge', 'spores'];
+const THING: Record<string, string> = { nuclei: 'nuclei', cilia: 'hairs', vines: 'vines', drape: 'threads that hang from its bone', fungus: 'fungi on its bone', suckers: 'cups on its ribs', arms: 'arms' };
+/** how it would meet another, by its kind of body and how it carries itself, where the maker has not said */
+function lifeFor(): Life {
+  const inner = shown?.inner ?? 'chambers', t = design.temper;
+  const carries: Stuff = own.has('carries') ? life.carries : ({ chambers: 'water', strands: 'food', mantle: 'charge', core: 'spores', ferro: 'charge', none: 'water' } as const)[inner];
+  const rest = STUFFS.filter((s) => s !== carries);
+  const needs = own.has('needs') ? life.needs.filter((s) => s !== carries) : rest.slice(0, 2);
+  const spare = rest.filter((s) => !needs.includes(s));
+  // (the more fragile, the more of what it has no use for harms it; a robust one is harmed by nothing)
+  const harmed = own.has('harmed') ? life.harmed.filter((s) => s !== carries && !needs.includes(s)) : t.hardy < -0.3 ? spare.slice(0, t.hardy < -0.75 ? 2 : 1) : [];
+  const reaches: Reach = own.has('reaches') ? life.reaches : ({ chambers: 'drop', strands: 'strand', mantle: 'swarm', core: 'vines', ferro: 'strand', none: 'strand' } as const)[inner];
+  const first = shown?.look.elements?.find((e) => e.kind !== 'mist');
+  // (what it was kept with is kept: whether it hunts, until its boldness is moved; and what it leaves of itself on another)
+  return { carries, needs, harmed, reaches, hunts: own.has('hunts') ? life.hunts : t.bold > 0.6, gives: own.has('gives') && life.gives ? life.gives : { kind: 'nuclei', on: 'shell', colour: first?.colour ?? shown?.look.tints?.[0] ?? '#f2d27a', count: 24, size: 0.03 } };
+}
+/** which of the readings the Exhibition already knows stands for it there */
+function readingFor(): string {
+  const by: Record<string, string> = { seaLevel: 'level', waves: 'tide', wind: 'wind', gust: 'gust', rain: 'rain', river: 'rainWeek', soil: 'soil', temperature: 'temperature', humidity: 'humidity', moon: 'moon', quake: 'quake' };
+  if (design.frozen && kept) return kept.reading;
+  const m = design.mass?.measure ?? design.reach?.measure;
+  return m ? by[m] : ({ chambers: 'rain', strands: 'humidity', mantle: 'wind', core: 'temperature', ferro: 'moon', none: 'rain' } as const)[shown?.inner ?? 'chambers'];
+}
+function write(every = false) {
+  if (!shown) return;
+  const s = shown, at = placeOf(design.place), mass = design.mass, reach = design.reach, m = mass ? measure(mass.measure) : null, r = reach ? measure(reach.measure) : null;
+  // (a reading and where it is read, as one phrase: 'the tide at Bay of Fundy')
+  const heardOf = (b: Bind, me: Measure) => (me.world ? `${me.the} anywhere on Earth` : heardAs(me.the, me.id, b.place));
+  const bone = s.look.bone && s.look.bone !== 'raw' ? `finished as ${FINISHES[s.look.bone].label.toLowerCase()}` : 'plain, as it grew';
+  const hue = s.look.tints?.[0] ? hueName(toLch(parseInt(s.look.tints[0].slice(1), 16))[2]) : '';
+  // (its arms are named for the kind they are: tendrils, tentacles with cups, clubs)
+  const armed = (e: { arm?: ArmKind }) => (e.arm === 'tentacle' ? 'tentacles with cups along them' : e.arm === 'tendril' ? 'long lit tendrils' : 'clubbed arms');
+  const things = [...new Set((s.look.elements ?? []).filter((e) => e.kind !== 'mist').map((e) => (e.kind === 'arms' ? armed(e) : THING[e.kind])))];
+  const tendrils = [...new Set((s.look.elements ?? []).filter((e) => e.kind === 'cilia' || e.kind === 'vines' || e.kind === 'drape' || e.kind === 'arms').map((e) => (e.kind === 'arms' ? ARMS[e.arm ?? 'club'].name.toLowerCase() : e.kind === 'cilia' ? 'hairs' : e.kind === 'vines' ? 'vines' : 'threads')))];
+  const says = made?.says ?? '';
+  const W: Words = {
+    signal: m ? cap(m.world ? m.the : heardOf(mass!, m)) : r ? cap(r.world ? r.the : heardOf(reach!, r)) : `The weather of ${at.name}`,
+    action: m?.event ? 'At every earthquake its soft body starts out through its skeleton, and falls back.'
+      : m ? `Its soft body swells out through its skeleton as ${m.the} rises, and draws back inside as it falls.`
+      : r && !r.event ? `Its ${list(tendrils) || 'tendrils'} reach out as ${r.the} rises, and draw back as it falls.`
+      : `${ACTS[s.inner]} ${says ? says.split(/[:,]/)[0].replace(/^(plated|scaled|banded|hooped|slatted|winged|bladed|pleated|lopsided|wrung)\b.*/, 'its $1 skeleton') : 'a net of bone'}.`,
+    innerName: LIFE[s.inner].replace(/^a /, ''),
+    exoskeleton: `${says ? `${cap(says)}.` : `A net of ${s.recipe.cells} cells${s.recipe.form.lobes ? `, in ${s.recipe.form.lobes} folds` : ''}.`}${s.recipe.needles ? ' Needles stand from it.' : s.recipe.spikes > 0.18 ? ' Many of its junctions are drawn out into spines.' : ''} Its bone is ${bone}. It was made from ${at.name}, ${at.region}.`,
+    innerBody: `${cap(LIFE[s.inner])}${hue ? `, ${hue}` : ''}.${things.length ? ` It carries ${list(things)}.` : ''}`,
+    response: `${m?.event ? 'Every earthquake of magnitude 2.5 or more, anywhere on Earth, is a shock to it: its soft body starts out through its skeleton and falls back, harder the greater the earthquake.'
+      : m ? `Its body answers to ${heardOf(mass!, m)}. Where that usually stands, it is at rest. Above it, ${s.inner === 'chambers' ? 'its chambers stand out through the pores of its skeleton' : 'its soft body swells out through its skeleton'}; below it, it draws back inside.`
+      : `It grows by the weather of ${at.name} as it stands this hour.`}${r && !r.event ? ` Its ${list(tendrils) || 'tendrils'} answer to ${heardOf(reach!, r)}: out above the usual level, back to stubs below it.` : r?.event && !m?.event ? ' Every earthquake of magnitude 2.5 or more is a shock to it.' : ''}${m || r ? ' The readings are real. How far it moves by them is the work’s own rule, not a measurement.' : ''}`,
+    encounter: `It carries ${STUFF[life.carries]}${life.needs.length ? ` and is short of ${list(life.needs.map((n) => STUFF[n]))}` : ''}.${life.hunts ? ' It hunts: it paces about another body and takes what that carries without being offered it.' : design.temper.bold < -0.4 ? ' It is shy: it keeps to itself, and gives only to a body that is short of what it carries.' : ' It gives what it carries to a body that is short of it, and takes what it is short of in return.'}${life.harmed.length ? ` ${cap(list(life.harmed.map((n) => STUFF[n])))} ${life.harmed.length === 1 && life.harmed[0] !== 'spores' && life.harmed[0] !== 'food' ? 'harms' : 'harm'} it.` : design.temper.hardy > 0.4 ? ' Nothing another body carries harms it.' : ''}`,
+  };
+  for (const k of Object.keys(W) as WordKey[]) if (every || !own.has(`word:${k}`)) words[k] = W[k];
+  if (every) for (const k of Object.keys(W)) own.delete(`word:${k}`);
+  for (const el of all<HTMLInputElement | HTMLTextAreaElement>('[data-word]')) el.value = words[el.dataset.word as WordKey];
+}
+
+// --- the controls show what is asked ---
+function paint() {
+  const at = placeOf(design.place), frozen = !!design.frozen;
+  $('placename').textContent = at.name;
+  $('where').textContent = `${at.name} · ${at.region} · ${at.kind}`;
+  $('turn').textContent = String(design.turn);
+  for (const b of all('[data-place]')) b.setAttribute('aria-pressed', String(b.dataset.place === at.id));
+  for (const el of all<HTMLInputElement>('[data-push]')) {
+    const k = el.dataset.push as keyof Push, v = design.push[k] ?? 0;
+    el.value = String(v); el.style.setProperty('--at', `${v * 100}%`);
+    const out = document.querySelector(`[data-out="push-${k}"]`)!;
+    out.textContent = v > 0 ? v.toFixed(2) : 'none'; out.classList.toggle('on', v > 0);
+    // (where this body has nothing for it to act on, it says why in place of what it does)
+    const hint = document.querySelector<HTMLElement>(`[data-hint="${k}"]`)!, why = !frozen && v > 0 ? made?.deaf[k] : undefined;
+    hint.textContent = why ?? hint.dataset.says!;
+    el.closest('.slide')!.classList.toggle('deaf', !!why);
+  }
+  // its build: what was thrown, and what may be named in its place
+  if (made && !frozen) {
+    const isWall = made.walls.includes(made.thrown);
+    const fill = (el: HTMLSelectElement, options: [string, string][], value: string) => {
+      const sig = options.map((o) => o.join('=')).join('|');
+      if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.replaceChildren(...options.map(([v, t]) => new Option(t, v))); }
+      el.value = options.some(([v]) => v === value) ? value : '';
+    };
+    fill($<HTMLSelectElement>('shape'), [['', `As thrown · ${SHAPES[isWall ? 'plain' : made.thrown] ?? 'Plain'}`], ['plain', SHAPES.plain], ...made.shapes.map((id) => [id, SHAPES[id] ?? id] as [string, string])], design.pick?.shape ?? '');
+    const wall = $<HTMLSelectElement>('wall');
+    fill(wall, made.walls.length ? [['', `As thrown · ${WALLS[isWall ? made.thrown : 'net'] ?? 'Net'}`], ['net', WALLS.net], ...made.walls.map((id) => [id, WALLS[id] ?? id] as [string, string])] : [['', 'Net · the only wall this life has']], design.pick?.wall ?? '');
+    wall.dataset.only = String(!made.walls.length);
+    $('unfit').hidden = !made.unfit; $('unfit').textContent = made.unfit ?? '';
+  } else $('unfit').hidden = true;
+  const two = (el: HTMLInputElement, v: number, out: Element, zero: string, less?: string, more?: string) => {
+    el.value = String(v);
+    el.style.setProperty('--lo', `${50 + Math.min(0, v) * 50}%`); el.style.setProperty('--hi', `${50 + Math.max(0, v) * 50}%`);
+    out.textContent = Math.abs(v) < 0.03 ? zero : less && more ? `${v < 0 ? less : more} · ${Math.abs(v).toFixed(2)}` : `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`;
+    out.classList.toggle('on', Math.abs(v) >= 0.03);
+  };
+  for (const el of all<HTMLInputElement>('[data-nudge]')) two(el, design.nudge[el.dataset.nudge as keyof Nudge] ?? 0, document.querySelector(`[data-out="nudge-${el.dataset.nudge}"]`)!, 'as given');
+  const armed = (design.grow.arms ?? 0) > 0, reach = made?.reach;
+  for (const el of all<HTMLInputElement>('[data-grow]')) {
+    const k = el.dataset.grow as keyof Grow, v = design.grow[k] ?? 0, out = document.querySelector(`[data-out="grow-${k}"]`)!;
+    if (el.min === '0') { el.value = String(v); el.style.setProperty('--at', `${v * 100}%`); out.textContent = v > 0 ? v.toFixed(2) : 'none'; out.classList.toggle('on', v > 0); }
+    else if (k === 'armLong') two(el, v, out, 'as its kind', 'shorter', 'longer');
+    else if (k === 'armThick') two(el, v, out, 'as its kind', 'finer', 'fatter');
+    else if (v <= -0.99) { two(el, v, out, 'as given'); out.textContent = 'none'; }
+    else two(el, v, out, 'as given', 'fewer', 'more');
+    // (how long and how thick are of its arms: with none, there is nothing for them to move)
+    if (k === 'armLong' || k === 'armThick') el.closest('.slide')!.classList.toggle('deaf', !frozen && !armed);
+  }
+  // what kind its arms are, and how many of each thing it has: as its place gave, and as it stands now
+  const arm = made?.arm ?? design.arm ?? ARM_OF[shown?.inner ?? 'chambers'];
+  for (const b of all('[data-arm]')) b.setAttribute('aria-pressed', String((design.arm ?? '') === b.dataset.arm));
+  $('armsays').textContent = frozen || !shown ? '' : shown.inner === 'none' ? 'It has no soft body for arms to grow from. Give it a life inside, above.'
+    : `${ARMS[arm].name}${design.arm ? ', by hand' : `: the kind a body with ${LIFE[shown.inner]} grows`}. ${ARMS[arm].says}.`;
+  const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  for (const el of all('[data-reach]')) {
+    const k = el.dataset.reach as 'hairs' | 'vines' | 'threads' | 'arms', r = reach?.[k], slide = el.closest('.slide')!;
+    let says = '', deaf = false;
+    if (!r || frozen) says = '';
+    else if (k === 'arms') says = r.now ? `${some(r.now, ARMS[arm].one, ARMS[arm].name.toLowerCase())}, out through its skeleton` : 'It has none. Move this to give it some';
+    else {
+      const g = GROWS.find((x) => x.key === k)!, v = design.grow[k] ?? 0;
+      if (!r.given && !r.now) { says = `${at.name} gave it no ${g.many}${v < 0 ? ', so there are none to take away' : k === 'hairs' ? '' : '. Move this right to give it some'}.`; deaf = v < 0 || k === 'hairs'; }
+      else says = r.now === r.given ? `${some(r.given, g.one, g.many)}, as ${at.name} gave it.` : `${some(r.now, g.one, g.many)} now. ${at.name} gave it ${r.given || 'none'}.`;
+      // (a vine is out only as far as its reading has brought it: where that is hardly at all, say so, or there seems to be nothing there)
+      if (k === 'vines' && r.now > 0) {
+        const by = shown?.look.elements?.find((e) => e.kind === 'vines')?.by, level = by ? levels[by] : undefined;
+        if (level !== undefined && level < 0.35) says += ` They are drawn back to stubs just now: they grow by ${by === 'light' ? 'the light' : 'warmth'}, which stands at ${Math.round(level * 100)}%${v > 0 ? '. What you added is held part of the way out all the same' : ''}.`;
+      }
+    }
+    el.textContent = says; el.hidden = !says;
+    if (k !== 'arms') slide.classList.toggle('deaf', deaf);
+  }
+  two(document.querySelector<HTMLInputElement>('[data-temper="bold"]')!, design.temper.bold, document.querySelector('[data-out="temper-bold"]')!, 'even', 'shy', 'aggressive');
+  two(document.querySelector<HTMLInputElement>('[data-temper="hardy"]')!, design.temper.hardy, document.querySelector('[data-out="temper-hardy"]')!, 'even', 'fragile', 'robust');
+  $<HTMLSelectElement>('bone').value = design.bone ?? '';
+  for (const b of all('[data-inner]')) b.setAttribute('aria-pressed', String((design.inner ?? '') === b.dataset.inner));
+  $('innersays').textContent = shown ? `${cap(LIFE[shown.inner])}${design.inner ? ', by hand' : frozen ? '' : `: what ${at.name} gives`}.` : '';
+  const hue = $<HTMLInputElement>('hue'), mine = design.hue !== null;
+  const now = shown?.look.tints?.[0] ? toLch(parseInt(shown.look.tints[0].slice(1), 16))[2] : 0;
+  hue.value = String(Math.round(mine ? design.hue! : ((now % 360) + 360) % 360));
+  hue.closest('.slide')!.classList.toggle('free', !mine);
+  const hout = document.querySelector('[data-out="hue"]')!;
+  hout.textContent = mine ? `${hueName(design.hue!)} · ${Math.round(design.hue!)}°` : 'as its month gives'; hout.classList.toggle('on', mine);
+  $<HTMLButtonElement>('huefree').hidden = !mine;
+  $('tempersays').textContent = `${life.hunts ? 'It hunts: it paces about another body and takes what that carries, unasked.' : design.temper.bold < -0.4 ? 'Shy: it keeps to itself, and does not hunt.' : 'It gives and takes by need.'} ${design.temper.hardy < -0.75 ? 'Very fragile: two of the things others carry harm it.' : design.temper.hardy < -0.3 ? 'Fragile: one of the things others carry harms it.' : design.temper.hardy > 0.4 ? 'Robust: nothing harms it.' : ''}`;
+  $<HTMLSelectElement>('carries').value = life.carries;
+  $<HTMLSelectElement>('reaches').value = life.reaches;
+  for (const b of all('#needs [data-stuff]')) { b.setAttribute('aria-pressed', String(life.needs.includes(b.dataset.stuff as Stuff))); (b as HTMLButtonElement).disabled = b.dataset.stuff === life.carries; }
+  for (const b of all('#harmed [data-stuff]')) { b.setAttribute('aria-pressed', String(life.harmed.includes(b.dataset.stuff as Stuff))); (b as HTMLButtonElement).disabled = b.dataset.stuff === life.carries || life.needs.includes(b.dataset.stuff as Stuff); }
+  // a skeleton from before the dashboard is kept as it is: nothing that would grow it again can be touched
+  $('frozen').hidden = !frozen;
+  for (const el of all<HTMLInputElement | HTMLButtonElement | HTMLSelectElement>('[data-design]')) el.disabled = frozen || el.dataset.only === 'true';
+  $('madefrom').textContent = frozen ? 'This body was made before the dashboard kept the weather a body is made from.'
+    : weather ? `Made from the weather of ${at.name} as it was read ${readAt ? clock(readAt) : 'just now'}. It stays this body however the weather changes, until you read it again.`
+    : `The weather of ${at.name} could not be had, so this body is made from its year alone.`;
+  const g = heard.get(at.id)?.s?.samples;
+  const row = (name: string, text: string) => { const d = document.createElement('div'), t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = name; v.textContent = text; d.append(t, v); return d; };
+  $('hour').replaceChildren(...(g ? [row('Now', g.temperature?.text ?? '—'), row('Wind', g.wind?.text ?? '—'), row('Rain, 30 days', g.rainMonth?.text ?? '—'), row('Humidity', g.humidity?.text ?? '—'), row('Soil', g.soil?.text ?? '—'), ...(g.seaLevel ? [row('Sea', g.seaLevel.text)] : g.river ? [row('River', g.river.text)] : [row('Moon', `${((g.moon?.value ?? 0) * 100).toFixed(0)}% lit`)])] : []));
+  // why it is as it is
+  $('kind').textContent = shown ? `${at.kind}. A body of ${LIFE[shown.inner]}.` : '';
+  $('reasons').replaceChildren(...(made?.reasons ?? []).map((r) => {
+    const li = document.createElement('li'), head = document.createElement('p'), span = document.createElement('span'), fig = document.createElement('span'), gives = document.createElement('p');
+    head.className = 'meta quiet';
+    span.className = r.span === 'Its year' ? '' : r.span === 'By chance' ? 'span chance' : r.span === 'By hand' ? 'span hand' : 'span'; span.textContent = r.span;
+    head.append(span, ` · ${r.measure}`);
+    fig.className = 'fig'; fig.textContent = r.figure; head.append(fig);
+    gives.className = 'gives'; gives.textContent = r.gives;
+    li.append(head, gives);
+    return li;
+  }));
+  if (frozen) $('reasons').replaceChildren(Object.assign(document.createElement('li'), { className: 'gives', textContent: 'This body was made before the dashboard, and how it was decided was not kept with it.' }));
+  status();
+}
+
+/** look the skeleton over as a printer would, and say what was found */
+function printCheck() {
+  const ul = $('check');
+  $<HTMLButtonElement>('stl').disabled = true;
+  printable = null;
+  if (!body || !shown) { ul.replaceChildren(); return; }
+  ul.replaceChildren(Object.assign(document.createElement('li'), { className: 'plain', textContent: 'Looking it over…' }));
+  const mine = body;
+  setTimeout(() => {
+    if (body !== mine || !shown) return;
+    const r = inspect(mine.shell.geometry, mm), rib = 2 * shown.recipe.rib * r.scale;
+    const li = (text: string, kind = '') => Object.assign(document.createElement('li'), { className: kind, textContent: text });
+    ul.replaceChildren(
+      li(r.pieces === 1 ? 'One piece' : `${r.pieces} pieces: parts of it would fall away`, r.pieces === 1 ? '' : 'bad'),
+      li(r.open === 0 ? 'Closed all over: a slicer will take it as a solid' : `Not closed: its surface is cut open along ${r.open} edge${r.open === 1 ? '' : 's'}`, r.open === 0 ? '' : 'bad'),
+      li(`${r.size.map((x) => x.toFixed(0)).join(' × ')} mm · ${r.volume.toFixed(1)} cm³ of material · ${Math.round(r.triangles / 1000)}k triangles`, 'plain'),
+      li(`Its ribs are about ${rib.toFixed(1)} mm thick at this size${rib < 1 ? ': under a millimetre. Print it larger, or make its ribs heavier' : ''}`, rib < 1 ? 'bad' : 'plain'),
+      ...(r.crowded > 0 ? [li(`In ${r.crowded} places two walls meet along an edge. Slicers usually mend these themselves; if yours complains, use its repair`, 'plain')] : []),
+    );
+    printable = r.sound;
+    $<HTMLButtonElement>('stl').disabled = false;
+    Object.assign(window, { __print: r });
+  }, 60);
+}
+
+/** Put the body on the stage: made afresh from what is asked ('design'), or as it was kept ('kept'). */
+async function show(how: 'design' | 'kept', sprout: boolean) {
+  const mine = ++asked, at = placeOf(design.place);
+  host.classList.remove('grown');
+  if (play) stop();
+  const hand = { push: design.push, nudge: design.nudge, grow: design.grow, inner: design.inner, bone: design.bone, hue: design.hue, pick: design.pick, arm: design.arm };
+  if (design.frozen) made = null;
+  else {
+    made = creature(at, design.turn, weather, hand);
+    if (how === 'design' || !shown) shown = { recipe: made.recipe, inner: made.inner, look: made.look, scale: made.scale, build: made.build, ...(made.cross ? { cross: made.cross } : {}) };
+  }
+  if (!shown) return;
+  life = lifeFor();
+  write();
+  paint();
+  if (!stage) return;
+  host.querySelector('.growing')!.textContent = 'Growing the shell…';
+  let next: Body;
+  try { next = await growBody(shown.recipe, shown.inner, shown.look); } catch (e) { console.error(e); if (mine === asked) tell('That body could not be grown. Move a weight and try again.', true); return; }
+  if (mine !== asked) { next.dispose(); return; }
+  if (body) { stage.remove(body); body.dispose(); }
+  body = next;
+  body.group.scale.setScalar(shown.scale / 1.16);
+  stage.add(body);
+  if (sprout && !stage.calm && !query.has('still')) body.sprout();
+  stage.fit(1.2);
+  // (it is turned to its best side once; after that the maker's own view is kept)
+  if (!faced) {
+    faced = true;
+    stage.face(kept?.view ? new THREE.Vector3(...kept.view) : shown.inner === 'strands' ? new THREE.Vector3(0.25, 1, 0.55) : shown.inner === 'mantle' ? new THREE.Vector3(0.45, 0.25, 1) : body.mark.clone().setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.75).setY(0.28));
+  }
+  host.classList.add('grown');
+  printCheck();
+  Object.assign(window, { __stage: stage, __body: body, __made: made, __shown: shown, __design: design });
+}
+
+/** read the weather of the body's place: for its hour, and (where `keep`) as what it is made from */
+async function read(keep: boolean, again = false) {
+  const at = placeOf(design.place), s = await hear(at.id, again);
+  const w = weatherOf(s);
+  levels = w ? levelsAt(at, w) : { wet: 0.6, damp: 0.6, warm: 0.6, light: 0.6, wind: 0.3, mist: 0.2, moon: s?.samples.moon?.value ?? 0.5 };
+  if (keep) { weather = w; readAt = w ? s!.at : null; }
+}
+
+let soon = 0;
+/** something that goes into its making was changed: it is made again, a moment after the last change */
+const remake = () => { touch(); clearTimeout(soon); soon = window.setTimeout(() => show('design', false), 160); };
+
+// --- the controls ---
+for (const b of all('[data-place]')) b.addEventListener('click', async () => {
+  if (b.dataset.place === design.place) return;
+  design = { ...design, place: b.dataset.place!, turn: fresh() };
+  faced = false; touch(); paint();
+  host.classList.remove('grown');
+  host.querySelector('.growing')!.textContent = 'Reading the weather…';
+  await read(true);
+  await show('design', true);
+  bound();
+});
+$('reread').addEventListener('click', async () => { await read(true, true); remake(); tell('Its weather was read again.'); });
+$('again').addEventListener('click', () => { design = { ...design, turn: fresh() }; touch(); show('design', true); });
+$('regrow').addEventListener('click', () => { if (body && !body.sprouting) body.sprout(); });
+$('thaw').addEventListener('click', async () => { design = { ...design, frozen: false, turn: fresh() }; faced = false; touch(); await read(true); show('design', true); });
+for (const el of all<HTMLInputElement>('[data-push]')) {
+  el.addEventListener('input', () => { design.push[el.dataset.push as keyof Push] = Number(el.value); paint(); });
+  el.addEventListener('change', remake);
+}
+for (const el of all<HTMLInputElement>('[data-grow]')) {
+  el.addEventListener('input', () => { const v = Number(el.value); design.grow[el.dataset.grow as keyof Grow] = el.min !== '0' && Math.abs(v) < 0.05 ? 0 : v; paint(); });
+  el.addEventListener('change', remake);
+}
+for (const el of all<HTMLInputElement>('[data-nudge]')) {
+  // (close to the middle is the middle: a figure is either moved or left alone)
+  el.addEventListener('input', () => { const v = Number(el.value); design.nudge[el.dataset.nudge as keyof Nudge] = Math.abs(v) < 0.05 ? 0 : v; paint(); });
+  el.addEventListener('change', remake);
+}
+$('bone').addEventListener('change', (e) => { design.bone = ((e.target as HTMLSelectElement).value || null) as Design['bone']; remake(); });
+for (const b of all('[data-inner]')) b.addEventListener('click', () => { design.inner = (b.dataset.inner || null) as Design['inner']; remake(); });
+for (const b of all('[data-arm]')) b.addEventListener('click', () => { design.arm = (b.dataset.arm || null) as ArmKind | null; paint(); remake(); });
+for (const part of ['shape', 'wall'] as const) $(part).addEventListener('change', (e) => {
+  const v = (e.target as HTMLSelectElement).value, pick = { ...design.pick, [part]: v || undefined };
+  design.pick = pick.shape || pick.wall ? pick : undefined;
+  remake();
+});
+$('hue').addEventListener('input', (e) => { design.hue = Number((e.target as HTMLInputElement).value); paint(); });
+$('hue').addEventListener('change', remake);
+$('huefree').addEventListener('click', () => { design.hue = null; remake(); });
+for (const el of all<HTMLInputElement>('[data-temper]')) el.addEventListener('input', () => {
+  const v = Number(el.value);
+  design.temper[el.dataset.temper as 'bold' | 'hardy'] = Math.abs(v) < 0.05 ? 0 : v;
+  if (el.dataset.temper === 'bold') own.delete('hunts');
+  life = lifeFor(); write(); paint(); touch();
+});
+$('carries').addEventListener('change', (e) => { life.carries = (e.target as HTMLSelectElement).value as Stuff; own.add('carries'); life = lifeFor(); write(); paint(); touch(); });
+$('reaches').addEventListener('change', (e) => { life.reaches = (e.target as HTMLSelectElement).value as Reach; own.add('reaches'); write(); paint(); touch(); });
+for (const key of ['needs', 'harmed'] as const) for (const b of all(`#${key} [data-stuff]`)) b.addEventListener('click', () => {
+  const s = b.dataset.stuff as Stuff, had = life[key].includes(s);
+  life[key] = had ? life[key].filter((x) => x !== s) : [...life[key], s];
+  own.add(key);
+  // (what it is short of cannot also harm it)
+  if (key === 'needs' && !had) { life.harmed = life.harmed.filter((x) => x !== s); }
+  write(); paint(); touch();
+});
+for (const box of all('[data-bind]')) {
+  const c = box.dataset.bind as Channel, what = box.querySelector<HTMLSelectElement>('[data-measure]')!, at = box.querySelector<HTMLSelectElement>('[data-at]')!;
+  const set = () => { design[c] = what.value ? { place: at.value || design.place, measure: what.value } : null; if (play) stop(); touch(); write(); bound(); };
+  what.addEventListener('change', set); at.addEventListener('change', set);
+}
+// (or chosen on the map: any of the places, or a station known for one reading)
+const atlas = wireAtlas({
+  hear: (id) => hear(id),
+  world: () => globe,
+  bound: (c) => design[c] ?? null,
+  home: () => design.place,
+  choose: (c, place, what) => { design[c] = { place, measure: what }; if (play) stop(); touch(); write(); bound(); const m = measure(what); tell(`Its ${c === 'mass' ? 'body answers' : 'tendrils answer'} to ${!m ? what : m.world ? `${m.the}, anywhere on Earth` : heardAs(m.the, m.id, place)}.`); },
+});
+for (const b of all('[data-map]')) b.addEventListener('click', () => atlas.open(b.dataset.map as Channel));
+$('play').addEventListener('click', () => {
+  if (play) { stop(); return; }
+  if (!body) return;
+  // two days in a little over half a minute; the body is let follow more quickly than it does by itself
+  play = { t: 0, dur: 38, next: 0 };
+  body.follow = 0.8;
+  $('play').textContent = 'Stop';
+  const spans = (['mass', 'reach'] as Channel[]).map((c) => stands[c]?.st).filter((s): s is Standing => !!s).map((s) => ago(s.trace.at(-1)![0] - s.trace[0][0]).replace(' ago', ''));
+  $('playsays').textContent = spans.length ? `The last ${[...new Set(spans)].join(' and ')}, as it happened` : 'The last day’s earthquakes, as they happened';
+});
+for (const el of all<HTMLInputElement | HTMLTextAreaElement>('[data-word]')) el.addEventListener('input', () => { words[el.dataset.word as WordKey] = el.value; own.add(`word:${el.dataset.word}`); touch(); });
+$('rewrite').addEventListener('click', () => { write(true); touch(); tell('Written again from the body.'); });
+$('name').addEventListener('input', touch);
+$('mm').addEventListener('change', (e) => { mm = clamp(Number((e.target as HTMLInputElement).value) || 120, 20, 400); (e.target as HTMLInputElement).value = String(mm); printCheck(); });
+$('stl').addEventListener('click', () => {
+  if (!body) return;
+  const name = ($<HTMLInputElement>('name').value.trim() || 'skeleton').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'skeleton';
+  download(toSTL(body.shell.geometry, mm, `COEXISTENCE ${name}, units: mm`), `${name}-${mm}mm.stl`, 'model/stl');
+  tell(`${name}-${mm}mm.stl is in your downloads.`);
+});
+const pause = $('pause');
+pause.addEventListener('click', () => {
+  if (!stage) return;
+  stage.paused = !stage.paused;
+  stage.controls.autoRotate = !stage.paused && !stage.calm;
+  pause.setAttribute('aria-pressed', String(stage.paused));
+});
+$('home').addEventListener('click', () => stage?.home());
+{ let was: string | null = null; stage?.each(() => { const now = body?.growth ?? null; if (now !== was) { was = now; $('growth').textContent = now ?? ''; } }); }
+
+// tabs: one pane at a time, and the one last worked in is come back to
+const tab = (id: string) => {
+  for (const b of all('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === id));
+  for (const p of all('.pane')) p.hidden = p.id !== `p-${id}`;
+  try { sessionStorage.setItem('creator-tab', id); } catch { /* a remembered tab is a convenience only */ }
+};
+for (const b of all('[data-tab]')) b.addEventListener('click', () => tab(b.dataset.tab!));
+try { const had = sessionStorage.getItem('creator-tab'); if (had && document.getElementById(`p-${had}`)) tab(had); } catch { /* as above */ }
+
+// --- keeping it ---
+/** its picture: the stage as the maker has it, at the size and shape of every specimen's still */
+function snap(): string {
+  const src = stage!.renderer.domElement, W = 1220, H = 1000, out = document.createElement('canvas');
+  out.width = W; out.height = H;
+  const g = out.getContext('2d')!;
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  let sw = src.width, sh = src.height;
+  if (sw / sh > W / H) sw = sh * (W / H); else sh = sw / (W / H);
+  g.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, W, H);
+  return out.toDataURL('image/jpeg', 0.86);
+}
+let saving = false;
+async function save(): Promise<boolean> {
+  if (!shown || saving) return false;
+  const name = $<HTMLInputElement>('name').value.trim();
+  if (!name) { tell('Give it a name first.', true); $('name').focus(); return false; }
+  if (body?.sprouting) { tell('Wait until it is grown: its picture is taken as it is saved.', true); return false; }
+  saving = true;
+  try {
+    const view = stage ? (stage.camera.position.clone().sub(stage.controls.target).normalize().toArray() as [number, number, number]) : undefined;
+    const animal = { name, design: { ...design, weather: (weather as unknown as Record<string, number | null> | null) ?? null, ...(readAt ? { read: readAt } : {}) }, body: shown, life, words, reading: readingFor(), ...(view ? { view } : {}) };
+    const picture = stage && body ? snap() : null;
+    const got = await api(kept ? `/api/dashboard/animals/${kept.id}` : '/api/dashboard/animals', kept ? 'PUT' : 'POST', { animal, picture });
+    kept = got.animal as Kept;
+    dirty = false;
+    history.replaceState(null, '', `?id=${kept.id}`);
+    status();
+    return true;
+  } catch (e) {
+    tell((e as Error).message, true);
+    return false;
+  } finally {
+    saving = false;
+  }
+}
+$('save').addEventListener('click', async () => { if (await save()) tell('Saved.'); });
+{
+  const b = $<HTMLButtonElement>('publish');
+  let sure = 0;
+  b.addEventListener('click', async () => {
+    // (a skeleton that could not be printed is not published: every specimen is one piece)
+    if (printable === false) { tell('Its skeleton is not one closed piece, so it could not be printed. Throw again or move a weight, then publish.', true); tab('skeleton'); return; }
+    // (asked twice: it goes onto the public site)
+    if (!sure) { b.textContent = 'Publish to the site?'; sure = window.setTimeout(() => { sure = 0; status(); }, 5000); return; }
+    clearTimeout(sure); sure = 0;
+    b.disabled = true; b.textContent = 'Publishing…';
+    try {
+      if ((dirty || !kept) && !(await save())) return;
+      const got = await api(`/api/dashboard/animals/${kept!.id}/publish`, 'POST');
+      kept = got.animal as Kept;
+      tell(got.how === 'github' ? `Published as ${got.slug}. It will be on the site in a minute or two.` : `Published as ${got.slug}: its files are written into the project on this machine.`);
+    } catch (e) {
+      tell((e as Error).message, true);
+    } finally {
+      b.disabled = false; status();
+    }
+  });
+}
+
+// --- begin: a body that was kept, or a new one ---
+(async () => {
+  hearWorld();
+  setInterval(hearWorld, 300000);
+  const id = query.get('id');
+  if (id) {
+    try {
+      kept = (await api(`/api/dashboard/animals/${id}`)).animal as Kept;
+      design = whole({ ...plain(kept.design.place, kept.design.turn), ...kept.design });
+      shown = kept.body; life = kept.life;
+      Object.assign(words, kept.words);
+      // (everything it was kept with is the maker's: none of it is written over)
+      for (const k of Object.keys(words)) own.add(`word:${k}`);
+      for (const k of ['carries', 'needs', 'harmed', 'reaches', 'hunts', 'gives']) own.add(k);
+      $<HTMLInputElement>('name').value = kept.name;
+      weather = (design.weather as unknown as Weather | null) ?? null; readAt = design.read ?? null;
+      await read(false);
+      await show('kept', false);
+      bound();
+      return;
+    } catch (e) {
+      tell(`${(e as Error).message} A new body is begun instead.`, true);
+      kept = null;
+    }
+  }
+  await read(true);
+  await show('design', true);
+  bound();
+})();
+// the hour is asked for again every ten minutes: what grows by it follows, and so does what it answers to. The body stays as it was made
+setInterval(async () => { await read(false, true); bound(); }, 600000);

@@ -1,0 +1,60 @@
+{
+  "about": "Places a reading can be taken at, beyond the places a body can be made from. Each was chosen for one thing it is known for, but every reading that can be had there is offered. The readings are the same model values as everywhere else on the site (Open-Meteo): not a gauge standing in the water. A river station stands on the cell of the river model (GloFAS, 5 km) that the named river runs through, which can be a few kilometres from the town it is named for: the cell beside it is a side stream.",
+  "kinds": {
+    "tide": "Tides",
+    "waves": "Waves",
+    "wind": "Wind",
+    "rain": "Rain",
+    "river": "Rivers",
+    "air": "Heat and cold"
+  },
+  "stations": [
+    { "id": "fundy", "name": "Bay of Fundy", "region": "Nova Scotia", "lat": 45.33, "lon": -64.45, "known": "tide", "note": "The greatest tides on Earth: the sea rises and falls by as much as sixteen metres in the Minas Basin." },
+    { "id": "mont-saint-michel", "name": "Mont-Saint-Michel", "region": "Normandy", "lat": 48.68, "lon": -1.62, "known": "tide", "note": "The sea leaves the bay for kilometres and comes back, they say, as fast as a horse." },
+    { "id": "severn", "name": "Severn Estuary", "region": "England and Wales", "lat": 51.38, "lon": -3.1, "known": "tide", "note": "A tide of fourteen metres that sends a wave up the river." },
+    { "id": "cook-inlet", "name": "Cook Inlet", "region": "Alaska", "lat": 60.95, "lon": -150.6, "known": "tide", "note": "Tides of nine metres and more off Anchorage, among the greatest in the Pacific." },
+    { "id": "king-sound", "name": "King Sound", "region": "Western Australia", "lat": -16.9, "lon": 123.45, "known": "tide", "note": "The greatest tides in the southern half of the world, eleven metres off Derby." },
+    { "id": "incheon", "name": "Incheon", "region": "South Korea", "lat": 37.38, "lon": 126.45, "known": "tide", "note": "The Yellow Sea draws back nine metres from the mudflats here." },
+    { "id": "venice", "name": "Venice Lagoon", "region": "Italy", "lat": 45.33, "lon": 12.45, "known": "tide", "note": "A small tide that matters greatly: a little more water, and the city floods." },
+
+    { "id": "nazare", "name": "Nazaré", "region": "Portugal", "lat": 39.61, "lon": -9.12, "known": "waves", "note": "An undersea canyon aims the Atlantic at this headland: the tallest waves ever ridden." },
+    { "id": "peahi", "name": "Peʻahi", "region": "Maui, Hawaiʻi", "lat": 20.96, "lon": -156.3, "known": "waves", "note": "The winter swell of the North Pacific, breaking on one reef." },
+    { "id": "mavericks", "name": "Mavericks", "region": "California", "lat": 37.49, "lon": -122.53, "known": "waves", "note": "Cold deep-water swell off Half Moon Bay." },
+    { "id": "teahupoo", "name": "Teahupoʻo", "region": "Tahiti", "lat": -17.87, "lon": -149.28, "known": "waves", "note": "Swell out of the Southern Ocean, thrown onto a shallow reef." },
+    { "id": "shipstern", "name": "Shipstern Bluff", "region": "Tasmania", "lat": -43.22, "lon": 147.75, "known": "waves", "note": "The Roaring Forties, arriving." },
+    { "id": "rockall", "name": "Rockall Trough", "region": "North Atlantic", "lat": 57.6, "lon": -13.7, "known": "waves", "note": "Open ocean west of Scotland, where some of the tallest waves ever measured were met." },
+
+    { "id": "cape-horn", "name": "Cape Horn", "region": "Chile", "lat": -55.98, "lon": -67.27, "known": "wind", "note": "The end of the Americas, where nothing stands in the wind’s way round the world." },
+    { "id": "wellington", "name": "Wellington", "region": "Aotearoa New Zealand", "lat": -41.29, "lon": 174.78, "known": "wind", "note": "The wind is squeezed through Cook Strait: the windiest city there is." },
+    { "id": "mount-washington", "name": "Mount Washington", "region": "New Hampshire", "lat": 44.27, "lon": -71.3, "known": "wind", "note": "Three storm tracks meet on one summit. A gust of 372 km/h was measured here in 1934." },
+    { "id": "commonwealth-bay", "name": "Commonwealth Bay", "region": "Antarctica", "lat": -67.0, "lon": 142.67, "known": "wind", "note": "Cold air pours off the ice sheet without stopping: the windiest place at sea level." },
+    { "id": "torshavn", "name": "Tórshavn", "region": "Faroe Islands", "lat": 62.01, "lon": -6.77, "known": "wind", "note": "Islands in the track of every North Atlantic storm." },
+    { "id": "patagonia", "name": "El Chaltén", "region": "Patagonia, Argentina", "lat": -49.33, "lon": -72.89, "known": "wind", "note": "The westerlies come over the ice field and down onto the steppe." },
+
+    { "id": "waialeale", "name": "Mount Waiʻaleʻale", "region": "Kauaʻi, Hawaiʻi", "lat": 22.07, "lon": -159.5, "known": "rain", "note": "Rain on most days of the year: about eleven metres of it." },
+    { "id": "bergen", "name": "Bergen", "region": "Norway", "lat": 60.39, "lon": 5.32, "known": "rain", "note": "Rain on two days of every three." },
+    { "id": "quibdo", "name": "Quibdó", "region": "Chocó, Colombia", "lat": 5.69, "lon": -76.66, "known": "rain", "note": "Rain nearly every day of the year, on the wet Pacific side of the Andes." },
+    { "id": "milford-sound", "name": "Milford Sound", "region": "Aotearoa New Zealand", "lat": -44.67, "lon": 167.93, "known": "rain", "note": "Nearly seven metres of rain a year, falling into a fjord." },
+    { "id": "debundscha", "name": "Debundscha", "region": "Cameroon", "lat": 4.1, "lon": 8.98, "known": "rain", "note": "At the foot of Mount Cameroon, by the sea: about ten metres of rain a year." },
+
+    { "id": "amazon-obidos", "name": "The Amazon at Óbidos", "region": "Pará, Brazil", "lat": -1.92, "lon": -55.57, "known": "river", "note": "The narrows of the greatest river there is: a fifth of all the river water on Earth goes by." },
+    { "id": "congo-kinshasa", "name": "The Congo at Kinshasa", "region": "DR Congo", "lat": -4.3, "lon": 15.25, "known": "river", "note": "The second greatest river, fed from both sides of the equator, so it never runs low." },
+    { "id": "mississippi-vicksburg", "name": "The Mississippi at Vicksburg", "region": "Mississippi", "lat": 32.31, "lon": -90.95, "known": "river", "note": "Water from two fifths of the United States, in one channel." },
+    { "id": "nile-aswan", "name": "The Nile at Aswan", "region": "Egypt", "lat": 24.04, "lon": 32.8, "known": "river", "note": "A river crossing a desert, held and let go by a dam." },
+    { "id": "yangtze-yichang", "name": "The Yangtze at Yichang", "region": "Hubei, China", "lat": 30.65, "lon": 111.28, "known": "river", "note": "Below the Three Gorges, swollen by the summer monsoon." },
+    { "id": "ganges-varanasi", "name": "The Ganges at Varanasi", "region": "Uttar Pradesh, India", "lat": 25.41, "lon": 83.06, "known": "river", "note": "Snowmelt, then monsoon: it rises many times over in summer." },
+    { "id": "danube-budapest", "name": "The Danube at Budapest", "region": "Hungary", "lat": 47.5, "lon": 19.04, "known": "river", "note": "Rain and snow from the Alps and the Carpathians, through the middle of a city." },
+    { "id": "mekong-phnom-penh", "name": "The Mekong at Phnom Penh", "region": "Cambodia", "lat": 11.51, "lon": 104.93, "known": "river", "note": "In flood it turns a river beside it round, and fills a lake." },
+    { "id": "columbia-dalles", "name": "The Columbia at The Dalles", "region": "Oregon and Washington", "lat": 45.61, "lon": -121.17, "known": "river", "note": "The great river of the Pacific Northwest, where it cuts through the Cascades." },
+    { "id": "zambezi-victoria-falls", "name": "The Zambezi at Victoria Falls", "region": "Zambia and Zimbabwe", "lat": -17.92, "lon": 25.81, "known": "river", "note": "A river a mile wide, going over an edge. Ten times the water in April as in November." },
+    { "id": "yukon-dawson", "name": "The Yukon at Dawson", "region": "Yukon, Canada", "lat": 64.06, "lon": -139.48, "known": "river", "note": "Frozen over half the year. The ice goes out in May, all at once." },
+    { "id": "rhine-cologne", "name": "The Rhine at Cologne", "region": "Germany", "lat": 50.94, "lon": 6.91, "known": "river", "note": "Alpine meltwater and the rain of western Europe: it runs very low in a dry summer." },
+    { "id": "willamette-portland", "name": "The Willamette at Portland", "region": "Oregon", "lat": 45.5, "lon": -122.72, "known": "river", "note": "The river below Forest Park: high with winter rain, low in the dry summer." },
+
+    { "id": "oymyakon", "name": "Oymyakon", "region": "Sakha, Russia", "lat": 63.46, "lon": 142.79, "known": "air", "note": "The coldest place where people live all year: −67.7 °C was measured here." },
+    { "id": "dallol", "name": "Dallol", "region": "Afar, Ethiopia", "lat": 14.24, "lon": 40.3, "known": "air", "note": "Below sea level, on salt: the hottest place there is, taken over the whole year." },
+    { "id": "lut", "name": "Dasht-e Lut", "region": "Iran", "lat": 30.6, "lon": 59.07, "known": "air", "note": "Dark gravel desert where the ground itself has been measured, from space, at over 70 °C." },
+    { "id": "vostok", "name": "Vostok", "region": "Antarctica", "lat": -78.46, "lon": 106.84, "known": "air", "note": "On top of the ice sheet, where −89.2 °C was measured." },
+    { "id": "singapore", "name": "Singapore", "region": "Singapore", "lat": 1.35, "lon": 103.82, "known": "air", "note": "On the equator, by the sea: the air is warm and wet the same way all year." }
+  ]
+}

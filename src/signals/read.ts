@@ -11,6 +11,24 @@ export async function loadSignals(): Promise<Signals | null> {
   }
 }
 
+/**
+ * Do a thing now, and again every so often for as long as the page is open. A page may be left open in a room for
+ * days, and has to keep hearing. A browser lets the timers of a page nobody is looking at run slow, or not at all,
+ * and a machine that slept missed its turns: so the thing is also done at once whenever the page is seen again, or
+ * the network comes back, if it has not been done for a minute.
+ */
+export function again(what: () => unknown, every = 300000) {
+  let at = 0;
+  const go = () => { at = Date.now(); void what(); };
+  const seen = () => { if (document.visibilityState === 'visible' && Date.now() - at > Math.min(every, 60000)) go(); };
+  go();
+  // (asked of the clock, not counted in ticks: a timer that was held back catches up the moment it runs)
+  setInterval(() => { if (Date.now() - at >= every - 1000) go(); }, Math.min(every, 30000));
+  document.addEventListener('visibilitychange', seen);
+  addEventListener('focus', seen);
+  addEventListener('online', seen);
+}
+
 const told: ((s: Signals) => void)[] = [];
 let last: Signals | null = null, asking = false;
 
@@ -26,8 +44,7 @@ export function followSignals(on: (s: Signals) => void) {
     last = s;
     for (const f of told) f(s);
   };
-  go();
-  setInterval(go, 300000);
+  again(go);
 }
 
 const when = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });

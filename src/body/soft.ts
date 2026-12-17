@@ -11,6 +11,10 @@
 // something pulls at it, it stands up in spines, evenly spaced, each the same distance from
 // its neighbours, as iron filings do along a magnet; the spines lean to what pulls, and travel
 // slowly over it. It answers the visitor's pointer.
+//
+// Each has the body's heart (see pulse.ts). A mantle takes the beat at its closed end and passes it up to its lip, its
+// edges lifting as it goes by. A core is drawn in by it, from one side across to the other, as a gut is. A ferrofluid's
+// spines rise a little as it passes under them.
 
 import * as THREE from 'three';
 import { former, type Recipe, type Wall } from './shell';
@@ -20,6 +24,7 @@ import { lit, patch, TOUCH } from './light';
 import { ball } from './embryo';
 import { atRest, skinned, type Dress } from './skin';
 import { normalsInto } from './normals';
+import type { Pulse } from './pulse';
 
 export interface Soft {
   kind: 'mantle' | 'core' | 'ferro';
@@ -79,7 +84,7 @@ const U = 190, V = 92;
  * a second body colour, the band near the edge, and the rim itself.
  * `seam` is the direction the open seam faces.
  */
-export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.Vector3, dress?: Dress): Soft {
+export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.Vector3, dress?: Dress, heart?: Pulse): Soft {
   const form = former(R.form, R.seed);
   const n = U * V;
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), out = new Float32Array(n * 3), col = new Float32Array(n * 3), sheet = new Float32Array(n * 2);
@@ -91,7 +96,7 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
   const around = Math.PI * 0.78, back = Math.atan2(seam.z, seam.x) + Math.PI;
   const [body, body2, band, edge] = tints.map((t) => new THREE.Color(t));
   const c = new THREE.Color();
-  const dirs = new Float32Array(n * 3), near = new Float32Array(n), lip = new Float32Array(n), along = new Float32Array(n);
+  const dirs = new Float32Array(n * 3), near = new Float32Array(n), lip = new Float32Array(n), along = new Float32Array(n), late = new Float32Array(n);
   for (let i = 0; i < U; i++) {
     for (let j = 0; j < V; j++) {
       const v = i * V + j, u = i / (U - 1), w = (j / (V - 1)) * 2 - 1;
@@ -126,7 +131,17 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
   mesh.renderOrder = 2;
 
   const FOLDS = 15, d = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
-  let run = 0, held = 0.5, clap = 0, clapTo = 0;
+  // (how far its folds have slipped along it: kept as a sum, so that when the air changes they go on from where they are)
+  let run = 0, slip = 0, held = 0.5, clap = 0, clapTo = 0;
+  // its heart is at its closed end: the beat goes up it to the lip, each point as late as it lies along the way
+  if (heart) {
+    const lies = new Float32Array(n * 3);
+    for (let v = 0; v < n; v++) { form.place(d.set(dirs[v * 3], dirs[v * 3 + 1], dirs[v * 3 + 2]), base, 0, p); lies[v * 3] = p.x; lies[v * 3 + 1] = p.y; lies[v * 3 + 2] = p.z; }
+    heart.seat(lies);
+    form.place(d.set(0, -1, 0), base, 0, p);
+    heart.aim(p.x, p.y, p.z);
+    for (let v = 0; v < n; v++) late[v] = heart.late(lies[v * 3], lies[v * 3 + 1], lies[v * 3 + 2]);
+  }
   const self: Soft = {
     kind: 'mantle', mesh, hold: 0.5, pace: 1, size: 1,
     skin: { pos, normals: () => out },
@@ -155,17 +170,18 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
       held += (self.hold - held) * (1 - Math.exp(-dt / 3));
       run += dt * self.pace;
       // held folds stand deep and still; let go, they are shallow and keep slipping
-      const deep = 0.035 + 0.085 * held, slip = run * (0.5 + 1.1 * (1 - held));
-      // one wave, travelling the length of the seam and starting again
+      const deep = 0.035 + 0.085 * held;
+      slip += dt * self.pace * (0.5 + 1.1 * (1 - held));
+      // (with no heart given it, one wave travels the length of the seam and starts again)
       const crest = (run * 0.13) % 1.3 - 0.15;
       for (let v = 0; v < n; v++) {
         const u = along[v], e = near[v], l = lip[v];
         d.set(dirs[v * 3], dirs[v * 3 + 1], dirs[v * 3 + 2]);
         const fold = Math.sin(u * FOLDS * Math.PI * 2 * 0.45 - slip + e * 2.2);
-        const wave = Math.exp(-Math.pow((u - crest) / 0.07, 2));
+        const wave = heart ? heart.beat(late[v]) : Math.exp(-Math.pow((u - crest) / 0.07, 2));
         const frill = Math.sin(Math.atan2(d.z, d.x) * 11 + run * 0.8 + u * 9);
         let s = base * (1 - 0.13 * e) + e * deep * fold * (1 - l) + e * 0.07 * wave * (1 - l)
-          + l * (0.2 + 0.07 * frill + 0.04 * wave + 0.1 * clap) - 0.06 * clap * (1 - l)
+          + l * (0.2 + 0.07 * frill + 0.05 * wave + 0.1 * clap) - 0.06 * clap * (1 - l) + 0.014 * wave * (1 - e) * (1 - l)
           + 0.012 * Math.sin(secs * 0.6 + u * 5);
         // nowhere is it let out as far as the wall, but at the lip, which stands out of the open end
         s = Math.min(s, base + 0.05 + l * 0.6);
@@ -201,7 +217,7 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
  * spines. `hold` is how hard it is pulled at (how tall its spines stand); `pace` is how fast
  * they travel.
  */
-export function growFerro(R: Recipe, wall: Wall, tints: number[]): Soft {
+export function growFerro(R: Recipe, wall: Wall, tints: number[], heart?: Pulse): Soft {
   const form = former(R.form, R.seed);
   const round = ball(5), dirs = round.points, index = round.faces, n = dirs.length / 3;
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
@@ -252,6 +268,14 @@ export function growFerro(R: Recipe, wall: Wall, tints: number[]): Soft {
     // (where the form narrows, so does what is inside it)
     unit[v] = Math.min(1, form.radius(d.set(x, y, z)) / 0.8);
   }
+  // (how late the beat is under each spine)
+  const lateK = new Float32Array(SPINES);
+  if (heart) {
+    const lies = new Float32Array(SPINES * 3);
+    for (let k = 0; k < SPINES; k++) { form.put(d.set(spine[k * 3], spine[k * 3 + 1], spine[k * 3 + 2]), size, p); lies[k * 3] = p.x; lies[k * 3 + 1] = p.y; lies[k * 3 + 2] = p.z; }
+    heart.seat(lies);
+    for (let k = 0; k < SPINES; k++) lateK[k] = heart.late(lies[k * 3], lies[k * 3 + 1], lies[k * 3 + 2]);
+  }
   const self: Soft = {
     kind: 'ferro', mesh, hold: 0.5, pace: 1, size: 1,
     skin: { pos, normals: () => nor },
@@ -278,7 +302,7 @@ export function growFerro(R: Recipe, wall: Wall, tints: number[]): Soft {
       // each spine stands by how nearly it points at what pulls: tall toward it, nearly flat on the far side, and never quite still
       for (let k = 0; k < SPINES; k++) {
         const toward = Math.min(1, Math.max(0, 0.5 + 0.5 * (spine[k * 3] * pull.x + spine[k * 3 + 1] * pull.y + spine[k * 3 + 2] * pull.z)));
-        stand[k] = tall * (0.12 + 0.88 * Math.pow(toward, 1.5 + 1.5 * drawn)) * (0.86 + 0.14 * Math.sin(secs * 1.7 + k * 2.1));
+        stand[k] = tall * (0.12 + 0.88 * Math.pow(toward, 1.5 + 1.5 * drawn)) * (heart ? 0.84 + 0.22 * heart.beat(lateK[k]) : 0.86 + 0.14 * Math.sin(secs * 1.7 + k * 2.1));
       }
       for (let v = 0; v < n; v++) {
         const o = v * 3, st = stand[whose[v]], rise = Math.pow(up[v], sharp) * st;
@@ -304,7 +328,7 @@ export function growFerro(R: Recipe, wall: Wall, tints: number[]): Soft {
  * A core: `tints` are its deep colour and the pale colour of the veins that show when it
  * is drawn tight.
  */
-export function growCore(R: Recipe, wall: Wall, tints: number[], dress?: Dress): Soft {
+export function growCore(R: Recipe, wall: Wall, tints: number[], dress?: Dress, heart?: Pulse): Soft {
   const form = former(R.form, R.seed);
   const ball = new THREE.IcosahedronGeometry(1, 5);
   // (an icosphere comes with its points apart at every face; they are joined so it can be shaded smooth)
@@ -320,7 +344,7 @@ export function growCore(R: Recipe, wall: Wall, tints: number[], dress?: Dress):
   const n = dirs.length / 3;
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
   const size = (wall.depth > 0 ? wall.depth : 0.8) * 0.56;
-  const lump = new Float32Array(n), vein = new Float32Array(n), fit = new Float32Array(n);
+  const lump = new Float32Array(n), vein = new Float32Array(n), fit = new Float32Array(n), late = new Float32Array(n);
   const [deep, pale] = tints.map((t) => new THREE.Color(t));
   for (let v = 0; v < n; v++) {
     const x = dirs[v * 3], y = dirs[v * 3 + 1], z = dirs[v * 3 + 2];
@@ -328,6 +352,13 @@ export function growCore(R: Recipe, wall: Wall, tints: number[], dress?: Dress):
     vein[v] = 1 - sm(0.02, 0.16, Math.abs(noise3(x * 4 + 2, y * 4 + 2, z * 4 + 2, R.seed + 47)));
     // (where the form narrows, so does the core inside it)
     fit[v] = Math.min(1, form.radius(new THREE.Vector3(x, y, z)) / 0.8);
+  }
+  // (where it lies, and how late the beat is at each point of it)
+  if (heart) {
+    const lies = new Float32Array(n * 3), at = new THREE.Vector3();
+    for (let v = 0; v < n; v++) { form.put(at.set(dirs[v * 3], dirs[v * 3 + 1], dirs[v * 3 + 2]), size * fit[v] * (1 + lump[v]), at); lies[v * 3] = at.x; lies[v * 3 + 1] = at.y; lies[v * 3 + 2] = at.z; }
+    heart.seat(lies);
+    for (let v = 0; v < n; v++) late[v] = heart.late(lies[v * 3], lies[v * 3 + 1], lies[v * 3 + 2]);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -357,11 +388,13 @@ export function growCore(R: Recipe, wall: Wall, tints: number[], dress?: Dress):
     stroke(amount) { wrungTo = Math.max(wrungTo, amount); },
     step(dt, secs) {
       wrung += (wrungTo - wrung) * (1 - Math.exp(-dt / 0.16)); wrungTo *= Math.exp(-dt / 0.45);
-      // drawn in quickly and let go slowly, about every seven seconds
+      // (with no heart given it, it is drawn in quickly and let go slowly, about every seven seconds, all of it at once)
       beat = (beat + dt * self.pace / 7) % 1;
-      const pull = Math.min(1, (beat < 0.12 ? sm(0, 0.12, beat) : 1 - sm(0.12, 0.7, beat)) + 0.7 * wrung);
+      const whole = heart ? 0 : beat < 0.12 ? sm(0, 0.12, beat) : 1 - sm(0.12, 0.7, beat);
       for (let v = 0; v < n; v++) {
         const o = v * 3;
+        // the beat draws it in where it is passing, and goes on across it
+        const pull = Math.min(1, (heart ? heart.beat(late[v]) : whole) + 0.7 * wrung);
         d.set(dirs[o], dirs[o + 1], dirs[o + 2]);
         // it draws in most where it is thickest, so it wrings rather than shrinks
         const s = size * fit[v] * (1 + lump[v]) * (1 - pull * (0.1 + 0.25 * Math.max(0, lump[v]))) * (1 + 0.015 * Math.sin(secs * 0.9 + d.y * 4));

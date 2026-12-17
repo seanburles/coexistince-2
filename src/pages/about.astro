@@ -54,7 +54,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
       <p class="meta">Credits</p>
       <dl>
         <div><dt class="meta quiet">Artist</dt><dd>Mot Lopez</dd></div>
-        <div><dt class="meta quiet">Places</dt><dd>{places.length} places are read, from {places[0].name} at {places[0].lat.toFixed(0)}° N to {places.at(-1)!.name} at {Math.abs(places.at(-1)!.lat).toFixed(0)}° S: {places.map((p) => p.name).join(', ')}. Each can be <a href="/creator">grown from in the Creator</a>.</dd></div>
+        <div><dt class="meta quiet">Places</dt><dd>{places.length} places are read, from {places[0].name} at {places[0].lat.toFixed(0)}° N to {places.at(-1)!.name} at {Math.abs(places.at(-1)!.lat).toFixed(0)}° S: {places.map((p) => p.name).join(', ')}. Every body of the work begins from one of them.</dd></div>
         <div><dt class="meta quiet">Weather, this hour and month</dt><dd><a href="https://open-meteo.com/">Open-Meteo</a>, a forecast model's values for each of the {places.length} places: rain, soil water, temperature, humidity, wind, cloud, visibility and the length of the day, for this hour and the thirty days before it</dd></div>
         <div><dt class="meta quiet">Weather, the year</dt><dd><a href={world.link}>{world.source}</a>, for each place, {day(world.from)} to {day(world.to)}</dd></div>
         <div><dt class="meta quiet">Sea</dt><dd><a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo Marine</a>, a wave and ocean model's values for the open sea off each place that has one: wave height, sea temperature and sea level</dd></div>

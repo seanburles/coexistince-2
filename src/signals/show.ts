@@ -19,13 +19,14 @@ const KINDS: Record<string, Kind> = {
   rain: { draw: 'bars', title: 'Rain each hour, last two days', unit: 'mm', digits: 1, floor: 0, top: 2 },
   humidity: { draw: 'line', title: 'Humidity, last two days', unit: '%', digits: 0 },
   wind: { draw: 'line', title: 'Wind, last two days', unit: 'km/h', digits: 1 },
+  gust: { draw: 'line', title: 'Hardest gust of each hour, last two days', unit: 'km/h', digits: 0 },
   temperature: { draw: 'line', title: 'Temperature, last two days', unit: '°C', digits: 1 },
   soil: { draw: 'line', title: 'Water in the soil, last two days', unit: '%', digits: 0, floor: 0, top: 45 },
   rainMonth: { draw: 'bars', title: 'Rain, day by day, last thirty days', unit: 'mm', digits: 1, floor: 0 },
   temperatureMonth: { draw: 'line', title: 'Mean temperature, day by day, last thirty days', unit: '°C', digits: 1 },
   waves: { draw: 'line', title: 'Wave height, last two days', unit: 'm', digits: 1, floor: 0, top: 2 },
   seaLevel: { draw: 'line', title: 'Sea level by the model, last two days', unit: 'm', digits: 2 },
-  river: { draw: 'line', title: 'Flow of the nearest river, day by day, last thirty days', unit: 'm³/s', digits: 1, floor: 0 },
+  river: { draw: 'line', title: 'Flow of the river, day by day, last thirty days', unit: 'm³/s', digits: 1, floor: 0 },
   dust: { draw: 'line', title: 'Dust in the air, last two days', unit: 'µg/m³', digits: 0, floor: 0, top: 50 },
   smoke: { draw: 'line', title: 'Fine particles in the air, last two days', unit: 'µg/m³', digits: 0, floor: 0, top: 25 },
   tide: { draw: 'line', title: 'Water level, last 24 hours', unit: 'm', digits: 2 },
@@ -93,11 +94,18 @@ export function drawTrace(fig: HTMLElement, s: Sample) {
 
 const put = (root: Element, key: string, text: string) => root.querySelectorAll(`[data-r="${key}"]`).forEach((n) => (n.textContent = text));
 
-/** Fill everything on the page that shows a reading or what a reading becomes. */
-export function showSignals(s: Signals, root: ParentNode = document) {
+/**
+ * Fill everything on the page that shows a reading or what a reading becomes.
+ *
+ * A body made in the dashboard answers to readings of its own, from a place of its own. What
+ * shows those is marked data-own, and is filled only when that mark is given here, with that
+ * place's readings: the park's are never written into it.
+ */
+export function showSignals(s: Signals, root: ParentNode = document, own?: string) {
+  const mine = (box: Element) => (box.closest<HTMLElement>('[data-own]')?.dataset.own ?? undefined) === own;
   root.querySelectorAll<HTMLElement>('[data-reading]').forEach((box) => {
     const r = s.samples[box.dataset.reading!];
-    if (!r) return;
+    if (!r || !mine(box)) return;
     box.dataset.state = state(r);
     put(box, 'value', r.text);
     put(box, 'name', r.name);
@@ -109,7 +117,7 @@ export function showSignals(s: Signals, root: ParentNode = document) {
     if (fig) drawTrace(fig, r);
   });
   root.querySelectorAll<HTMLElement>('[data-drive]').forEach((box) => {
-    const d = drive(box.dataset.drive as Reading, s);
+    const d = mine(box) ? drive(box.dataset.drive as Reading, s) : null;
     if (!d) return;
     put(box, 'drive-name', d.name);
     put(box, 'drive-value', d.text);

@@ -1,47 +1,158 @@
 ---
 // The specimens: each with a still, its name, what it answers to, and the one thing it does.
+// Any two of them can be chosen here and seen to meet in the Exhibition.
 import { getCollection } from 'astro:content';
 import Site from '../../layouts/Site.astro';
 import { READS } from '../../signals/drive';
+import { MEASURES } from '../../signals/bind';
 
 const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
-
+type Entry = (typeof all)[number];
+/**
+ * The reading a card shows, and where it is read. A body made in the dashboard answers to a reading of its own, at a
+ * place of its own (or lives by that place's weather); one from before the dashboard answers to the park's.
+ */
+const shown = (e: Entry): { r: string; at?: string } => {
+  const d = e.data.design, b = d?.mass ?? d?.reach, m = b ? MEASURES.find((x) => x.id === b.measure) : null;
+  if (b && m) return { r: m.id, at: m.world ? undefined : b.place };
+  return { r: READS[e.data.reading][0], at: d && !d.frozen ? d.place : undefined };
+};
 ---
 
-<Site title="Specimens" description="The published organisms of COEXISTENCE: each a rigid lattice with a soft inner body, answering to one natural source.">
+<Site title="Specimens" description="The published organisms of COEXISTENCE: each a rigid skeleton with a soft inner body, answering to something in the world. Choose any two and see them meet.">
   <main class="inner">
     <header>
       <p class="meta">Specimens</p>
       <h1>Bodies of the work</h1>
-      <p class="lede">Each is a rigid skeleton with a soft body inside it, and each answers to one thing in the world. The first five are lattices. The nine after them each follow another rule taken from nature: a spiral, a golden angle, a fold, five like parts. Any two of them may be met together in the Exhibition.</p>
+      <p class="lede">Each is a rigid skeleton with a soft body inside it, and each answers to something in the world as it is this hour. Choose any two, and see what happens when they meet in the Exhibition.</p>
     </header>
-    <div class="gallery">
+    <div class="gallery" id="gallery">
       {all.map((e) => (
-        <a href={`/specimens/${e.id}`} data-reading={READS[e.data.reading][0]}>
-          <img src={`/stills/${e.id}.jpg`} alt={e.data.exoskeleton} loading="lazy" width="1220" height="1000" />
-          <p class="meta">{e.data.signal} · <span data-r="value"></span></p>
-          <h2>{e.data.name}</h2>
-          <p class="soft">{e.data.action}</p>
-        </a>
+        <article data-id={e.id}>
+          <a href={`/specimens/${e.id}`} data-reading={shown(e).r} data-own={shown(e).at}>
+            <img src={`/stills/${e.id}.jpg`} alt={e.data.exoskeleton} loading="lazy" width="1220" height="1000" />
+            <p class="meta">{e.data.signal} · <span data-r="value"></span></p>
+            <h2>{e.data.name}</h2>
+            <p class="soft">{e.data.action}</p>
+          </a>
+          {e.data.inner !== 'none' && (
+            <button class="choose" type="button" data-choose={e.id} data-name={e.data.name} aria-pressed="false"><i aria-hidden="true"></i><span>Choose to meet</span></button>
+          )}
+        </article>
       ))}
     </div>
   </main>
+
+  <aside class="meeting" id="meeting" hidden aria-live="polite" aria-label="The two you have chosen">
+    <ol>
+      <li data-slot="0"><img alt="" width="61" height="50" hidden /><span class="who">First body</span></li>
+      <li class="x" aria-hidden="true">×</li>
+      <li data-slot="1"><img alt="" width="61" height="50" hidden /><span class="who">Choose one more</span></li>
+    </ol>
+    <a class="go" id="go" aria-disabled="true">See them meet</a>
+    <button class="clear" id="clear" type="button" aria-label="Clear the two chosen" title="Clear"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
+  </aside>
 </Site>
 
 <style>
-  main { padding-top: calc(var(--bar) + clamp(2rem, 6vw, 6rem)); }
+  main { padding-top: calc(var(--bar) + clamp(2rem, 6vw, 6rem)); padding-bottom: 7rem; }
   header { display: grid; gap: 1.4rem; max-width: 60rem; }
   .gallery { margin-top: clamp(3rem, 6vw, 6rem); display: grid; grid-template-columns: repeat(3, 1fr); gap: 5rem 3.3vw; }
+  /* (the pills of a row stand on one line, however long the words over them run) */
+  .gallery article { display: grid; grid-template-rows: 1fr auto; gap: 1.1rem; justify-items: start; }
   .gallery a { display: grid; gap: 0.7rem; align-content: start; }
   .gallery img { aspect-ratio: 1.22; object-fit: cover; width: 100%; mix-blend-mode: screen; transition: scale 0.6s; margin-bottom: 0.6rem; }
   .gallery a:hover img { scale: 1.03; }
   .gallery .meta span { color: var(--paper); }
+
+  /* choosing: a quiet pill under each, which fills when it is one of the two */
+  .choose { display: inline-flex; align-items: center; gap: 0.6rem; height: 38px; padding: 0 1.05rem 0 0.85rem; border: 1px solid var(--edge); border-radius: 999px; background: none; color: var(--soft); font: inherit; font-size: 0.84rem; cursor: pointer; transition: border-color 0.25s, color 0.25s, background 0.25s; }
+  .choose i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid currentColor; transition: background 0.25s, border-color 0.25s, box-shadow 0.25s; }
+  .choose:hover { border-color: var(--peach); color: var(--paper); }
+  .choose:focus-visible { outline: 2px solid var(--peach); outline-offset: 3px; }
+  .choose[aria-pressed='true'] { border-color: var(--peach); color: var(--paper); background: #ffc8a414; }
+  .choose[aria-pressed='true'] i { background: var(--peach); border-color: var(--peach); box-shadow: 0 0 0 3px #ffc8a42e; }
+  article.chosen img { scale: 1.03; }
+
+  /* the two that are chosen, kept in sight at the foot of the page */
+  .meeting { position: fixed; left: 50%; bottom: clamp(0.9rem, 2.4vw, 1.8rem); translate: -50% 0; z-index: 30; display: flex; align-items: center; gap: 0.9rem; max-width: calc(100vw - 1.6rem);
+    padding: 0.5rem 0.5rem 0.5rem 0.7rem; border: 1px solid var(--edge); border-radius: 999px; background: #0d0e10e6; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 18px 50px #000a; animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .meeting[hidden] { display: none; }
+  @keyframes rise { from { opacity: 0; translate: -50% 14px; } }
+  .meeting ol { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
+  .meeting li { display: flex; align-items: center; gap: 0.6rem; min-width: 0; font-size: 0.9rem; color: var(--paper); }
+  .meeting li.empty { color: var(--soft); }
+  .meeting li.x { color: var(--soft); }
+  .meeting li img { width: 49px; height: 40px; object-fit: cover; border-radius: 999px; background: #000; flex: none; }
+  .meeting .who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .go { flex: none; display: inline-flex; align-items: center; height: 44px; padding: 0 1.35rem; border-radius: 999px; background: var(--paper); color: var(--ground); font-size: 0.9rem; text-decoration: none; transition: opacity 0.25s, background 0.25s; }
+  .go:hover { background: var(--peach); }
+  .go[aria-disabled='true'] { opacity: 0.32; pointer-events: none; }
+  .clear { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--soft); cursor: pointer; }
+  .clear:hover { color: var(--paper); }
+  .clear svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+  @media (prefers-reduced-motion: reduce) { .meeting { animation: none; } }
   @media (max-width: 1100px) { .gallery { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 720px) { .gallery { grid-template-columns: 1fr; gap: 3.4rem; } }
+  @media (max-width: 720px) {
+    .gallery { grid-template-columns: 1fr; gap: 3.4rem; }
+    .meeting { left: 0.8rem; right: 0.8rem; translate: none; max-width: none; gap: 0.5rem; }
+    @keyframes rise { from { opacity: 0; translate: 0 14px; } }
+    .meeting ol { flex: 1; gap: 0.45rem; }
+    .meeting li img { display: none; }
+    .meeting li { font-size: 0.84rem; }
+    .go { padding: 0 1rem; }
+  }
 </style>
 
 <script>
   import { followSignals } from '../../signals/read';
   import { showSignals } from '../../signals/show';
+  import { hearPlace } from '../../stage/bound';
+
   followSignals((s) => showSignals(s));
+  // a body made in the dashboard shows the reading of its own place: each such place is asked once
+  const gallery = document.getElementById('gallery')!;
+  for (const at of new Set([...gallery.querySelectorAll<HTMLElement>('[data-own]')].map((n) => n.dataset.own!))) {
+    void hearPlace(at).then((s) => { if (s) showSignals(s, gallery, at); });
+  }
+
+  // --- choosing two to meet. The two are remembered for the visit, so that looking at one does not lose the other.
+  const KEY = 'coexistence:meeting';
+  const buttons = [...gallery.querySelectorAll<HTMLButtonElement>('[data-choose]')];
+  const known = new Set(buttons.map((b) => b.dataset.choose!));
+  const tray = document.getElementById('meeting')!, go = document.getElementById('go') as HTMLAnchorElement;
+  let two: string[] = [];
+  try { two = (JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as string[]).filter((id) => known.has(id)).slice(0, 2); } catch { /* nothing was chosen */ }
+  // (sent here from a body's own page, to choose who it meets)
+  const first = new URLSearchParams(location.search).get('meet');
+  if (first && known.has(first)) two = [first, ...two.filter((id) => id !== first)].slice(0, 2);
+
+  function draw() {
+    for (const b of buttons) {
+      const at = two.indexOf(b.dataset.choose!);
+      b.setAttribute('aria-pressed', String(at >= 0));
+      b.querySelector('span')!.textContent = at >= 0 ? 'Chosen' : two.length === 2 ? 'Choose instead' : two.length === 1 ? 'Choose to meet it' : 'Choose to meet';
+      b.closest('article')!.classList.toggle('chosen', at >= 0);
+    }
+    tray.hidden = two.length === 0;
+    tray.querySelectorAll<HTMLElement>('[data-slot]').forEach((li, i) => {
+      const id = two[i], b = id ? buttons.find((x) => x.dataset.choose === id) : null, img = li.querySelector('img')!;
+      li.classList.toggle('empty', !b);
+      li.querySelector('.who')!.textContent = b ? b.dataset.name! : 'Choose one more';
+      img.hidden = !b;
+      if (b) img.src = `/stills/${id}.jpg`;
+    });
+    const ready = two.length === 2;
+    go.setAttribute('aria-disabled', String(!ready));
+    if (ready) go.href = `/exhibition?pair=${encodeURIComponent(`${two[0]}-${two[1]}`)}`; else go.removeAttribute('href');
+    try { sessionStorage.setItem(KEY, JSON.stringify(two)); } catch { /* it is only a convenience */ }
+  }
+  for (const b of buttons) b.addEventListener('click', () => {
+    const id = b.dataset.choose!;
+    // (chosen again, it is let go; a third takes the place of the second, so the first stays the one that is being found a partner)
+    two = two.includes(id) ? two.filter((x) => x !== id) : two.length === 2 ? [two[0], id] : [...two, id];
+    draw();
+  });
+  document.getElementById('clear')!.addEventListener('click', () => { two = []; draw(); });
+  draw();
 </script>

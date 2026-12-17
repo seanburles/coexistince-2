@@ -12,12 +12,29 @@ import Lights from '../components/Lights.astro';
 import { REPLAYS } from '../signals/replays';
 import { STUFF, STUFFS } from '../body/flow';
 import { READS } from '../signals/drive';
+import { MEASURES } from '../signals/bind';
+import world from '../data/places.json';
 
 const all = (await getCollection('specimens')).filter((e) => e.data.inner !== 'none').sort((x, y) => x.data.order - y.data.order);
+// A body made in the dashboard lives by the weather of the place it was made from, and answers to what its maker bound
+// it to: its body to one reading, its tendrils to another (see stage/bound.ts). One from before keeps the park's.
+type Entry = (typeof all)[number];
+const homeOf = (e: Entry) => { const d = e.data.design; return d && !d.frozen ? world.places.find((p) => p.id === d.place) ?? null : null; };
+const boundOf = (e: Entry) => (['mass', 'reach'] as const).flatMap((c) => {
+  const b = e.data.design?.[c], m = b ? MEASURES.find((x) => x.id === b.measure) : null;
+  return b && m ? [{ c, b, m }] : [];
+});
+/** what is shown of a body's readings: the mark its own are filled by, and which reading */
+const shownOf = (e: Entry) => {
+  const bound = boundOf(e);
+  if (bound.length > 0) return bound.map(({ c, m }) => ({ own: `${e.id}:${c}`, r: m.id }));
+  return READS[e.data.reading].map((r) => ({ own: homeOf(e) ? `${e.id}:home` : undefined, r }));
+};
 const cast = all.map((e) => ({
   id: e.id, name: e.data.name, signal: e.data.signal, reading: e.data.reading, inner: e.data.inner,
   recipe: e.data.recipe, look: e.data.look, carries: e.data.carries, needs: e.data.needs, gives: e.data.gives ?? null,
   harmed: e.data.harmed, reaches: e.data.reaches, hunts: e.data.hunts,
+  home: homeOf(e), binds: boundOf(e).length > 0 ? { mass: e.data.design!.mass ?? null, reach: e.data.design!.reach ?? null } : null,
 }));
 const pairs = all.flatMap((x, i) => all.slice(i + 1).map((y) => ({ id: `${x.id}-${y.id}`, name: `${x.data.name} × ${y.data.name}` })));
 // (who carries which is said on the page, of the two that are in the room)
@@ -57,8 +74,8 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
     {all.map((e) => (
       <div class="tag body" id={`tag-${e.id}`} hidden>
         <a class="meta" href={`/specimens/${e.id}`}>{e.data.name}</a>
-        {READS[e.data.reading].map((r, i) => (
-          <p data-reading={r}><span data-r="name"></span> <b data-r="value">—</b>{r === 'tide' && <Fragment> · <span data-r="note"></span></Fragment>}{i === 0 && <Fragment><br /><span class="when" data-r="stamp"></span></Fragment>}</p>
+        {shownOf(e).map(({ own, r }, i) => (
+          <p data-reading={r} data-own={own}><span data-r="name"></span> <b data-r="value">—</b>{r === 'tide' && <Fragment> · <span data-r="note"></span></Fragment>}{i === 0 && <Fragment><br /><span class="when" data-r="stamp"></span></Fragment>}</p>
         ))}
         <p class="sim"><span>{STUFF[e.data.carries].name} to give</span><span class="rail"><i data-s="give" style={`background:${STUFF[e.data.carries].colour}`}></i></span><b data-s="give-n">—</b></p>
         <p class="sim"><span>Room</span><span class="rail"><i data-s="room"></i></span><b data-s="room-n">—</b></p>
@@ -117,7 +134,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
         <p class="soft" id="fit"></p>
       </section>
       {all.map((e) => (
-        <section data-reading={e.data.reading} data-of={e.id} hidden>
+        <section data-reading={shownOf(e)[0].r} data-own={shownOf(e)[0].own} data-of={e.id} hidden>
           <p class="meta">{e.data.name} · {e.data.signal}</p>
           <p class="big"><span data-r="value">—</span></p>
           <p class="meta quiet"><span data-r="place"></span> · <a data-r="link" href="#" rel="noopener"></a></p>
@@ -139,7 +156,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
         <p class="soft">The same hour is a different meeting for each two bodies.</p>
       </section>
     </aside>
-    <script is:inline type="application/json" id="cast" set:html={JSON.stringify(cast)} />
+    <script is:inline type="application/json" id="cast" set:html={JSON.stringify(cast).replace(/</g, '\\u003c')} />
   </main>
 </Site>
 
@@ -257,13 +274,17 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
   import { STUFF, STUFFS, type Stuff } from '../body/flow';
   import type { Recipe } from '../body/shell';
   import type { Mode } from '../body/light';
-  import { followSignals, clock } from '../signals/read';
+  import { again, followSignals, clock } from '../signals/read';
   import { showSignals } from '../signals/show';
   import { drive, levels, type Reading } from '../signals/drive';
   import { REPLAYS } from '../signals/replays';
   import type { Signals } from '../signals/types';
+  import { fullness, hearPlace, liveByBinding, standSays, type Binds } from '../stage/bound';
+  import type { Place } from '../model/creature';
+  import { levelsAt, weatherOf } from '../signals/weather';
+  import type { Levels } from '../stage/stage';
 
-  interface Cast { id: string; name: string; signal: string; reading: Reading; inner: Inner; recipe: Recipe; look: Look; carries: Stuff; needs: Stuff[]; gives: Element | null; harmed: Stuff[]; reaches: Way; hunts: boolean }
+  interface Cast { id: string; name: string; signal: string; reading: Reading; inner: Inner; recipe: Recipe; look: Look; carries: Stuff; needs: Stuff[]; gives: Element | null; harmed: Stuff[]; reaches: Way; hunts: boolean; home: Place | null; binds: Binds | null }
 
   const room = document.getElementById('room')!;
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -272,10 +293,12 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
 
   // which two. Asked for by name, they are those two; otherwise two are chosen by chance, and never the two that were here last
   const cast = JSON.parse($('cast').textContent!) as Cast[];
-  const PAIRS = cast.flatMap((x, i) => cast.slice(i + 1).map((y) => `${x.id}-${y.id}`));
+  // (a name may have a hyphen in it, so a pair is looked up whole and never taken apart at its hyphens)
+  const TWO = new Map(cast.flatMap((x, i) => cast.slice(i + 1).map((y) => [`${x.id}-${y.id}`, [x, y]] as [string, [Cast, Cast]])));
+  const PAIRS = [...TWO.keys()];
   const remembered = () => { try { return localStorage.getItem('coexistence:pair'); } catch { return null; } };
   let key = asked.get('pair') ?? '';
-  if (!PAIRS.includes(key)) key = PAIRS.find((p) => p.split('-').reverse().join('-') === key) ?? '';
+  if (!TWO.has(key)) key = PAIRS.find((p) => { const [x, y] = TWO.get(p)!; return `${y.id}-${x.id}` === key; }) ?? '';
   // (a still, and an old link to a replay, are of the first two)
   if (!key && (asked.has('still') || asked.has('replay'))) key = PAIRS[0];
   if (!key) { const rest = PAIRS.filter((p) => p !== remembered()); key = rest[Math.floor(Math.random() * rest.length)]; }
@@ -284,7 +307,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
   // Otherwise, where only one is short of what the other carries, that one reaches for it. Otherwise:
   // a body of strands before a mantle, a mantle before a core, a core before chambers
   const RANK: Record<Inner, number> = { strands: 3, mantle: 2, core: 1, ferro: 1, chambers: 0, none: 0 };
-  const [x, y] = key.split('-').map((id) => cast.find((c) => c.id === id)!);
+  const [x, y] = TWO.get(key)!;
   const wants = (c: Cast, of: Cast) => c.needs.includes(of.carries);
   const prey = (h: Cast, o: Cast) => h.hunts && !o.hunts && !wants(o, h);
   const [A, B] = prey(x, y) ? [y, x] : prey(y, x) ? [x, y]
@@ -306,9 +329,11 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
     way: B.reaches, accent: (B.reaches === 'vines' ? vine?.tip : B.look.tints?.[2]) ?? '#f0c25e', hunts, effect: [fx(B, A.carries), fx(A, B.carries)],
   };
   const sa = STUFF[A.carries].name.toLowerCase(), sb = STUFF[B.carries].name.toLowerCase(), cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+  // (what a body answers to, in the middle of a sentence: only its first letter is lowered, for it may name a place)
+  const low = (s: string) => s[0].toLowerCase() + s.slice(1);
   // (moisture passes; spores pass)
   const verb = (stuff: string, one: string, many = one.slice(0, -1)) => (stuff.endsWith('s') ? many : one);
-  const PART: Record<Element['kind'], string> = { fungus: 'small fungi', nuclei: 'beads', cilia: 'fingers', suckers: 'cups', vines: 'vines', drape: 'threads', mist: 'mist' };
+  const PART: Record<Element['kind'], string> = { fungus: 'small fungi', nuclei: 'beads', cilia: 'fingers', suckers: 'cups', vines: 'vines', drape: 'threads', mist: 'mist', arms: 'arms' };
   const partA = A.gives ? PART[A.gives.kind] : '', partB = B.gives ? PART[B.gives.kind] : '';
   // how the second reaches, in words
   const arm = B.reaches === 'strand' && B.inner !== 'strands';
@@ -364,8 +389,32 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
   // the conditions the two live under: what the sources say now, or a kept hour being replayed
   let live: Signals | null = null, replay = REPLAYS.find((r) => r.id === asked.get('replay')) ?? null;
   const conditions = () => replay?.signals ?? live;
+  // A body made in the dashboard has a place of its own: its weather is asked for here, and what it is bound to is
+  // read there (once it is in the room: see below). Neither is replayed: a kept hour is the park's.
+  const own = new Map<string, { mine: Signals | null; lived: Levels | null; live: ReturnType<typeof liveByBinding> | null }>();
+  for (const c of [A, B]) {
+    const o = { mine: null as Signals | null, lived: null as Levels | null, live: null as ReturnType<typeof liveByBinding> | null };
+    own.set(c.id, o);
+    if (!c.home) continue;
+    const home = c.home, hear = async () => {
+      const s = await hearPlace(home.id), w = weatherOf(s);
+      if (!s) return;
+      o.mine = s;
+      if (w) o.lived = levelsAt(home, w);
+      showSignals(s, room, `${c.id}:home`);
+    };
+    // (now, and every five minutes for as long as the room is open: see `again`)
+    again(hear);
+  }
+  /** how what a body is bound to stands just now: its body's reading, or its tendrils' where its body has none */
+  const boundNow = (c: Cast) => { const now = own.get(c.id)?.live?.now; return now?.mass?.st ? now.mass : now?.reach?.st ? now.reach : null; };
   /** how much a body has of what it carries, 0 to 1, by the reading it answers to */
-  const has = (c: Cast, s: Signals | null) => (s && drive(c.reading, s)?.value) ?? (live && drive(c.reading, live)?.value) ?? 0.3;
+  const has = (c: Cast, s: Signals | null) => {
+    const b = boundNow(c), mine = own.get(c.id)?.mine;
+    if (b?.st) return fullness(b.st);
+    if (c.home && mine) { const v = drive(c.reading, mine)?.value; if (v !== undefined) return v; }
+    return (s && drive(c.reading, s)?.value) ?? (live && drive(c.reading, live)?.value) ?? 0.3;
+  };
   const world = (): World => {
     const s = conditions();
     return {
@@ -377,7 +426,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
       moon: s?.samples.moon?.value ?? live?.samples.moon?.value ?? 0,
       // gusts of the hour being played; where they are not known it is taken as still
       gust: s?.samples.gust?.value ?? 0,
-      under: replay ? `Archive replay · readings of ${clock(replay.signals.at)}` : 'Live conditions',
+      under: replay ? `Archive replay · readings of ${clock(replay.signals.at)}` : live ? `Live conditions · read ${clock(live.at)}` : 'Live conditions',
     };
   };
   const shown = () => {
@@ -386,7 +435,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
     if (s) showSignals({ ...(live ?? s), ...s, samples: { ...(live?.samples ?? {}), ...s.samples } }, room);
     $('under').textContent = world().under;
   };
-  followSignals((s) => { live = s; shown(); });
+  followSignals((s) => { live = s; shown(); for (const o of own.values()) void o.live?.read(); });
   $<HTMLSelectElement>('replay').value = replay?.id ?? '';
 
   // how much is explained
@@ -424,12 +473,12 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
   const offer = A.inner === 'chambers' ? `${A.name} holds a lobe out through its broadest port.` : `${A.name} turns the place it touches with toward ${B.name}, and holds still.`;
   const WORDS: Record<Phase, [string, (e: Encounter) => string]> = {
     rest: [hunts ? 'Pacing' : 'Drifting', () => hunts
-      ? `${A.name} keeps its own time, by ${A.signal.toLowerCase()}. ${B.name} does not keep its place: it paces about ${A.name}, to and fro, watching it.`
-      : `Each keeps its own time: ${A.name} by ${A.signal.toLowerCase()}, ${B.name} by ${B.signal.toLowerCase()}. ${FIT.split('. ')[0]}.`],
+      ? `${A.name} keeps its own time, by ${low(A.signal)}. ${B.name} does not keep its place: it paces about ${A.name}, to and fro, watching it.`
+      : `Each keeps its own time: ${A.name} by ${low(A.signal)}, ${B.name} by ${low(B.signal)}. ${FIT.split('. ')[0]}.`],
     approach: [hunts ? 'Stalking' : 'Approaching', (e) => {
       const forward = `${A.name} has ${two(e.pressure)} of ${sa} to give and ${B.name} ${two(e.room)} of room: `;
       const backward = `${B.name} has ${two(1 - e.room)} of ${sb} to give and ${A.name} ${two(1 - e.pressure)} of room: `;
-      const hunting = `${B.name}’s reach is ${two(e.pressure)} out, by ${B.signal.toLowerCase()}, and ${A.name} is ${two(e.room)} slack: `;
+      const hunting = `${B.name}’s reach is ${two(e.pressure)} out, by ${low(B.signal)}, and ${A.name} is ${two(e.room)} slack: `;
       switch (e.outcome) {
         case 'taking': return hunting + `enough to take from. It works round to ${A.name}’s open side, and ${A.name} does not turn to it.`;
         case 'draining': return hunts ? hunting + `its reach is nearly all the way out, and ${A.name} has next to nothing of its own. It will take all there is.`
@@ -554,7 +603,14 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
     stage.controls.addEventListener('start', () => (hands = performance.now()));
     stage.controls.autoRotate = !stage.calm;
     // whatever grows by a reading grows by the live one, replay or not
-    stage.each(() => { if (live) { const l = levels(live); a.feed(l); b.feed(l); } });
+    stage.each(() => {
+      const park = live ? levels(live) : null;
+      for (const [body, c] of [[a, A], [b, B]] as const) { const l = c.home ? own.get(c.id)!.lived : park; if (l) body.feed(l); }
+    });
+    // and what its maker bound it to moves it here as it does on its own page: its body swells and draws in, its tendrils reach
+    if (!still) for (const [body, c] of [[a, A], [b, B]] as const) {
+      own.get(c.id)!.live = liveByBinding(stage, body, c.binds, () => live, (all) => { for (const t of all) if (t.from) showSignals(t.from, room, `${c.id}:${t.channel}`); });
+    }
     // strands carry their gel the way the tide is going
     stage.each(() => { for (const [body, c] of [[a, A], [b, B]] as const) if (body.strands) body.strands.flow = has(c, conditions()) * 2 - 1; });
     // what moves inside each, for the X-ray: its own, by how much it has, and whatever it has taken in
@@ -579,7 +635,12 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
     const LAMP: Record<Mode, string> = { room: 'Room light', black: 'Black light', xray: 'X-ray' };
     const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
     const ca = STUFF[A.carries].colour, cb = STUFF[B.carries].colour;
-    const reading = (c: Cast): Row[] => { const s = conditions(), d = s && drive(c.reading, s); return d ? [[`${d.from[0].name} · ${d.from[0].place}`, d.from[0].text], [`${c.name} · ${d.name.toLowerCase()}`, d.text]] : []; };
+    const reading = (c: Cast): Row[] => {
+      const t = boundNow(c);
+      if (t?.st) return [[`${t.st.sample.name} · ${t.st.sample.place}`, t.st.sample.text], [`${c.name} · against its usual level`, standSays(t).value]];
+      const s = (c.home && own.get(c.id)?.mine) || conditions(), d = s && drive(c.reading, s);
+      return d ? [[`${d.from[0].name} · ${d.from[0].place}`, d.from[0].text], [`${c.name} · ${d.name.toLowerCase()}`, d.text]] : [];
+    };
     const short = (c: Cast) => c.needs.map((n) => STUFF[n].name.toLowerCase()).join(' and ') || 'nothing';
     const how = (i: number): Row[] => { const body = bodies[i], c = [A, B][i]; return body.ail > 0.04 ? [[`${c.name} is poisoned`, two(body.ail)]] : body.vigour > 0.04 ? [[`${c.name} is fed`, two(body.vigour)]] : body.vigour < -0.04 ? [[`${c.name} is drained`, two(-body.vigour)]] : []; };
     const holds = (): Row[] => [0, 1].flatMap((i) => STUFFS.filter((s) => enc.held[i][s] > 0.005).map((s): Row => [`${[A, B][i].name} holds ${[B, A][i].name}’s ${STUFF[s].name.toLowerCase()}`, two(enc.held[i][s]), STUFF[s].colour]));
@@ -602,7 +663,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
       const decided: Row[] = e.outcome ? [['Decided', NAMES[e.outcome]]] : [];
       switch (id) {
         case 'grow': return { ...plain, title: 'How a body begins', text: 'Each begins as a bead of soft skin and swells into its form. The pale veins on the skin are its skeleton to come: ribs rise out of them, the skin draws back onto the ribs, and they harden.', rows: () => [[A.name, a.growth ?? 'Grown'], [B.name, b.growth ?? 'Grown']] };
-        case 'rest-0': return { ...plain, title: 'Each keeps its own time', text: `${A.name} answers to ${A.signal.toLowerCase()} and ${B.name} to ${B.signal.toLowerCase()}. The readings are real, and of this hour. What each body makes of its reading is the work’s own invention.`, rows: () => [...reading(A), ...reading(B)] };
+        case 'rest-0': return { ...plain, title: 'Each keeps its own time', text: `${A.name} answers to ${low(A.signal)} and ${B.name} to ${low(B.signal)}. The readings are real, and of this hour. What each body makes of its reading is the work’s own invention.`, rows: () => [...reading(A), ...reading(B)] };
         case 'rest-1': return { ...plain, light: 'black', title: 'What each carries', text: `Under black light a body glows where it is marked, and with whatever it has taken in. ${A.name} carries ${sa}; ${B.name} carries ${sb}.`, rows: () => [[`${A.name} · ${sa}`, two(e.has[0]), ca], [`${B.name} · ${sb}`, two(e.has[1]), cb], ...holds(), ...how(0), ...how(1)] };
         case 'rest-2': return { ...plain, title: hunts ? `${B.name} hunts` : terms.fwd && terms.back ? 'They fit both ways' : terms.fwd || terms.back ? 'They fit one way' : 'They do not fit', text: FIT, rows: () => [[`${A.name} is short of`, short(A)], [`${B.name} is short of`, short(B)], ['Meetings this visit', String(e.meetings.length)]] };
         case 'rest-3': return { ...plain, light: 'xray', title: 'What moves inside', text: 'The X-ray sees through bone. The beads moving in each are what it carries, in that thing’s own colour: the more it has, the more of them there are, and the faster they go.', rows: () => [[`${cap(sa)} in ${A.name}`, two(e.has[0]), ca], [`${cap(sb)} in ${B.name}`, two(e.has[1]), cb], ...holds()] };

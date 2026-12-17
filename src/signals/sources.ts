@@ -19,7 +19,7 @@ async function weather(now: string, FOREST: { name: string; lat: number; lon: nu
   const d = await ask(
     `https://api.open-meteo.com/v1/forecast?latitude=${FOREST.lat}&longitude=${FOREST.lon}` +
       '&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,is_day,cloud_cover,cloud_cover_low,visibility' +
-      '&hourly=precipitation,relative_humidity_2m,wind_speed_10m,temperature_2m,soil_moisture_3_to_9cm' +
+      '&hourly=precipitation,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,temperature_2m,soil_moisture_3_to_9cm' +
       '&daily=daylight_duration,precipitation_sum,temperature_2m_mean&past_days=31&forecast_days=1&timezone=GMT',
   );
   const at = `${d.current.time}:00Z`;
@@ -52,7 +52,7 @@ async function weather(now: string, FOREST: { name: string; lat: number; lon: nu
     { ...base, id: 'temperatureMonth', name: 'Temperature, thirty days', value: tempMonth, unit: '°C', text: `${tempMonth.toFixed(1)} °C`, valid: `${days.at(-2)}T23:59:00Z`, every: 1440, trace: daily(mean) },
     { ...base, id: 'humidityDays', name: 'Humidity, two days', value: two('relative_humidity_2m'), unit: '%', text: `${two('relative_humidity_2m').toFixed(0)}%`, valid: at, every: 60 },
     { ...base, id: 'windDays', name: 'Wind, two days', value: two('wind_speed_10m'), unit: 'km/h', text: `${two('wind_speed_10m').toFixed(1)} km/h`, valid: at, every: 60 },
-    { ...base, id: 'gust', name: 'Gusts', value: d.current.wind_gusts_10m, unit: 'km/h', text: `${d.current.wind_gusts_10m.toFixed(0)} km/h`, valid: at, every: 15 },
+    { ...base, id: 'gust', name: 'Gusts', value: d.current.wind_gusts_10m, unit: 'km/h', text: `${d.current.wind_gusts_10m.toFixed(0)} km/h`, valid: at, every: 15, ...(d.hourly.wind_gusts_10m ? { trace: led('wind_gusts_10m') } : {}) },
     { ...base, id: 'visibility', name: 'Visibility', value: d.current.visibility / 1000, unit: 'km', text: `${(d.current.visibility / 1000).toFixed(d.current.visibility < 10000 ? 1 : 0)} km`, valid: at, every: 15, note: d.current.visibility < 1000 ? 'fog' : d.current.visibility < 5000 ? 'mist' : 'clear' },
     { ...base, id: 'lowCloud', name: 'Low cloud', value: d.current.cloud_cover_low, unit: '%', text: `${d.current.cloud_cover_low}%`, valid: at, every: 15 },
     { ...base, id: 'cloud', name: 'Cloud', value: d.current.cloud_cover, unit: '%', text: `${d.current.cloud_cover}%`, valid: at, every: 15 },
@@ -71,7 +71,8 @@ async function weather(now: string, FOREST: { name: string; lat: number; lon: nu
   ];
 }
 
-type Spot = { name: string; lat: number; lon: number };
+/** (`river`: the spot stands on a river that has a name, so its flow is said to be that river's and not 'the river nearest') */
+type Spot = { name: string; lat: number; lon: number; river?: string };
 const at = (spot: Spot) => `latitude=${spot.lat}&longitude=${spot.lon}`;
 /** the last hour in a list of hours that has already begun */
 const lately = (hours: string[], now: string) => { let h = 0; while (h + 1 < hours.length && `${hours[h + 1]}:00Z` <= now) h++; return h; };
@@ -126,7 +127,7 @@ async function river(now: string, spot: Spot): Promise<Sample[]> {
   const v = trace.at(-1)![1], low = Math.min(...trace.map((t) => t[1])), high = Math.max(...trace.map((t) => t[1]));
   const where = high - low < 1e-6 ? 0.5 : (v - low) / (high - low);
   return [{
-    id: 'river', name: 'River nearby', place: `The river nearest ${spot.name}`, provider: 'Open-Meteo Flood · GloFAS', link: 'https://open-meteo.com/en/docs/flood-api', status: 'modelled', received: now,
+    id: 'river', name: spot.river ? 'River flow' : 'River nearby', place: spot.river ?? `The river nearest ${spot.name}`, provider: 'Open-Meteo Flood · GloFAS', link: 'https://open-meteo.com/en/docs/flood-api', status: 'modelled', received: now,
     value: v, unit: 'm³/s', text: `${v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2)} m³/s`, valid: `${days[trace.length - 1] ?? days.at(-1)}T12:00:00Z`, every: 1440,
     note: high < 0.05 ? 'a dry bed' : where > 0.66 ? 'high for the month' : where < 0.33 ? 'low for the month' : 'middling for the month', trace,
   }];
@@ -216,7 +217,7 @@ const places = new Map<string, { at: number; data: Signals }>();
  * and the moon. Five sources asked together, kept for ten minutes a place. Whatever cannot be
  * had is left out: there is no archive for these, and the page says what is missing.
  */
-export async function readPlace(id: string, spot: { name: string; lat: number; lon: number }): Promise<Signals> {
+export async function readPlace(id: string, spot: Spot): Promise<Signals> {
   const kept = places.get(id);
   if (kept && Date.now() - kept.at < 600000) return kept.data;
   const now = new Date().toISOString();

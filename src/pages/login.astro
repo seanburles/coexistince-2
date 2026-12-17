@@ -1,0 +1,75 @@
+---
+// The door of the dashboard: a maker's name and password, and nothing else.
+import '@fontsource/cormorant-garamond/400.css';
+import '@fontsource-variable/dm-sans';
+import '@fontsource/dm-mono/400.css';
+import '../styles/site.css';
+import '../styles/dash.css';
+import { COOKIE, LASTS, signIn, standing, who } from '../server/auth';
+
+export const prerender = false;
+
+const state = standing();
+// (only ever back into the dashboard: never to an address handed in from outside)
+const asked = Astro.url.searchParams.get('to') ?? '';
+const to = /^\/dashboard(\/[A-Za-z0-9/_-]*)?(\?[A-Za-z0-9=&_.-]*)?$/.test(asked) ? asked : '/dashboard';
+if (who(Astro.cookies.get(COOKIE)?.value)) return Astro.redirect(to, 302);
+
+let wrong = false, name = '';
+if (Astro.request.method === 'POST' && state === 'ready') {
+  const form = await Astro.request.formData();
+  name = String(form.get('name') ?? '').slice(0, 40);
+  const cookie = signIn(name, String(form.get('password') ?? ''));
+  if (cookie) {
+    Astro.cookies.set(COOKIE, cookie, { httpOnly: true, secure: import.meta.env.PROD, sameSite: 'lax', path: '/', maxAge: LASTS });
+    return Astro.redirect(to, 303);
+  }
+  // (a wrong guess is answered slowly)
+  await new Promise((r) => setTimeout(r, 700));
+  wrong = true;
+  Astro.response.status = 401;
+}
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0e0e0f" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Sign in · COEXISTENCE dashboard</title>
+  </head>
+  <body class="dash">
+    <main>
+      <a class="brand" href="/">COEXISTENCE</a>
+      <p class="meta">Dashboard</p>
+      <h1>Makers’ door</h1>
+      {state === 'shut' ? (
+        <p class="lede">The dashboard is not set up on this site yet: no makers are named. Until they are, nobody can come in.</p>
+      ) : (
+        <form method="post">
+          <p class="lede">Bodies are made, kept and published from here.</p>
+          <div><label class="lab" for="name">Name</label><input class="field" id="name" name="name" autocomplete="username" autocapitalize="none" spellcheck="false" required value={name} autofocus /></div>
+          <div><label class="lab" for="password">Password</label><input class="field" id="password" name="password" type="password" autocomplete="current-password" required /></div>
+          {wrong && <p class="wrong" role="alert">That name and password are not a maker’s.</p>}
+          <button class="btn solid">Come in</button>
+        </form>
+      )}
+    </main>
+  </body>
+</html>
+
+<style>
+  body { display: grid; place-items: center; min-height: 100dvh; background: radial-gradient(#1b1b1e, #0b0c0f 72%); }
+  main { width: min(88vw, 25rem); display: grid; gap: 1.1rem; padding-block: 3rem; }
+  .brand { font: 500 0.82rem/1 var(--text); letter-spacing: 0.3em; margin-bottom: 2.6rem; }
+  h1 { font-size: clamp(3rem, 9vw, 4.4rem); margin-bottom: 0.4rem; }
+  form { display: grid; gap: 1.1rem; }
+  .lede { font-size: 1.02rem; margin-bottom: 0.4rem; }
+  .btn { height: 46px; margin-top: 0.5rem; }
+  .wrong { color: #f3b3a3; font-size: 0.92rem; }
+</style>

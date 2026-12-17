@@ -7,12 +7,12 @@ places and live by what those places are doing now.
   real tide, the moon, the sun, the wind and the ground decide whether they draw back, pass a
   little, exchange, join into one skeleton, leave a bud, or, now and then, whether one empties
   the other and it dies. Museum mode is a guided tour of it: see below.
-- **Specimens** (`/specimens`): each named body, with the reading it lives by. The first five are
-  lattices; the nine after them each have one of the Creator's other kinds of skeleton, and a
-  link on their page grows another of that kind (`/creator?place=<id>&build=<kind>`).
-- **Creator** (`/creator`): choose one of twenty places on Earth and see the body its weather,
-  ground, sea, air and river make this hour.
+- **Specimens** (`/specimens`): each named body, with the reading it lives by. A visitor chooses
+  any two there and is taken to see them meet (`/exhibition?pair=<one>-<other>`).
 - **About** (`/about`): how a reading becomes a movement, and where every reading comes from.
+- **Dashboard** (`/dashboard`, behind a sign-in, and not linked from the public pages): where
+  the makers make bodies in the **Creator**, keep them while they work, publish them as
+  specimens, take them off again, and download a skeleton to print. See *The dashboard* below.
 
 ## Run it
 
@@ -23,8 +23,12 @@ nvm use
 npm install
 npm run dev        # http://localhost:4321
 npx astro check    # types
-npm run build      # static pages, plus two server routes for live readings
+npm run build      # static public pages, plus server routes for live readings and the dashboard
 ```
+
+On your own machine the dashboard stands open at `/dashboard` with nobody signed in, keeps
+what you save in `.data/` (not committed), and publishes by writing the specimen's two files
+into the working folder for you to commit. Nothing needs setting up to try it.
 
 ## How it is put together
 
@@ -35,12 +39,150 @@ npm run build      # static pages, plus two server routes for live readings
 | `src/model/creature.ts` | The rules that turn a place's readings into a body, each with its reason in words, and the chance that settles what the readings leave open (`?seed=` has the same body again; 0 is the plain one) |
 | `src/model/individual.ts` | A named specimen grown for a visitor is one of its kind, and not the same one twice |
 | `src/signals/` | The sources, read on the server, and the invented levels made from them |
-| `src/pages/api/` | `signals.json` (the exhibition's readings) and `place/[id].json` (one place's readings) |
+| `src/pages/api/` | `signals.json` (the exhibition's readings) and `place/[id].json` (the readings at one place or station) |
+| `src/model/design.ts`, `schema.ts` | What a maker asks for in the Creator (pushes, nudges, temperament, what it answers to), and the one shape every saved body and specimen is checked against |
+| `src/dash/creator.ts` | The Creator's page: the stage, the weights, the live readings, saving and publishing |
+| `src/dash/atlas.ts` | The map a reading is chosen on |
+| `src/signals/spots.ts`, `src/data/stations.json` | Everywhere a reading can be taken at: the twenty places and the stations, and where each falls on the map |
+| `src/data/land.json` | The outline of the world's land for that map, as one path |
+| `src/server/` | The dashboard's server side: who may come in (`auth.ts`), where bodies are kept (`store.ts`), the rules for a saved body and the writing of a specimen's file (`animals.ts`), and how a file reaches the repository (`publish.ts`, `github.ts`) |
+| `src/middleware.ts` | The door: everything under `/dashboard` and `/api/dashboard` needs a signed-in maker |
+| `src/signals/bind.ts`, `src/stage/bound.ts` | A body answering to a reading while it is shown: the rule, and the public pages' use of it |
+| `src/export/stl.ts` | The skeleton as a file for a printer, and the check that it is one closed piece |
 | `src/content/` | The named bodies and the About text, as files |
 | `src/data/places.json` | The twenty places, with a year of climate and their ground. Written by the scripts |
-| `scripts/` | `climate.mjs` (the year, from the Open-Meteo archive) then `land.mjs` (tree cover and greenness from NASA MODIS, height from the Copernicus model). Run by hand when places change |
+| `scripts/` | `climate.mjs` (the year, from the Open-Meteo archive) then `land.mjs` (tree cover and greenness from NASA MODIS, height from the Copernicus model). Run by hand when places change. `maker.mjs` names a maker who may sign in |
 
-There is no database. Content is files in this repository.
+Every public page carries a title, a description and a picture for wherever its link is shared (`src/layouts/Site.astro`): `public/og.jpg` for most, and a specimen's own still for its page. The addresses in those tags need the site's own address, which is `site` in `astro.config.mjs`: `SITE_URL` if it is set, or else the address Vercel gives the project. The mark in the browser tab is `public/favicon.svg` (with `favicon.ico` and `apple-touch-icon.png` drawn from it).
+
+There is no database. Everything the public site shows is files in this repository: a specimen
+is `src/content/specimens/<name>.md` and `public/stills/<name>.jpg`, whoever or whatever wrote
+them. The site can be moved with its repository alone. Only bodies still being worked on live
+elsewhere (see below), and losing them would lose no published specimen.
+
+## The dashboard
+
+**Who may come in.** There are no accounts in a database. Each maker is named in one setting,
+with a password kept only as a salted scrypt hash; signing in gives a signed cookie that lasts
+thirty days. `node scripts/maker.mjs <name>` asks for a password and prints what to set.
+
+| Setting | What it is |
+|---|---|
+| `DASHBOARD_USERS` | `name:salt:hash`, with a comma between makers. Made by `scripts/maker.mjs` |
+| `DASHBOARD_SECRET` | Forty or more random characters (the script offers one). Changing it signs everybody out |
+| `BLOB_READ_WRITE_TOKEN` | Set by Vercel when a Blob store is joined to the project. Bodies being made are kept there, privately |
+| `GITHUB_TOKEN` | A fine-grained token that may read and write *Contents* of this one repository, and nothing else |
+| `GITHUB_REPO` | `owner/name` of this repository |
+| `GITHUB_BRANCH` | Left out, `main` |
+
+On the deployed site, with the first two missing the dashboard is shut; with no Blob store
+nothing can be saved; with no GitHub token bodies can be saved but not published. Each of these
+is said on the dashboard's own page.
+
+**Making a body.** A body begins with a place, as it always did (`creature()` in
+`src/model/creature.ts`). Which build it is, is thrown by the place and the number of the throw
+alone: no weight throws it again. The maker may name its *shape* and its *wall* outright (two
+lists on the Skeleton tab), which is how two kinds come to be in one skeleton: a spire that is
+banded, a star that is slatted. Everything else is an *amount*, 0 to 1, laid over the body that
+was thrown, and each moves the geometry by degrees with no threshold anywhere:
+
+| Weight | What it does |
+|---|---|
+| Wound | Winds the body up, from nothing to a tube coiled several times round |
+| Twisted | Wrings it about its length; its bulbs, flutes, fins and whatever stands off it are swept round with it |
+| Long, Flat | Draws it out, presses it down |
+| Bulbed | Draws it in across its length at even steps, so it stands in beads with true necks between them, and draws it out a little so the beads are round |
+| Limbed | Draws arms out of it, sharper and longer the further it is pushed |
+| Spiky | Draws junctions out into spines, then stands needles on them (nets, hoops and slats) |
+| Thorny | Stands solid cones on its junctions, stout at the foot and hooked toward the top: thorns and horns. On every wall |
+| Lacy, Armoured | Opens the wall, closes it |
+| Finned | Lengthens its blades, or stands sails on a net |
+
+Four *nudges* (size, folds, openness, ribs) move what the place gave either way. A weight that
+has nothing to act on (spines on a body of scales) says so beside its slider and stands back. A
+body made by hand is `steady` (`Recipe.steady` in `src/body/shell.ts`): every choice of chance in
+its wall is drawn from its own run of numbers and every junction has its own lot, so more of one
+thing only adds, and never moves what was already there. With nothing asked for it is exactly
+the body the place makes.
+
+The inner animal, its hue and its bone can be chosen or left to the place. *Its arms* are added
+by hand and are one of three kinds (`src/body/arms.ts`):
+
+| Kind | What it is | Grown by |
+|---|---|---|
+| Tendrils | Long and fine, with lit knots along them. They give light of their own, in beats that travel from root to tip | Strands, a core |
+| Tentacles | Muscle: thick at the root, curled at the end, with two rows of cups down the inside of the curl | Chambers |
+| Clubs | Fingers that keep their width and end in a knob | A mantle, a ferrofluid |
+
+Each life grows its own kind unless the maker names another. Three weights move them, and none
+moves another: how many, how long, how thick. *What else reaches out from it* adds to or takes
+from the hairs, vines and hanging threads its place gave; under each slider the page says how
+many the place gave and how many there are now. All of it still grows and draws in by the
+readings, with two rules so that a weight can always be seen: a vine drawn back as far as it
+goes is still out of its pore and lying on its first rib, and whatever was added by hand has a
+least it is out by (`Element.least`), however its reading stands. Two sliders of temperament
+(bold to shy, hardy to fragile) decide whether it hunts and what harms it. The *Why* tab gives
+the figure behind every decision, by hand or by the place.
+
+Every shape was grown with every wall and checked for being one closed piece. Two pairings came
+out in more than one piece or with open edges: plates on a tube wound more than once round, and
+bands on a screw, a lopsided body or a string of beads. Asked for, they are left a net and the
+page says why (`unfit` in `creature.ts`). Bulbed at its fullest was grown with every shape and
+every wall: bands decline it (they gape at a neck) and say so, and a tube wound more than once
+round is necked less deeply, since it parts at its narrow end otherwise. Bands are the weakest
+wall: on a body drawn out with Long they can still come out with gaps, which the print check
+reports. Bodies of strands and mantles keep a net and their own shapes: a
+shell, armour or fins need chambers, a core or ferrofluid.
+
+**The season and the week.** Nothing grows on a body because of its place alone. Outside the
+tropics, where the year swings by more than 7 °C, a place has seasons, taken from the day its
+weather was read on and the side of the equator it is on. Moss hangs from a body by how wet the
+last week was, more in leaf than out of it, and not at all after a dry spell. Leaves and moss
+are light green in spring, deep in summer, amber and rust in autumn, dull in winter, by as much
+as the place's own greenness changes over its year. Fungi come up after rain in autumn and not
+in frost; fog thickens what drifts round it; icicles hang where it is freezing; a desert body's
+hairs double and bead after rain it rarely gets. These are in the body as it is made: a specimen keeps the
+season it was made in.
+
+**What it answers to.** Its body and its tendrils (hairs, vines, hanging threads) can each be
+bound to a reading of their own: tide, waves, sustained wind, gusts, rain, river flow, water in
+the soil, temperature, humidity, the moon, or earthquakes anywhere. A reading may be taken at
+any of the twenty places or at one of forty-two *stations* (`src/data/stations.json`), each
+chosen for the one thing it is known for: the tide in the Bay of Fundy, the swell at Nazaré, the
+wind at Cape Horn, the Amazon at Óbidos. *Choose on the map* opens the world with all of them on
+it; choosing one asks what can be read there now, and choosing a reading binds it. A station is
+only somewhere to listen: a body can be made from the twenty places alone, since only they have
+a year and a ground on file. A river station stands on the cell of the river model its river
+runs through, found by looking at the cells round the town (the cell beside it is a side
+stream), so it can be a few kilometres from the town it is named for. The rule is in `src/signals/bind.ts`: the reading's own mean over what led up to now
+is the body's rest; above it the body swells out through its skeleton (or its tendrils reach
+out), below it it draws back inside, measured against the most and least the reading has been
+in the same span. An earthquake is not a level but a thing that happens: each is a shock,
+harder the greater it was. In the Creator the real two days (or month) can be played back in
+under a minute. On its own page and in the Exhibition a published body lives by its own place and
+its own readings (`src/stage/bound.ts`), and the page shows them.
+
+**Left open.** A page may be left open in a room for days. Every reading is asked for again
+every five minutes for as long as the page is open (`again` in `src/signals/read.ts`), and at
+once when the page is looked at again, the machine wakes, or the network comes back, since a
+browser lets the timers of a page nobody is looking at run slow. The Exhibition says, under what
+the two are doing, when it last read. The server keeps what it read for five minutes (ten for a single
+place), so that is how fresh a reading can be.
+
+**Keeping and publishing.** *Save* keeps a body and a picture of it in the store (Vercel Blob
+on the site, `.data/` on a developer's machine). *Publish* writes the specimen's two files: on
+the site as one commit to the repository through GitHub's API, after which the site builds
+itself again and the specimen is public a minute or two later; on a developer's machine into
+the working folder. A specimen keeps the address it was first published at, however it is
+renamed. *Take off the site* removes the two files the same way (they stay in the repository's
+history) and leaves the body in the dashboard. A specimen from before the dashboard can be
+opened and its words, meeting and readings changed; its skeleton is kept as it was unless a new
+one is grown in its place.
+
+**Printing.** *Download STL* gives the skeleton alone, in millimetres, standing on the bed,
+its longest side as long as asked. Beside it the page says whether it is one piece and closed,
+how large and how much material, and warns where its ribs would be under a millimetre thick.
+A body whose skeleton is not one closed piece cannot be published.
 
 ## What a body does
 
@@ -51,9 +193,11 @@ The bodies are held to the six priorities of Montse's Visual DNA atlas. In the c
 | Transformation | A body of chambers has two states: lying back behind its wall, and in bloom, standing in every pore (`Tissue.bloom`, timed in `Body.tick` by how damp the air is). Growth is the other: `Body.sprout` |
 | Transparency | Tissue stretched thin can be seen into, and what is inside is a deeper body with lit vessels and vesicles adrift (`src/body/tissue.ts`). Lying back it is solid |
 | Colour | Touched, a body pales where it was touched and flushes behind the front; each cell of its skin answers in its own moment (`lit` in `src/body/light.ts`) |
-| Movement | Bone never moves or scales. Tissue, hairs, hanging threads, gel and vesicles each keep their own time |
+| Movement | Bone never moves or scales. Everything soft in a body moves to one heart, each part a little after its neighbour (`src/body/pulse.ts`; see below) |
 | Reaction | `Body.stir(at, power)`: a touch, its answer there, its travel through the body, and its passing. The pointer does it; so does another body's reach |
 | Unexpected form | Builds chosen by chance and loaded by the place, among them the lopsided, the horn and the spire (`Form.lop`, `Form.coil` in `src/body/shell.ts`) |
+
+Every body has one heart (`pulse()` in `src/body/pulse.ts`, made in `src/stage/stage.ts` and handed to whatever grows inside the skeleton and on it). A beat is two strokes and a rest, as a heart's is, about one every three seconds (`BEAT`). It begins at one place in the soft body and travels: each bladder, bead, fold, spine, hair, arm, cup and bud takes it a little later the further off it is (`Pulse.late`), so a swell is seen to cross the body, and nothing twitches on a clock of its own. The slow sways of hairs and arms are timed the same way, each following its neighbour. Colour goes with it: where the beat is, the soft part warms toward amber by the shorter way round and lightens a little, drawn in the shader from the same clock, so the swell and the flush are one thing (`lit` in `src/body/light.ts`; `now.z` and `now.w` in `pulse.ts` are how far it turns and how much it lightens). Bone takes no part. What already drives a body drives its heart: rain quickens a body of chambers, wind and the moon a soft one, the flow a body of strands; a touch or a knock makes it race for a few seconds; a body that ails beats faster and shallower, and one that is dying stops. With reduced motion asked for, the heart is still.
 
 A skeleton is not always a net of cells. `Recipe.plan` lays its wall out as hoops joined by a rail, or as slats between rails; `Recipe.needles` stands a straight spine on its junctions. Nine more follow rules that living shells follow:
 
@@ -93,6 +237,7 @@ Every source is free and needs no key. Only a place's latitude and longitude are
 | NOAA CO-OPS station 9435380 | The tide at South Beach, Oregon |
 | USGS | Earthquakes, world-wide and within 300 km of each place |
 | NASA MODIS (ORNL DAAC) and the Copernicus height model | Tree cover, greenness and relief about each place |
+| Natural Earth, 1:110m land (public domain) | The outline of the land on the Creator's map (`src/data/land.json`), drawn in the Equal Earth projection |
 | Calculated | The moon |
 
 A gauge's reading is shown as observed, a model's value as modelled, the moon as calculated.
@@ -101,6 +246,10 @@ shown as simulated.
 
 ## Not here yet
 
-- A content editor and approval route (Galley CMS is planned).
-- Deployment. The build targets Vercel.
+- Reordering the specimens from the dashboard (a new one stands last; `order` in its file is one line to change).
+- Temperament in the room: bold and shy so far decide hunting and what harms a body, not yet how it moves.
+- A body's own size in the Exhibition (`scale` is written in its file and not yet used there).
+- River gauges. A river's flow is the river model's figure (GloFAS, by way of Open-Meteo) for a five-kilometre cell, at the stations for a named river and at the places for whichever river is nearest. No reading yet comes from a gauge standing in a river.
+- Moving about the map. Pins that lie on each other (Forest Park and the Willamette) are offered by name beside the one that was chosen, and every place is listed under the map.
+- A season that turns. A specimen keeps the season it was made in; it does not yet go from summer to autumn while it is shown.
 - Pellucida, whose soft body is far larger than its skeleton, and the clear membrane with pigment held inside that it needs.
