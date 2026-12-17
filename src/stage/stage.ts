@@ -117,6 +117,20 @@ export interface Body {
   /** draw its inner body in about its middle, to a part of its size (1 is at rest). Its bone is hard, and does not change */
   breathe(to: number): void;
   /**
+   * How full its soft parts are to be: 1 as it is at rest. Below 1 they are withered in toward its middle, and hang small
+   * inside the bone; above 1 it is bloated, and stands out through its bone. It gets there over some seconds. The bone
+   * does not change: it is hard.
+   */
+  girth: number;
+  /**
+   * How far it is dead, 0 to 1. The colour goes out of its soft parts from the place it touches others with, in blotches;
+   * they dry; what grows on it dies back; nothing in it loads or blooms. Its bone is left much as it was. It comes on over
+   * some seconds.
+   */
+  dead: number;
+  /** Begin again as it was before anything happened to it: nothing taken, nothing ailing, alive. (Call `sprout` to grow it anew.) */
+  renew(): void;
+  /**
    * Something touches it at a point (in its own space), as hard as `power` (0..1). What is soft in it answers there
    * first: it pales and draws in. The answer travels through the body from that point, and passes over some seconds,
    * leaving it flushed a while. A body just touched does not answer again at once. Its bone does not answer at all.
@@ -289,6 +303,9 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
   // (which follows, over a few seconds: nothing comes into a body in a single frame). Every material shares it, bone and all.
   const gotAt = new THREE.Vector4(0, 0, 0, 0), gotHow = new THREE.Vector4(0, 0, 0, b.radius), gotDid = new THREE.Vector4(0, 0, 0, 0), gotCol = new THREE.Color(0xffffff);
   // (how much has come in all told, which is how far it has gone; then each thing it has done; and how long each lasts, in seconds)
+  // how full its soft parts are, and how far it is dead, as they are shown (see `Body.girth` and `Body.dead`)
+  let girth = 1, gone = 0;
+  const deadAt = new THREE.Vector4(0, 0, 0, 0);
   const GOT = ['dose', 'stain', 'boil', 'spent', 'gloss', 'clear', 'glow', 'bleach'] as const;
   const LASTS = { dose: 300, stain: 260, boil: 110, spent: 140, gloss: 170, clear: 240, glow: 150, bleach: 280 };
   const got = { dose: 0, stain: 0, boil: 0, spent: 0, gloss: 0, clear: 0, glow: 0, bleach: 0 }, shown = { ...got };
@@ -301,6 +318,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       if (u?.uStir) { u.uStir.value = stirred; u.uStirB.value = stirHow; }
       // (a blister is itself what was done to the body: nothing more is done to it)
       if (u?.uGot && !m!.userData.plain) { u.uGot.value = gotAt; u.uGotB.value = gotHow; u.uGotC.value = gotDid; u.uGotCol.value = gotCol; }
+      if (u?.uDead) u.uDead.value = deadAt;
     });
     for (const x of onBone) x.mesh.traverse((o) => { const u = ((o as THREE.Mesh).material as THREE.Material | undefined)?.userData?.light; if (u?.uStirK) u.uStirK.value = 0; });
   };
@@ -359,8 +377,8 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
   const wound = !!recipe.form.coil && !strands;
   const sized = (s = full) => {
     full = s;
-    const small = age >= 0 && age <= SMALL, to = wound ? 1 : Math.max(1e-3, s * breath);
-    if (wound) { const z = Math.max(0.02, s * breath); if (tissue) tissue.size = z; if (soft) soft.size = z; }
+    const small = age >= 0 && age <= SMALL, to = wound ? 1 : Math.max(1e-3, s * breath * girth);
+    if (wound) { const z = Math.max(0.02, s * breath * girth); if (tissue) tissue.size = z; if (soft) soft.size = z; }
     for (const m of inners) put(m, to);
     for (const x of extras) put(x.mesh, small ? 1e-3 : onBone.has(x) ? 1 : to);
   };
@@ -385,7 +403,18 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     return us;
   };
   const self: Body = {
-    kind, flow, tint: growing.colour.value, sprouting: false, growth: null, vigour: 0, ail: 0,
+    kind, flow, tint: growing.colour.value, sprouting: false, growth: null, vigour: 0, ail: 0, girth: 1, dead: 0,
+    renew() {
+      self.vigour = self.ail = self.dead = 0; self.girth = 1;
+      ailing = fed = gone = 0; girth = 1;
+      deadAt.w = 0;
+      for (const k of GOT) got[k] = shown[k] = 0;
+      gotHow.set(0, 0, 0, b.radius); gotDid.set(0, 0, 0, 0); gotAny = false;
+      if (boils) boils.grow = 0;
+      for (const u of lamps()) { u.uAil.value.set(mark.x, mark.y, mark.z, 0); u.uVig.value = 0; }
+      for (const x of extras) x.grow = Math.min(1, Math.max(0.05, wants.get(x) ?? 1));
+      sized();
+    },
     sprout() {
       age = 0;
       self.sprouting = true;
@@ -462,6 +491,18 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       self.vigour *= Math.exp(-dt / 200);
       self.ail *= Math.exp(-dt / 150);
       const a = self.ail < 0.004 ? 0 : self.ail, v = Math.abs(self.vigour) < 0.004 ? 0 : self.vigour;
+      // it withers, or swells, or dies, over some seconds: never in one frame
+      const was0 = gone, girth0 = girth;
+      girth += (self.girth - girth) * (1 - Math.exp(-dt / 5));
+      gone += (self.dead - gone) * (1 - Math.exp(-dt / 4));
+      if (Math.abs(self.girth - girth) < 0.001) girth = self.girth;
+      if (Math.abs(self.dead - gone) < 0.002) gone = self.dead;
+      if (girth !== girth0 && age < 0) sized();
+      if (gone !== was0) {
+        deadAt.set(mark.x, mark.y, mark.z, gone);
+        // (what is dead neither loads nor blooms, and its small things die back to stubs)
+        for (const x of extras) x.grow = Math.min(1, Math.max(0.05, (wants.get(x) ?? 1) * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.8 * gone);
+      }
       if (a !== ailing || v !== fed) {
         ailing += (a - ailing) * (1 - Math.exp(-dt / 2.5));
         fed += (v - fed) * (1 - Math.exp(-dt / 2.5));
@@ -469,12 +510,13 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
         if (Math.abs(v - fed) < 0.002) fed = v;
         for (const u of lamps()) { u.uAil.value.set(mark.x, mark.y, mark.z, ailing * b.radius * 2.4); u.uVig.value = fed; }
         // what grows on it grows by how it is: back when it ails or is drained, on when it is fed
-        for (const x of extras) x.grow = Math.min(1, Math.max(0.05, (wants.get(x) ?? 1) * (1 - 0.6 * ailing) + 0.3 * fed));
+        for (const x of extras) x.grow = Math.min(1, Math.max(0.05, (wants.get(x) ?? 1) * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.8 * gone);
       }
       if (stirred.w >= 0 && (stirred.w += dt) > 8) stirred.w = -1;
       // what it took wears off, each thing in its own time: a blister first, and last the other's colour goes out of it
       let any = 0;
-      for (const k of GOT) { got[k] *= Math.exp(-dt / LASTS[k]); any += got[k] + shown[k]; }
+      // (and whatever a body had taken in goes out of it as it dies: a dead thing holds no one's colour, and nothing on it is wet)
+      for (const k of GOT) { got[k] *= Math.exp(-dt / LASTS[k] - (k === 'spent' ? 0 : dt * gone / 2.5)); any += got[k] + shown[k]; }
       if (any > 0.004) {
         // (what is shown follows what is there, over a few seconds: nothing comes into a body in a single frame)
         const f = 1 - Math.exp(-dt / 3.5);
@@ -489,7 +531,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       if (boils && part === 'whole' && age < 0) boils.step(dt, secs);
       // blooming: seldom and a little in dry air, often and fully in damp. Not while it grows, nor while it holds a lobe out to another
       if (tissue && !CALM) {
-        if (age >= 0 || tissue.hold > 0) { tissue.bloom = 0; bloomFor = 0; bloomIn = Math.max(bloomIn, 6); }
+        if (age >= 0 || tissue.hold > 0 || gone > 0.05) { tissue.bloom = 0; bloomFor = 0; bloomIn = Math.max(bloomIn, 6); }
         else if (bloomFor > 0) { if ((bloomFor -= dt) <= 0) { tissue.bloom = 0; bloomIn = 30 - 14 * dampNow + 8 * Math.random(); } }
         else if ((bloomIn -= dt) <= 0) { tissue.bloom = 0.55 + 0.45 * dampNow; bloomFor = 9 + 5 * dampNow + 3 * Math.random(); }
       }
@@ -511,7 +553,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     radius: b.radius,
     feed(levels) {
       if (levels.damp !== undefined) dampNow = levels.damp;
-      for (const g of grows) { const l = levels[g.by]; if (l !== undefined) { wants.set(g.extra, l); g.extra.grow = Math.min(1, Math.max(0.05, l * (1 - 0.6 * ailing) + 0.3 * fed)); } }
+      for (const g of grows) { const l = levels[g.by]; if (l !== undefined) { wants.set(g.extra, l); g.extra.grow = Math.min(1, Math.max(0.05, l * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.8 * gone); } }
       if (soft?.kind === 'mantle') {
         if (levels.damp !== undefined) soft.hold = levels.damp;
         if (levels.wind !== undefined) soft.pace = 0.5 + 1.8 * levels.wind;

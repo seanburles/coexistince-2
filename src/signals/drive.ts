@@ -4,8 +4,20 @@
 
 import type { Sample, Signals } from './types';
 import { chamberPressure } from './read';
+import { sunHeight } from './sun';
 
-export type Reading = 'rain' | 'tide' | 'moon' | 'humidity' | 'quake';
+export type Reading = 'rain' | 'tide' | 'moon' | 'humidity' | 'quake'
+  | 'rainWeek' | 'sun' | 'soil' | 'cloud' | 'wind' | 'gust' | 'temperature' | 'daylight' | 'level';
+
+/** The readings each is shown with, by their names in the feed: the first is the one the body is known by. */
+export const READS: Record<Reading, string[]> = {
+  rain: ['rain'], tide: ['tide'], moon: ['moon'], humidity: ['humidity', 'wind'], quake: ['quake'],
+  rainWeek: ['rainWeek'], sun: ['sun'], soil: ['soil'], cloud: ['cloud'], wind: ['wind'], gust: ['gust'],
+  temperature: ['temperature'], daylight: ['daylight'], level: ['tide'],
+};
+
+/** where the weather is read, for what is worked out from the sky over it */
+const PARK = { lat: 45.56, lon: -122.76 };
 
 export interface Drive {
   /** the readings it is made from, the first being the one the body is known by */
@@ -100,6 +112,83 @@ export function drive(reading: Reading, s: Signals): Drive | null {
       return {
         from: [g.quake], name: 'Impulse', value: v, text: v.toFixed(2),
         says: v > 0.05 ? 'An event has just passed. The gel is tense.' : 'No recent event. The gel is at rest.',
+      };
+    }
+    // The nine that came after the first five. Each answers to one more thing that is read in the same two places.
+    case 'rainWeek': {
+      if (!g.rainWeek) return null;
+      const v = clamp(1 - Math.exp(-g.rainWeek.value / 35));
+      return {
+        from: [g.rainWeek], name: 'Store', value: v, text: v.toFixed(2),
+        says: v < 0.15 ? 'A dry week. The plates are shut to their seams and the store is low.' : v > 0.6 ? 'A wet week. The store is full, and the seams stand a little open.' : 'Some rain this week. The store is part full.',
+      };
+    }
+    case 'sun': {
+      if (!g.sun) return null;
+      // shut at the end of dusk (six degrees down), wide open with the sun thirty degrees up
+      const high = sunHeight(new Date(s.at), PARK.lat, PARK.lon), v = clamp((high + 6) / 36);
+      return {
+        from: [g.sun], name: 'Gape', value: v, text: `${(v * 100).toFixed(0)}%`,
+        says: high < -6 ? 'Night over the park. The scales lie shut.' : high < 0 ? 'Twilight. The scales are just lifting.' : `The sun is ${high.toFixed(0)}° up. The scales stand open by so much.`,
+      };
+    }
+    case 'soil': {
+      if (!g.soil) return null;
+      const v = wetness(g.soil.value, g.rain?.value ?? 0);
+      return {
+        from: [g.soil], name: 'Uncurling', value: v, text: v.toFixed(2),
+        says: v > 0.6 ? 'The ground is sodden. It lies open, band clear of band.' : v < 0.25 ? 'Dry ground. It is drawn up, band over band.' : 'Damp ground. It lies half open.',
+      };
+    }
+    case 'cloud': {
+      if (!g.cloud) return null;
+      const v = clamp(g.cloud.value / 100);
+      return {
+        from: [g.cloud], name: 'Chamber fill', value: v, text: v.toFixed(2),
+        says: v > 0.7 ? 'An overcast sky. Its chambers are full and it rides low.' : v < 0.3 ? 'A clear sky. Its chambers are emptied and it rides high.' : 'Broken cloud. Its chambers are part full.',
+      };
+    }
+    case 'wind': {
+      if (!g.wind) return null;
+      const v = clamp(g.wind.value / 40);
+      return {
+        from: [g.wind], name: 'Sail load', value: v, text: v.toFixed(2),
+        says: v > 0.5 ? 'A strong wind. Every sail is loaded.' : v < 0.15 ? 'Hardly a breath. The sails hang slack.' : 'A steady wind. The sails fill and spill.',
+      };
+    }
+    case 'gust': {
+      if (!g.gust) return null;
+      const v = clamp(g.gust.value / 50);
+      return {
+        from: [g.gust], name: 'Whirl', value: v, text: v.toFixed(2),
+        says: v > 0.6 ? 'Hard gusts. What is between the fins is spun fast.' : v < 0.2 ? 'Still air. Nothing turns between the fins.' : 'Gusts now and then. They set it turning, and it runs down between them.',
+      };
+    }
+    case 'temperature': {
+      if (!g.temperature) return null;
+      // frozen shut at five below, running free at twenty-five
+      const v = clamp((g.temperature.value + 5) / 30);
+      return {
+        from: [g.temperature], name: 'Thaw', value: v, text: v.toFixed(2),
+        says: g.temperature.value <= 0 ? 'Freezing. What it holds is locked in its folds.' : v > 0.6 ? 'Warm. What it holds runs freely down the folds.' : 'Cool. A little runs in the folds.',
+      };
+    }
+    case 'daylight': {
+      if (!g.daylight) return null;
+      // the park's shortest day is a little under nine hours and its longest a little under sixteen
+      const v = clamp((g.daylight.value - 8.5) / 7.3);
+      return {
+        from: [g.daylight], name: 'Bloom', value: v, text: `${(v * 100).toFixed(0)}%`,
+        says: v < 0.2 ? 'Short days. It makes little, and keeps what it makes.' : v > 0.7 ? 'Long days. It makes more than it can hold.' : 'The days are of a middling length. It makes a fair amount.',
+      };
+    }
+    case 'level': {
+      if (!g.tide) return null;
+      // South Beach runs from a little under its low-water mark to nearly three metres over it
+      const v = clamp(g.tide.value / 2.8);
+      return {
+        from: [g.tide], name: 'Cover', value: v, text: v.toFixed(2),
+        says: v > 0.65 ? 'High water. It is well covered, and feeding.' : v < 0.25 ? 'Low water. It is all but bare, and holds on to what it has.' : 'Half tide. It is covered, and not deep.',
       };
     }
   }

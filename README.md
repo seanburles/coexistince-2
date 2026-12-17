@@ -3,12 +3,13 @@
 A website for Mot Lopez's COEXISTENCE: bodies of bone, tissue and gel that are formed by real
 places and live by what those places are doing now.
 
-- **Exhibition** (`/exhibition`): two bodies in one room. Real rain, a real tide and the moon
-  decide whether they draw back, pass a little, exchange, join into one skeleton, or leave a bud.
-  Museum mode is a guided tour of it: see below.
-- **Specimens** (`/specimens`): each named body, with the readings it lives by; and below them the
-  nine other kinds of skeleton the Creator grows, each with a link that grows one of its kind
-  (`/creator?place=<id>&build=<kind>`).
+- **Exhibition** (`/exhibition`): two bodies in one room, any two of the fourteen. Real rain, a
+  real tide, the moon, the sun, the wind and the ground decide whether they draw back, pass a
+  little, exchange, join into one skeleton, leave a bud, or, now and then, whether one empties
+  the other and it dies. Museum mode is a guided tour of it: see below.
+- **Specimens** (`/specimens`): each named body, with the reading it lives by. The first five are
+  lattices; the nine after them each have one of the Creator's other kinds of skeleton, and a
+  link on their page grows another of that kind (`/creator?place=<id>&build=<kind>`).
 - **Creator** (`/creator`): choose one of twenty places on Earth and see the body its weather,
   ground, sea, air and river make this hour.
 - **About** (`/about`): how a reading becomes a movement, and where every reading comes from.
@@ -71,6 +72,10 @@ Each has a study on the bench (`/lab/shell`), and each is one of the builds a pl
 What passes between two bodies is seen on them (`Body.take`, `Body.spend` in `src/stage/stage.ts`; the drawing of it is in `lit` in `src/body/light.ts`). The giver's colour comes into the taker where they touched and spreads from there, and drains from the giver. What it was does its own work on the taker's skeleton: water glazes it glossy, food dyes it, a charge lights it, spores turn it clear. What harms it raises blisters on the bone (`growBoils`) and bleaches it to chalk. Under black light the taker glows in the giver's colour as far as that has spread. Each wears off in its own time, a few minutes at most.
 
 While a body is still a balloon, the skeleton it is about to grow is already marked on its skin (`src/body/embryo.ts`): pale veins lie where each rib will rise, widen and stand a little proud as the growing nears them, and the rib comes up out of its vein. The other, chance markings of the skin are still there, fainter.
+
+The nine later specimens (`src/content/specimens/lamiria.md` to `clipea.md`) are bodies the Creator made, one of each of its nine later builds, written down as specimens so that they can be met in the Exhibition. Their names are working names, each from the Latin for its rule, and are one line to change. Each answers to a reading of its own, read in the same two places as the first five's: the week's rain, the height of the sun (worked out from the hour, in `src/signals/sun.ts`), the water in the soil, cloud, wind, gusts, temperature, the length of the day, and the height of the tide. `drive()` in `src/signals/drive.ts` turns each into the body's own variable, and the archived hours in `src/signals/replays.ts` carry the real figures for them.
+
+One body can kill another (`draining` in `src/stage/rule.ts`). It is decided by the hour, as everything else is: where the one that takes is all but empty and the other has next to nothing to spare, or where a hunter's reach is nearly full out on a body that is nearly wholly slack, what is taken is not what can be spared. Left to themselves it comes to that about one such meeting in three; an archived hour that is played on purpose plays as the rule has it (try `/exhibition?pair=orilia-auliria&replay=dry-moon`, or `pair=lamiria-oniscia` for one that is nobody's intention). The body that is emptied dies (`Body.dead`): its colour goes out of it from where it was held, what is inside it dries and shrinks to half (`Body.girth`), what grows on it dies back, and what is left hangs, turns over, and goes down out of the light. Its bone never changes size. The other goes home swollen, stained through with the dead one's colour, and does not do it again for a quarter of an hour. Where the dead one lived, another of its kind begins from a bead.
 
 Museum mode (`/exhibition?…&museum`, or the button) is a guided tour and explainer (the tour is in `src/pages/exhibition.astro`). It follows what the two bodies are doing and, for each thing worth seeing, turns to the light that shows it, says in a card what is happening and why with two or three figures, slows the room a little (`Stage.pace`) and brings the view in on the part that matters. While something passes between them it is the X-ray, so the particles are seen inside; afterwards the black light, which shows what was left in the one that took it; at rest it goes round the readings, the black light and the X-ray in turn. Leaving museum mode puts back the light, the pace and the view it found.
 

@@ -14,6 +14,7 @@ const form = z.object({
   beads: z.number().optional(), bead: z.number().optional(), dimple: z.number().optional(),
   arms: z.number().optional(), armReach: z.number().optional(), armSharp: z.number().optional(), sway: z.number().optional(),
   lop: z.number().optional(), coil: z.number().optional(), coilGrow: z.number().optional(), coilRise: z.number().optional(),
+  drum: z.number().optional(), sole: z.number().optional(),
 });
 
 const recipe = z.object({
@@ -21,7 +22,10 @@ const recipe = z.object({
   rib: z.number(), flat: z.number(), web: z.number(),
   inner: z.number(), ports: z.number(), spikes: z.number(), reach: z.number(), crown: z.number().optional(),
   order: z.number().optional(), mixed: z.number().optional(),
-  plan: z.enum(['cells', 'hoops', 'slats']).optional(), rows: z.number().optional(), rails: z.number().optional(), needles: z.number().optional(),
+  plan: z.enum(['cells', 'hoops', 'slats', 'plates', 'scales', 'bands', 'blades', 'pleats']).optional(), rows: z.number().optional(), rails: z.number().optional(), needles: z.number().optional(),
+  // (walls that are not a net of cells: see `Recipe` in shell.ts)
+  gap: z.number().optional(), cover: z.number().optional(), helix: z.number().optional(), solid: z.number().optional(),
+  valves: z.number().optional(), petals: z.number().optional(), septa: z.number().optional(), wings: z.number().optional(), span: z.number().optional(),
   res: z.number(), form,
 });
 
@@ -54,7 +58,10 @@ const specimens = defineCollection({
     order: z.number(),
     /** what in the world it answers to, in a word or two, and which reading that is */
     signal: z.string(),
-    reading: z.enum(['rain', 'tide', 'moon', 'humidity', 'quake']),
+    reading: z.enum(['rain', 'tide', 'moon', 'humidity', 'quake', 'rainWeek', 'sun', 'soil', 'cloud', 'wind', 'gust', 'temperature', 'daylight', 'level']),
+    /** the kind of skeleton it has, where that is one of the Creator's named builds (see `builds` in model/creature.ts), and a place that makes such a one */
+    kind: z.string().optional(),
+    from: z.string().optional(),
     place: z.string(),
     /** the one thing it does that no other does */
     action: z.string(),

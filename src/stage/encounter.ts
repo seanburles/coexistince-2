@@ -24,6 +24,14 @@
 //   withdrawal  the lobe reaches, nothing can take it, and both draw back
 //   refusal     neither has any use for what the other carries: one reaches, holds, is
 //               felt, and is let go
+//   draining    too much is taken. One is all but empty and the other has next to nothing to
+//               spare (or a hunter's reach is nearly full out, on a body nearly wholly slack),
+//               and it is taken all the same, bead after bead, until there is no more. The one
+//               that is emptied dies: its colour goes out from where it was held, what is
+//               inside it dries and shrinks to half, and what is left hangs, turns over, and
+//               goes down out of the light. The other goes home swollen, stained through with
+//               the dead one's colour, and does not do it again for a quarter of an hour. Where
+//               the dead one lived, another of its kind begins from a bead
 //
 // Most meetings build nothing. Over a month of real hours (to 16 December 2026) the shares
 // were: transfer 53%, gift 19%, circling 17%, withdrawal 8%, exchange 2%, fusion 1%.
@@ -66,11 +74,11 @@ import type { Bridge } from './join';
 import { growArm, type Arm, type Reacher } from './arm';
 import { growDrop, growSwarm, growTendrils, type Way } from './reach';
 import { growStream, STUFFS, type Stuff } from '../body/flow';
-import { decide, haul, hunt, type Outcome } from './rule';
+import { decide, drained, haul, hunt, type Outcome } from './rule';
 import { growWake, swimmer } from './swim';
 export type { Outcome } from './rule';
 
-export type Phase = 'rest' | 'approach' | 'circle' | 'reach' | 'contact' | 'give' | 'answer' | 'join' | 'joined' | 'divide' | 'part' | 'recover';
+export type Phase = 'rest' | 'approach' | 'circle' | 'reach' | 'contact' | 'give' | 'answer' | 'join' | 'joined' | 'divide' | 'part' | 'husk' | 'recover';
 
 /** What two bodies are to one another, before any hour is read. */
 export interface Terms {
@@ -109,6 +117,8 @@ export interface Meeting {
   room: number;
   /** where the readings came from: live, or an archive replay with its own date */
   under: string;
+  /** in a draining, which of the two was emptied: the first (0) or the second (1) */
+  died: 0 | 1 | null;
 }
 
 export interface World { pressure: number; room: number; /** the lit part of the moon, 0 to 1 */ moon: number; /** the gusts, km/h */ gust: number; under: string }
@@ -126,6 +136,10 @@ export interface Encounter {
   returned: number;
   /** true while the strand is touching the lobe */
   joined: boolean;
+  /** in a draining, which of the two is emptied: the first (0) or the second (1). It stays so until the next meeting begins */
+  dying: 0 | 1 | null;
+  /** how full the one that emptied the other still is of it, 0 to 1: it is swollen by so much, and goes down over some minutes */
+  gorged: number;
   /** true while the one that reaches has hold of the other's flank and is bringing it round to face */
   holding: boolean;
   /** how far the tendrils between them have reached toward one another, 0 to 1 */
@@ -222,7 +236,25 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
   // a hunter's pacing: how long it has been at it, how far it has taken up its place for a hunt, and where that place is
   const prowl = new THREE.Vector3(1, 0, 0), post = new THREE.Vector3(1, 0, 0), side = new THREE.Vector3();
   let paced = Math.random() * 40, posted = 0;
-  const willing = () => !terms.hunts || e.outcome !== 'taking';
+  const willing = () => !terms.hunts || (e.outcome !== 'taking' && e.outcome !== 'draining');
+  // A draining. How long the one that did it stays sated (it does not do it again meanwhile); which body is swollen with
+  // what it took; how far what is left of the other has sunk; the line that turns over about; and whether another of its
+  // kind has just begun, and is to be put where it belongs before it can be seen
+  let sated = 0, sunk = 0, fat: Body | null = null, anew: Body | null = null;
+  const tumble = new THREE.Vector3(0.55, 0.25, 0.8).normalize();
+  // one of them is being emptied: with each bead it is the worse for it, and the other the fuller
+  const wring = (who: 0 | 1, far: number) => {
+    const from = who === 0 ? a : b, to = who === 0 ? b : a;
+    from.vigour = Math.max(-1, from.vigour - 0.16);
+    // (until a third of it is gone it is only a hard meeting; from there the life goes out of it)
+    from.dead = Math.max(from.dead, clamp((far - 0.3) / 0.7));
+    from.girth = 1 - 0.45 * far;
+    if (fat === from) fat = null;
+    fat = to;
+    e.gorged = Math.max(e.gorged, far);
+    to.vigour = Math.min(1, to.vigour + 0.1);
+    if (who === 0 && willing()) lobe.press(0.95, 0);
+  };
   // Whether the second can take hold of the first and bring it round: with a strand, an arm, tendrils or a drop of gel it can. And how
   // that stands: not begun (0), reaching for it (1), bringing it round (2), letting go (3), done with (4); for how long;
   // where on the first it has hold, in the first's own space; and how far each has still to turn.
@@ -243,7 +275,7 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
   const SPOTS = [new THREE.Vector3(0.15, -1.15, 0.55), new THREE.Vector3(-0.55, 1.12, -0.35), new THREE.Vector3(0.75, 1.0, 0.5)];
 
   const e: Encounter = {
-    phase: 'rest', outcome: null, pressure: 0, room: 0, has: [0, 0], gave: 0, returned: 0, joined: false, holding: false, reaching: 0, shared: 0, buds: [],
+    phase: 'rest', outcome: null, pressure: 0, room: 0, has: [0, 0], gave: 0, returned: 0, joined: false, dying: null, gorged: 0, holding: false, reaching: 0, shared: 0, buds: [],
     bridge: new THREE.Vector3(), focus: 0, meetings: [], terms, swapped: [0, 0],
     held: [{ water: 0, food: 0, charge: 0, spores: 0 }, { water: 0, food: 0, charge: 0, spores: 0 }],
     begin(under) {
@@ -266,8 +298,13 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
       e.pressure = p; e.room = c; e.gave = e.returned = 0;
       const hour = { p, c, moon: world.moon, gust: world.gust };
       e.outcome = terms.hunts ? hunt(hour) : decide(hour, terms.fwd, terms.back, kit !== null);
+      // (one that has eaten its fill does not empty another for a good while, and nothing is emptied where nothing moves.
+      // Nor is it certain even then: left to themselves, it comes to that about one meeting in three. An hour that is
+      // played on purpose is played as the rule has it)
+      if (e.outcome === 'draining' && (sated > 0 || stage.calm || (!forced && Math.random() > 0.35))) e.outcome = terms.hunts ? 'taking' : 'withdrawal';
+      e.dying = e.outcome === 'draining' ? (terms.hunts ? 0 : drained(hour, terms.fwd, terms.back)) : null;
       const fuse = e.outcome === 'fusion' || e.outcome === 'offspring';
-      beads = fuse || e.outcome === 'exchange' ? 5 : e.outcome === 'transfer' ? Math.max(1, Math.round(4 * Math.min(p, c))) : e.outcome === 'taking' ? haul(hour) : 0;
+      beads = fuse || e.outcome === 'exchange' ? 5 : e.outcome === 'transfer' ? Math.max(1, Math.round(4 * Math.min(p, c))) : e.outcome === 'taking' ? haul(hour) : e.dying === 0 ? 9 : 0;
       if (terms.hunts) {
         // the place it takes up: off the other's open side, as near as it can come to that without going behind it
         v.copy(out).applyQuaternion(a.group.quaternion);
@@ -275,7 +312,7 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
         post.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
       }
       // (a gift between two that fit both ways is five beads; one way only, it is as much as there is and there is room for)
-      answers = e.outcome !== 'gift' ? 3 : terms.fwd ? 5 : Math.max(2, Math.round(5 * Math.min(1 - c, 1 - p)));
+      answers = e.dying === 1 ? 9 : e.outcome !== 'gift' ? 3 : terms.fwd ? 5 : Math.max(2, Math.round(5 * Math.min(1 - c, 1 - p)));
       felt = false;
       gel.lead = 0;
       // (in a gale nothing can be held; and where nothing moves, nothing is brought round)
@@ -303,7 +340,7 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
     }
     if (phase === 'give' || phase === 'answer') { sent = 0; next = 0.4; }
     if (phase === 'recover') {
-      e.meetings.unshift({ at: new Date(), outcome: e.outcome!, gave: e.gave, returned: e.returned, pressure: e.pressure, room: e.room, under: world.under });
+      e.meetings.unshift({ at: new Date(), outcome: e.outcome!, gave: e.gave, returned: e.returned, pressure: e.pressure, room: e.room, under: world.under, died: e.dying });
       rest = 16 + Math.random() * 10;
       forced = null;
     }
@@ -318,13 +355,18 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
     // what was given is made up again slowly, as rain goes on loading it
     debt *= Math.exp(-dt / 90);
     gel.taken *= Math.exp(-dt / 400);
-    lobe.pressure = e.has[0];
+    // (what is dead loads nothing)
+    lobe.pressure = e.has[0] * (1 - a.dead);
+    // one that has emptied another is swollen with it, and goes down again over some minutes; and it is a quarter of an hour before it would do it again
+    sated = Math.max(0, sated - dt);
+    if (e.phase !== 'give' && e.phase !== 'answer') e.gorged *= Math.exp(-dt / 150);
+    if (fat) { fat.girth = 1 + 0.14 * e.gorged; if (e.gorged < 0.004) { fat.girth = 1; fat = null; e.gorged = 0; } }
     // (what was taken in is used up, over a quarter of an hour or so)
     for (const h of e.held) for (const s of STUFFS) h[s] *= Math.exp(-dt / 900);
 
     // where they are: apart when alone, drawn together for a meeting, close while joined
     const parting = e.phase === 'divide' && t > 2.5;
-    near01 += ((meeting && !parting ? 1 : 0) - near01) * (1 - Math.exp(-dt / 2.2));
+    near01 += ((meeting && !parting && e.phase !== 'husk' ? 1 : 0) - near01) * (1 - Math.exp(-dt / 2.2));
     dock01 += ((e.phase === 'join' || e.phase === 'joined' || (e.phase === 'divide' && !parting) ? 1 : 0) - dock01) * (1 - Math.exp(-dt / 1.6));
     const bob = stage.calm ? 0 : 1, loose = bob * (1 - ease(near01));
     a.group.position.lerpVectors(homeA, closeA, ease(near01)).lerp(dockA, ease(dock01));
@@ -355,17 +397,23 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
     }
     a.group.position.y += bob * 0.045 * Math.sin(secs * 0.42) * (1 - dock01) + loose * 0.12 * Math.sin(secs * 0.058 + 2);
     b.group.position.y += bob * 0.05 * Math.sin(secs * 0.33 + 1.7) * (1 - dock01) + loose * 0.12 * Math.sin(secs * 0.049 + 5);
+    // what is left of one that was emptied makes no stroke: it hangs, and then goes slowly down and away into the dark
+    const huskA = e.phase === 'husk' && e.dying === 0, huskB = e.phase === 'husk' && e.dying === 1;
+    if (huskA || huskB) { const g = (huskA ? a : b).group; g.position.y -= 4.4 * sunk; g.position.z -= 1.1 * sunk; }
+    // (another of its kind begins where it belongs, not where the last one went)
+    if (anew) { (anew === a ? swimA : swimB).pos.copy(anew.group.position); anew = null; }
     // That is where each means to be. It gets there by its own strokes; only joined, or in a gale, or still growing, is it carried.
     {
       const carried = Math.max(ease(dock01 * 3), swung > 0 ? 1 : 0, a.sprouting || b.sprouting ? 1 : 0);
       const busy = e.phase === 'reach' || e.phase === 'contact' || e.phase === 'give' || e.phase === 'answer';
-      swimA.toward(a.group.position, dt, carried, 1 - 0.4 * a.ail, !busy);
-      swimB.toward(b.group.position, dt, carried, (terms.hunts ? 1.5 : 1) * (1 - 0.4 * b.ail), !busy);
+      // (and as it dies its strokes fail)
+      swimA.toward(a.group.position, dt, huskA ? 1 : carried, (1 - 0.4 * a.ail) * (1 - a.dead), !busy);
+      swimB.toward(b.group.position, dt, huskB ? 1 : carried, (terms.hunts ? 1.5 : 1) * (1 - 0.4 * b.ail) * (1 - b.dead), !busy);
       a.group.position.copy(swimA.pos);
       b.group.position.copy(swimB.pos);
     }
 
-    if (meeting) {
+    if (meeting && e.phase !== 'husk') {
       // each turns the place it will touch with toward the other, and holds it there
       way.copy(b.group.position).sub(a.group.position).normalize();
       // joined, the two turn as one about the line between them
@@ -413,12 +461,14 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
         if (gripT > 1.7) { gel.reach = 0; grip = 4; }
       }
     } else if (!stage.calm) {
-      // (whatever ails turns more slowly)
-      a.group.quaternion.premultiply(q.setFromAxisAngle(spinA, dt * 0.085 * (1 - 0.6 * a.ail)));
-      if (terms.hunts) swimB.face(inn, w.copy(a.group.position).sub(b.group.position).normalize(), dt, 2.6);
+      // (whatever ails turns more slowly; and what is dead turns over as the water takes it, end over end)
+      if (huskA) a.group.quaternion.premultiply(q.setFromAxisAngle(tumble, dt * (0.1 + 0.16 * sunk)));
+      else a.group.quaternion.premultiply(q.setFromAxisAngle(spinA, dt * 0.085 * (1 - 0.6 * a.ail)));
+      if (huskB) b.group.quaternion.premultiply(q.setFromAxisAngle(tumble, dt * (0.1 + 0.16 * sunk)));
+      else if (terms.hunts) swimB.face(inn, w.copy(a.group.position).sub(b.group.position).normalize(), dt, 2.6);
       else b.group.quaternion.multiply(q.setFromAxisAngle(spinB, dt * 0.06 * (1 - 0.6 * b.ail)));
       // alone, the chambers load now and then, more often the more the rain has given them
-      if ((load -= dt) < 0) {
+      if (!huskA && (load -= dt) < 0) {
         load = 15 - 9 * e.pressure + Math.random() * 4;
         lobe.press(0.75 + 0.6 * e.pressure + Math.random() * 0.25);
       }
@@ -482,7 +532,7 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
         if (e.outcome === 'refusal') {
           if (!felt && t > 1.4) { felt = true; lobe.press(1.05); }
           if (t > 4.2) go('part');
-        } else if (t > (terms.way === 'vines' ? 2.6 : terms.way === 'drop' ? 2.2 : 1.6)) go(e.outcome === 'gift' ? 'answer' : 'give');
+        } else if (t > (terms.way === 'vines' ? 2.6 : terms.way === 'drop' ? 2.2 : 1.6)) go(e.outcome === 'gift' || e.dying === 1 ? 'answer' : 'give');
         break;
       case 'give':
         // tissue passes as beads, one after another; the lobe sinks a little with each one it gives
@@ -494,11 +544,15 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
           e.gave += 0.12;
           debt = Math.min(0.6, debt + 0.07);
           // a drop wets what it holds: a little of the reacher's own is left behind with every bead it takes
-          if (terms.way === 'drop') pass(1, 0.05);
+          // (but not on what it is emptying: nothing is left with that)
+          if (terms.way === 'drop' && e.dying !== 0) pass(1, 0.05);
           // what is taken and was not offered is wrung out, and leaves the other the worse for it
           if (!willing()) { lobe.press(0.95, 0); a.vigour = Math.max(-1, a.vigour - 0.14); }
+          // and where it is more than can be spared, it does not stop at what can
+          if (e.dying === 0) wring(0, sent / beads);
         }
-        lobe.hold = willing() ? 1.1 - 0.3 * (e.gave / 0.6) : 0;
+        // (the lobe it held out goes slack as it is emptied)
+        lobe.hold = willing() ? (1.1 - 0.3 * Math.min(1, e.gave / 0.6)) * (1 - 0.85 * a.dead) : 0;
         if (sent >= beads && t > beads * 1.25 + 5.5) go(e.outcome === 'exchange' || e.outcome === 'fusion' || e.outcome === 'offspring' ? 'answer' : 'part');
         break;
       case 'answer':
@@ -510,8 +564,10 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
           gel.give(0.7, () => { lobe.pearl = Math.min(1, lobe.pearl + 0.2); e.returned += 0.1; });
           pass(1, 0.1);
           if (e.outcome === 'gift') gel.taken = Math.max(0, gel.taken - 0.1);
+          // (drawn out of the one that reached, down its own strand, until there is no more)
+          if (e.dying === 1) wring(1, sent / answers);
         }
-        if (e.outcome === 'gift') { lobe.hold = 0.85; if (sent >= answers && t > answers * 1.5 + 8.5) go('part'); }
+        if (e.outcome === 'gift' || e.dying === 1) { lobe.hold = 0.85; if (sent >= answers && t > answers * 1.5 + 8.5) go('part'); }
         else if (sent >= 3 && t > 13) go(e.outcome === 'exchange' || !bridge ? 'part' : 'join');
         break;
       case 'join':
@@ -569,8 +625,26 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
           gel.reach *= Math.exp(-dt / 0.45);
           lobe.hold = 0;
         }
-        if (t > 4.6) { gel.reach = 0; gel.neck = 0; go('recover'); }
+        if (t > 4.6) { gel.reach = 0; gel.neck = 0; go(e.dying === null ? 'recover' : 'husk'); }
         break;
+      case 'husk': {
+        // What is left of it is its bone, and its soft parts dead and small inside. It hangs where it was let go, turns
+        // over, and goes down out of the light. The other goes home, full. Then, where the dead one lived, another of its
+        // kind begins from a bead, as the first did.
+        const left = e.dying === 0 ? a : b;
+        left.dead = 1;
+        left.girth = 0.5;
+        sunk = ease((t - 3) / 15);
+        if (t > 19.5) {
+          left.renew();
+          left.sprout();
+          anew = left;
+          sunk = 0;
+          sated = 900;
+          go('recover');
+        }
+        break;
+      }
       case 'recover':
         if (t > 12) go('rest');
         break;
@@ -583,13 +657,13 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
     if (bridge) { bridge.step(dt, secs, stage.calm); e.reaching = bridge.reach; e.shared = bridge.hard; }
     // (a body of chambers that is the one to reach loads now and then too, as the other does)
     if (!meeting && !stage.calm && b.tissue && (loadB -= dt) < 0) { loadB = 14 + Math.random() * 6; b.tissue.press(0.7 + 0.5 * e.has[1]); }
-    if (b.tissue) b.tissue.pressure = e.has[1];
+    if (b.tissue) b.tissue.pressure = e.has[1] * (1 - b.dead);
     arm?.step(dt, secs);
     stream.step(dt, secs);
     const held = e.phase === 'join' || e.phase === 'joined' || e.phase === 'divide';
     e.joined = e.phase === 'contact' || e.phase === 'give' || e.phase === 'answer' || e.phase === 'join' || e.phase === 'joined' || ((e.phase === 'part' || e.phase === 'divide') && t < 2.2);
     // (the building of the bridge is small work, and is looked at from nearer than the rest)
-    const look = e.phase === 'join' ? 1.7 : e.phase === 'joined' ? 1.25 : e.phase === 'circle' ? 0.35 : e.phase === 'reach' || e.joined || e.phase === 'part' || held ? 1 : e.phase === 'approach' ? 0.5 : 0;
+    const look = e.phase === 'join' ? 1.7 : e.phase === 'joined' ? 1.25 : e.phase === 'circle' ? 0.35 : e.phase === 'reach' || e.joined || e.phase === 'part' || held ? 1 : e.phase === 'approach' ? 0.5 : e.phase === 'husk' ? 0.6 * (1 - sunk) : 0;
     e.focus += (look - e.focus) * (1 - Math.exp(-dt / 2.5));
   });
 

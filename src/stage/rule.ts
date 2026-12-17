@@ -19,8 +19,13 @@
 // only finds out afterwards whether that was any good to it: what it was short of feeds
 // it, and what harms it poisons it. With a body that is short of what the hunter carries
 // it deals as any other does.
+//
+// And now and then one of them dies of it (see `draining`). Where the one that takes is all
+// but empty, and the other has all but nothing to spare, what is taken is not what can be
+// spared: it goes on until there is no more. Nobody means it. A hunter with its reach nearly
+// full out, on a body that is nearly wholly slack, does the same and takes all there is.
 
-export type Outcome = 'fusion' | 'offspring' | 'exchange' | 'circling' | 'gift' | 'transfer' | 'withdrawal' | 'refusal' | 'taking';
+export type Outcome = 'fusion' | 'offspring' | 'exchange' | 'circling' | 'gift' | 'transfer' | 'withdrawal' | 'refusal' | 'taking' | 'draining';
 export type Fit = 'both' | 'one' | 'none';
 
 export interface Hour {
@@ -35,6 +40,8 @@ export interface Hour {
 /** `fwd`: the second needs what the first carries. `back`: the first needs what the second carries. */
 export function decide(h: Hour, fwd: boolean, back: boolean, canJoin = true): Outcome {
   const { p, c } = h, gale = h.gust >= 40;
+  // too little on one side and too much want on the other: it is taken all the same, and all of it
+  if (!gale && (fwd || back) && p <= SPENT && c >= RAVENOUS) return 'draining';
   if (fwd && back) {
     // far more than one can hold, and room in the other, more than one strand can carry: they join
     if (canJoin && p >= 0.75 && c >= 0.5) return h.moon >= 0.5 ? 'offspring' : 'fusion';
@@ -61,7 +68,21 @@ export function decide(h: Hour, fwd: boolean, back: boolean, canJoin = true): Ou
  */
 export function hunt(h: Hour): Outcome {
   if (h.gust >= 40) return 'circling';
+  // with its reach nearly full out, on a body with next to nothing of its own, it takes all there is
+  if (h.p >= 0.85 && h.c >= 0.8) return 'draining';
   return h.p < 0.25 ? 'withdrawal' : 'taking';
+}
+
+/** how little is next to nothing to spare, and how much room is ravenous */
+const SPENT = 0.1, RAVENOUS = 0.85;
+
+/**
+ * Which of the two is emptied in a `draining`: the first (0) or the second (1). Whichever is being taken from. Where
+ * each is short of what the other carries, both are all but empty, and it is the one with less.
+ */
+export function drained(h: Hour, fwd: boolean, back: boolean): 0 | 1 {
+  if (fwd && back) return h.p <= 1 - h.c ? 0 : 1;
+  return fwd ? 0 : 1;
 }
 
 /** how many beads a hunter gets away with */

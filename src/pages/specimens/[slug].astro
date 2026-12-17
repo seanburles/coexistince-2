@@ -5,6 +5,7 @@ import Site from '../../layouts/Site.astro';
 import Reading from '../../components/Reading.astro';
 import Lights from '../../components/Lights.astro';
 import { STUFF } from '../../body/flow';
+import { READS } from '../../signals/drive';
 
 export async function getStaticPaths() {
   const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
@@ -50,7 +51,7 @@ const alive = d.inner !== 'none';
       </dl>
 
       <section class="live" aria-label="The reading it answers to, now">
-        <Reading id={d.reading} />
+        <Reading id={READS[d.reading][0]} />
         {second && <Reading id={second} trace={false} />}
         <div class="drive" data-drive={d.reading}>
           <p class="meta quiet"><span data-r="drive-name">Response</span> · simulated by the work</p>
@@ -63,7 +64,7 @@ const alive = d.inner !== 'none';
         <p class="meta quiet">In the exhibition</p>
         <p>{d.encounter}</p>
         <p class="meta quiet">Carries {STUFF[d.carries].name.toLowerCase()} · short of {d.needs.map((n) => STUFF[n].name.toLowerCase()).join(' and ')}</p>
-        <p class="links"><a class="second" href="/exhibition">Enter Exhibition</a><a class="second" href={`/specimens/${next.id}`}>Next: {next.data.name}</a></p>
+        <p class="links"><a class="second" href="/exhibition">Enter Exhibition</a>{d.kind && <a class="second" href={`/creator?place=${d.from}&build=${d.kind}`}>Grow another of its kind</a>}<a class="second" href={`/specimens/${next.id}`}>Next: {next.data.name}</a></p>
       </div>
     </aside>
   </main>

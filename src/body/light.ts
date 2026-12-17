@@ -92,6 +92,9 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
     // over the body. Nothing alive is one flat colour: it is deeper here and paler there, warmer where it is older.
     uThin: { value: (mat.userData.thin as number | undefined) ?? (kind === 'bone' ? 0.14 : kind === 'flesh' ? 0.2 : 0.5) },
     uVary: { value: (mat.userData.vary as number | undefined) ?? (kind === 'bone' ? 0 : kind === 'flesh' ? 0.6 : 1) },
+    // how far the body it belongs to is dead: where it was emptied from (in the body's own space) and how far that has gone,
+    // 0 to 1; and how far this material shows it. Bone shows it half as much: it goes dull and chalky, and keeps its form (see `Body.dead`)
+    uDead: { value: new THREE.Vector4(0, 0, 0, 0) }, uDeadK: { value: kind === 'bone' ? 0.5 : 1 },
   };
   mat.userData.light = u;
   patch(mat, 'lit', (sh) => {
@@ -103,10 +106,10 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
       .replace('#include <project_vertex>', '#ifdef USE_INSTANCING\nvLtObj = (instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvLtObj = transformed;\n#endif\n#include <project_vertex>');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uBlack;\nuniform float uXray;\nuniform vec4 uFl;\nuniform vec4 uXr;\nuniform vec3 uMarkGlow;\nuniform float uMarkOwn;\n' +
-        'uniform float uThin;\nuniform float uVary;\nuniform vec4 uAil;\nuniform float uAilK;\nuniform float uVig;\nuniform float uPearl;\nuniform vec4 uStir;\nuniform vec2 uStirB;\nuniform float uStirK;\nuniform vec4 uGot;\nuniform vec4 uGotB;\nuniform vec4 uGotC;\nuniform vec3 uGotCol;\nuniform float uGotK;\nuniform float uLtTime;\n' + (placed ? 'varying vec3 vLtObj;\n' : 'const vec3 vLtObj = vec3(0.0);\n') +
+        'uniform float uThin;\nuniform float uVary;\nuniform vec4 uAil;\nuniform float uAilK;\nuniform float uVig;\nuniform float uPearl;\nuniform vec4 uStir;\nuniform vec2 uStirB;\nuniform float uStirK;\nuniform vec4 uGot;\nuniform vec4 uGotB;\nuniform vec4 uGotC;\nuniform vec3 uGotCol;\nuniform float uGotK;\nuniform float uLtTime;\nuniform vec4 uDead;\nuniform float uDeadK;\n' + (placed ? 'varying vec3 vLtObj;\n' : 'const vec3 vLtObj = vec3(0.0);\n') +
         '/* what is marked on it, 0 to 1: set by whatever draws its skin, read by the black light */\nfloat ltMark = 0.0;\n/* how far gone it is here, 0 to 1 */\nfloat ltAil = 0.0;\n' +
         '/* a number for the cell of its skin this point is in, where its skin has cells; and how far it is flushed just now, 0 to 1 */\nfloat ltCell = 0.0;\nfloat ltFlush = 0.0;\n' +
-        '/* how far the other body\'s colour is in it here, how far that is its travelling edge, and how high a blister stands here: each 0 to 1 */\nfloat ltGot = 0.0;\nfloat ltEdge = 0.0;\nfloat ltBoil = 0.0;\n/* and how far it is glazed, clear, lit and bleached here */\nfloat ltGloss = 0.0;\nfloat ltClear = 0.0;\nfloat ltGlow = 0.0;\nfloat ltBleach = 0.0;\n' +
+        '/* how far the other body\'s colour is in it here, how far that is its travelling edge, and how high a blister stands here: each 0 to 1 */\nfloat ltGot = 0.0;\nfloat ltEdge = 0.0;\nfloat ltBoil = 0.0;\n/* and how far it is glazed, clear, lit and bleached here */\nfloat ltGloss = 0.0;\nfloat ltClear = 0.0;\nfloat ltGlow = 0.0;\nfloat ltBleach = 0.0;\n/* how far it is dead here, 0 to 1 */\nfloat ltDead = 0.0;\n' +
         // (the nearest of a scatter of points, one to a cell of space: what a blister is drawn round. x how far, y a number of its own)
         'vec2 ltNear(vec3 p) { vec3 i = floor(p), f = fract(p); float d = 9.0, id = 0.0;\n' +
         '  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) { vec3 g = vec3(float(x), float(y), float(z)), c = i + g;\n' +
@@ -162,10 +165,21 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
         '    diffuseColor.rgb *= 1.0 - 0.4 * gRim * gZone;\n' +
         '    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0, 0.93, 0.78), uGotCol, 0.3), 0.8 * ltBoil);\n' +
         '  }\n' +
-        '}\n#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(roughnessFactor, 0.96, ltBleach), 0.05, max(ltGloss, ltClear)), 0.08, ltBoil);')
+        '}\n' +
+        // Emptied, it dies, and the colour goes out of it: from where it was emptied, outward, in blotches, and not all at
+        // once. What is left is its own colour with the life gone from it, grey and a little warm, with a trace of what it
+        // was in the deepest of it, as there is in a pressed flower. It dries: nothing on it shines any more.
+        // (it is done after the skin is drawn, so that what is marked on the skin dies with the rest)
+        'if (uDead.w > 0.0) { vec3 ltDp = vLtObj * (3.1 / uGotB.w);\n' +
+        '  float ltDr = sin(ltDp.x * 2.9 + 1.0) * sin(ltDp.y * 3.3 + 2.0) * sin(ltDp.z * 3.1) + 0.5 * sin(ltDp.x * 7.3 + ltDp.y * 5.1) * sin(ltDp.z * 6.7 + 1.0);\n' +
+        '  ltDead = smoothstep(0.0, 0.4, uDead.w * 3.5 - distance(vLtObj, uDead.xyz) / uGotB.w - 0.3 * ltDr - 0.3 - 0.25 * ltCell) * uDeadK;\n' +
+        '  float ltDg = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));\n' +
+        '  vec3 ltHusk = mix(vec3(ltDg), vec3(0.56, 0.53, 0.47), 0.45) * (0.74 + 0.16 * ltDr);\n' +
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, mix(ltHusk, diffuseColor.rgb, 0.14), ltDead); }\n' +
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(mix(roughnessFactor, 0.96, ltBleach), 0.05, max(ltGloss, ltClear)), 0.08, ltBoil), 0.93, ltDead);')
       // (glazed, it has a wet coat over it where it has a coat at all; bleached, whatever pearl was in it is gone)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' +
-        '#ifdef USE_CLEARCOAT\nmaterial.clearcoat = max(material.clearcoat, ltGloss); material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.03, ltGloss);\n#endif\n' +
+        '#ifdef USE_CLEARCOAT\nmaterial.clearcoat = max(material.clearcoat, ltGloss) * (1.0 - ltDead); material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.03, ltGloss);\n#endif\n' +
         '#ifdef USE_IRIDESCENCE\nmaterial.iridescence *= 1.0 - ltBleach;\n#endif')
       // (a blister stands up from the surface: it catches the light as a bead does)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' +
@@ -211,7 +225,9 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
         '  vec3 ltCol = mix(vec3(0.3, 0.22, 1.0), ltOwn, uFl.x);\n' +
         '  totalEmissiveRadiance += uBlack * (ltCol * (uFl.y + uFl.z * pow(ltE, 1.5)) + mix(uMarkGlow, ltOwn * 1.6 + 0.12, uMarkOwn) * ltMark * uFl.w);\n' +
         // (and what has poisoned it shows up violet)
-        '  totalEmissiveRadiance += uBlack * ltAil * vec3(0.55, 0.08, 0.85) * (0.25 + 0.6 * pow(ltE, 1.5)); }')
+        '  totalEmissiveRadiance += uBlack * ltAil * vec3(0.55, 0.08, 0.85) * (0.25 + 0.6 * pow(ltE, 1.5)); }\n' +
+        // (what is dead gives no light of its own, and hardly answers a black light)
+        'totalEmissiveRadiance *= 1.0 - 0.85 * ltDead;')
       // whatever light it gives of its own goes out where it is poisoned, and is a little more where it is fed
       // Nacre. Thin layers, laid down one on another, send back one colour or another by how
       // steeply they are looked through: so the colour goes round the form as it turns, rose to
@@ -231,7 +247,10 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
         '  float ltS1 = 0.5 + 0.5 * dot(ltN2, normalize(vec3(0.55, 0.4, -0.72))), ltS2 = 0.5 + 0.5 * dot(ltN2, normalize(vec3(-0.6, 0.55, -0.6)));\n' +
         '  vec3 ltC2 = diffuseColor.rgb; float ltLo2 = min(ltC2.r, min(ltC2.g, ltC2.b)); ltC2 = (ltC2 - ltLo2 * 0.3) * 1.2;\n' +
         '  outgoingLight += ltC2 * uThin * (1.0 - 0.9 * uBlack) * (0.03 + pow(ltF2, 2.4) * (0.06 + vec3(0.4, 0.46, 0.6) * ltS1 * ltS1 + vec3(0.52, 0.42, 0.3) * ltS2 * ltS2)); }\n' +
-        'outgoingLight *= (1.0 - 0.5 * ltAil * (1.0 - uBlack)) * (1.0 + 0.18 * uVig);\n#include <opaque_fragment>')
+        'outgoingLight *= (1.0 - 0.5 * ltAil * (1.0 - uBlack)) * (1.0 + 0.18 * uVig);\n' +
+        // (dead, it is dull all through: no light comes through it, and no highlight stands on it)
+        'if (ltDead > 0.0) { float ltDl = dot(outgoingLight, vec3(0.3, 0.55, 0.15));\n' +
+        '  outgoingLight = mix(outgoingLight, mix(vec3(min(ltDl, 0.5)) * vec3(1.0, 0.97, 0.9), outgoingLight, 0.4) * 0.84, ltDead); }\n#include <opaque_fragment>')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' +
         // (by the way the surface itself faces, not by what is drawn on it: a film has no grain)
         'if (uXray > 0.0) { float ltE = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));\n' +

@@ -3,11 +3,12 @@
 import { getCollection } from 'astro:content';
 import Site from '../layouts/Site.astro';
 import Reading from '../components/Reading.astro';
+import { READS } from '../signals/drive';
 
 const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
 const lead = all[0];
 const feeds = [
-  ...all.map((e) => ({ id: e.data.reading as string, who: e.data.name, href: `/specimens/${e.id}`, does: e.data.response })),
+  ...all.map((e) => ({ id: READS[e.data.reading][0], who: e.data.name, href: `/specimens/${e.id}`, does: e.data.response })),
   { id: 'quake', who: 'Éntara', href: '', does: 'Each new earthquake is one short impulse through a pool of dark gel. This body is still to be built.' },
 ];
 ---

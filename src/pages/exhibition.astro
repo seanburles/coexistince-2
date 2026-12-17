@@ -10,18 +10,18 @@ import { getCollection } from 'astro:content';
 import Site from '../layouts/Site.astro';
 import Lights from '../components/Lights.astro';
 import { REPLAYS } from '../signals/replays';
-import { STUFF } from '../body/flow';
+import { STUFF, STUFFS } from '../body/flow';
+import { READS } from '../signals/drive';
 
 const all = (await getCollection('specimens')).filter((e) => e.data.inner !== 'none').sort((x, y) => x.data.order - y.data.order);
-// the readings each is shown with: the one it answers to first
-const READS: Record<string, string[]> = { rain: ['rain'], tide: ['tide'], moon: ['moon'], humidity: ['humidity', 'wind'], quake: ['quake'] };
 const cast = all.map((e) => ({
   id: e.id, name: e.data.name, signal: e.data.signal, reading: e.data.reading, inner: e.data.inner,
   recipe: e.data.recipe, look: e.data.look, carries: e.data.carries, needs: e.data.needs, gives: e.data.gives ?? null,
   harmed: e.data.harmed, reaches: e.data.reaches, hunts: e.data.hunts,
 }));
 const pairs = all.flatMap((x, i) => all.slice(i + 1).map((y) => ({ id: `${x.id}-${y.id}`, name: `${x.data.name} × ${y.data.name}` })));
-const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.name} carries it`]));
+// (who carries which is said on the page, of the two that are in the room)
+const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
 ---
 
 <Site title="Exhibition" description="Two bodies in a dark, liquid room, a different two each visit. Real rain, tide, air and moon decide whether they draw back, pass a little, exchange, join into one skeleton, or leave a bud; and one of them hunts." bare>
@@ -291,6 +291,11 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
     : wants(x, y) !== wants(y, x) ? (wants(x, y) ? [y, x] : [x, y])
     : RANK[x.inner] > RANK[y.inner] ? [y, x] : [x, y];
   const hunts = prey(B, A);
+  // the key to the X-ray says which of these two carries what
+  room.querySelectorAll<HTMLElement>('.legend li[data-stuff]').forEach((li) => {
+    const who = [A, B].filter((c) => c.carries === li.dataset.stuff).map((c) => c.name), em = li.querySelector('em');
+    if (em) em.textContent = who.length ? ` · ${who.join(' and ')} ${who.length > 1 ? 'carry' : 'carries'} it` : '';
+  });
   const colourOf = (c: Cast) => (c.inner === 'strands' ? c.look.gel ?? '#b9d2da' : c.look.tints?.[0] ?? c.look.core ?? '#c8553a');
   // (filaments are the colour of the vines it has, if it has vines; swimmers the colours of its edge)
   const vine = B.look.elements?.find((e) => e.kind === 'vines');
@@ -408,9 +413,12 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
   addEventListener('keydown', (e) => { if (e.key === 'Escape') museum(false); });
   if (asked.has('museum')) museum(true);
 
-  const NAMES: Record<Outcome, string> = { fusion: 'Fusion', offspring: 'Fusion and a bud', exchange: 'Exchange', circling: 'Circling', gift: `A gift of ${sb}`, transfer: 'Partial transfer', withdrawal: 'Withdrawal', refusal: 'Held, and let go', taking: `${cap(sa)} taken` };
+  const NAMES: Record<Outcome, string> = { fusion: 'Fusion', offspring: 'Fusion and a bud', exchange: 'Exchange', circling: 'Circling', gift: `A gift of ${sb}`, transfer: 'Partial transfer', withdrawal: 'Withdrawal', refusal: 'Held, and let go', taking: `${cap(sa)} taken`, draining: 'Emptied' };
   const gusts = () => `${(conditions()?.samples.gust?.value ?? 0).toFixed(0)} km/h`;
-  const STEP: Record<Phase, number> = { rest: 0, approach: 1, circle: 3, reach: 1, contact: 2, give: 3, answer: 3, join: 3, joined: 3, divide: 3, part: 3, recover: 4 };
+  const STEP: Record<Phase, number> = { rest: 0, approach: 1, circle: 3, reach: 1, contact: 2, give: 3, answer: 3, join: 3, joined: 3, divide: 3, part: 3, husk: 3, recover: 4 };
+  // in a draining: the one that is emptied, the one that does it, and what is taken
+  const lost = (e: Encounter) => (e.dying === 1 ? B : A), kept = (e: Encounter) => (e.dying === 1 ? A : B), prize = (e: Encounter) => (e.dying === 1 ? sb : sa);
+  const seized = (e: Encounter) => hunts && (e.outcome === 'taking' || e.outcome === 'draining');
   const fused = (e: Encounter) => e.outcome === 'fusion' || e.outcome === 'offspring';
   const two = (n: number) => n.toFixed(2);
   const offer = A.inner === 'chambers' ? `${A.name} holds a lobe out through its broadest port.` : `${A.name} turns the place it touches with toward ${B.name}, and holds still.`;
@@ -424,6 +432,8 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
       const hunting = `${B.name}’s reach is ${two(e.pressure)} out, by ${B.signal.toLowerCase()}, and ${A.name} is ${two(e.room)} slack: `;
       switch (e.outcome) {
         case 'taking': return hunting + `enough to take from. It works round to ${A.name}’s open side, and ${A.name} does not turn to it.`;
+        case 'draining': return hunts ? hunting + `its reach is nearly all the way out, and ${A.name} has next to nothing of its own. It will take all there is.`
+          : (e.dying === 1 ? backward : forward) + `next to nothing to spare, and ${kept(e).name} is all but empty. It will be taken all the same.`;
         case 'offspring': return forward + 'far more than one can hold, room in the other, and a moon more than half lit.';
         case 'fusion': return forward + 'far more than one can hold, and room in the other. Enough to join.';
         case 'exchange': return forward + 'plenty on both sides.';
@@ -437,16 +447,20 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
     }],
     circle: ['Circling', () => `Gusts of ${gusts()}. Each puts something out, and the wind takes it. They are swung once round one another, each keeping its open side toward the other. Nothing passes.`],
     reach: [hunts ? 'Striking' : 'Reaching', (e) => e.outcome === 'withdrawal' ? `${hunts ? `${A.name} goes on as it was.` : offer} ${R.short}`
-      : e.outcome === 'taking' ? `${A.name} holds nothing out. ${B.name} ${R.out}, quickly.`
+      : seized(e) ? `${A.name} holds nothing out. ${B.name} ${R.out}, quickly.`
       : e.outcome === 'refusal' ? `${B.name} ${R.out}, the whole way.`
       : `${offer} ${B.name} ${R.out}.`],
     contact: [hunts ? 'Held' : 'Contact', (e) => e.outcome === 'refusal'
       ? `${R.hold} ${A.name} feels it. Neither has anything the other is short of.`
-      : e.outcome === 'taking' ? `${R.hold} ${A.name} is held still.` : R.hold],
-    give: [hunts ? `${B.name} takes` : `${A.name} gives`, (e) => e.outcome === 'taking'
+      : seized(e) ? `${R.hold} ${A.name} is held still.` : R.hold],
+    give: [hunts ? `${B.name} takes` : `${A.name} gives`, (e) => e.outcome === 'draining'
+      ? `${B.name} does not stop at what ${A.name} can spare. ${cap(sa)} ${verb(sa, 'goes', 'go')} ${R.along}, bead after bead. The colour goes out of ${A.name} from where it is held, and what is inside it shrinks. ${B.name} swells.`
+      : e.outcome === 'taking'
       ? `${cap(sa)} ${verb(sa, 'is', 'are')} wrung out of ${A.name} and ${verb(sa, 'goes', 'go')} ${R.along}. ${does(terms.effect[0], B.name, sa)}.`
       : `${cap(sa)} ${verb(sa, 'passes', 'pass')} ${R.along}, and ${verb(sa, 'spreads')} through ${B.name}.${terms.effect[0] > 0 ? ` It is what ${B.name} was short of.` : ''}${wets} The X-ray shows where ${verb(sa, 'it goes', 'they go')}.`],
-    answer: [`${B.name} answers`, (e) => e.outcome === 'gift'
+    answer: [`${B.name} answers`, (e) => e.dying === 1
+      ? `${A.name} draws ${sb} ${R.back.replace(/^back /, 'out ')}, and does not stop at what ${B.name} can spare. The colour goes out of ${B.name}, and what is inside it shrinks. ${A.name} swells.`
+      : e.outcome === 'gift'
       ? `${cap(sb)} ${verb(sb, 'goes', 'go')} ${R.back.replace(/^back /, 'out ')} and ${verb(sb, 'settles')} in ${A.name}. Nothing was asked in return.`
       : `${cap(sb)} ${verb(sb, 'comes')} ${R.back} and ${verb(sb, 'settles')} in ${A.name}.`],
     join: ['Joining', (e) => e.shared < 0.02
@@ -456,10 +470,14 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
     divide: ['Dividing', (e) => e.outcome === 'offspring'
       ? 'The bone gives way where it closed, thread after thread, and each keeps its stumps. In the gap a bud is let go: a new kind of body, with the life of one and the bone of the other.'
       : 'The bone gives way where it closed, thread after thread. Each keeps its stumps, and they draw apart.'],
-    part: ['Parting', (e) => e.outcome === 'withdrawal' ? `Nothing passed. ${R.draw}`
+    husk: ['Emptied', (e) => `What is left of ${lost(e).name} is its bone, and what was inside it, dead and small. It turns over and goes down out of the light. ${kept(e).name} goes home swollen, and stained ${lost(e).name}’s colour.`],
+    part: ['Parting', (e) => e.dying !== null ? `${R.part} ${lost(e).name} does not stir.`
+      : e.outcome === 'withdrawal' ? `Nothing passed. ${R.draw}`
       : e.outcome === 'refusal' ? `${R.part} Nothing passed.`
       : `${R.part}${e.gave > 0 && partA ? ` Some of ${A.name}’s ${partA} take root on ${B.name}’s bone.` : ''}${e.returned > 0 && partB ? ` Some of ${B.name}’s ${partB} take root on ${A.name}’s.` : ''}`],
-    recover: ['Recovering', (e) => e.outcome === 'withdrawal' ? 'Both are as they were.'
+    recover: ['Recovering', (e) => e.outcome === 'draining'
+      ? `${kept(e).name} took all ${lost(e).name} had: ${two(e.dying === 1 ? e.returned : e.gave)} of ${prize(e)}. It is swollen with it, and stained ${lost(e).name}’s colour, and will not do that again for a quarter of an hour. Where ${lost(e).name} lived, another of its kind is beginning.`
+      : e.outcome === 'withdrawal' ? 'Both are as they were.'
       : e.outcome === 'refusal' ? 'Both are as they were. Not every two have something for one another.'
       : e.outcome === 'circling' ? 'They are back where they began. Nothing passed, and nothing was lost.'
       : e.outcome === 'taking' ? `${B.name} took ${two(e.gave)} of ${sa} from ${A.name}, which is the worse for it. ${does(terms.effect[0], B.name, sa)}${terms.effect[0] < 0 ? ': the colour goes out of it from where it came in, and what grows on it shrinks back. It wears off in some minutes' : ''}.`
@@ -505,7 +523,7 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
     const steps = [...room.querySelectorAll('.steps li')];
     const say = (e: Encounter) => {
       const [name, line] = WORDS[e.phase];
-      $('phase').textContent = e.phase === 'answer' && e.outcome === 'gift' ? `${B.name} gives` : e.phase === 'give' && e.outcome !== 'taking' ? `${A.name} gives` : name;
+      $('phase').textContent = e.outcome === 'draining' && (e.phase === 'give' || e.phase === 'answer') ? `${kept(e).name} takes it all` : e.phase === 'answer' && e.outcome === 'gift' ? `${B.name} gives` : e.phase === 'give' && e.outcome !== 'taking' ? `${A.name} gives` : name;
       $('line').textContent = line(e);
       steps.forEach((li, i) => li.classList.toggle('on', i === STEP[e.phase]));
       $('ev-name').textContent = e.outcome ? NAMES[e.outcome] : '';
@@ -516,7 +534,7 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
       say(e);
       if (e.phase === 'recover') {
         const m = e.meetings[0], li = document.createElement('li');
-        const what = m.gave + m.returned < 0.005 ? 'Nothing passed' : `${A.name} gave ${two(m.gave)}, took ${two(m.returned)}`;
+        const what = m.died !== null ? `${[A, B][m.died].name} was emptied by ${[B, A][m.died].name}, of ${two(m.died === 1 ? m.returned : m.gave)}` : m.gave + m.returned < 0.005 ? 'Nothing passed' : `${A.name} gave ${two(m.gave)}, took ${two(m.returned)}`;
         li.innerHTML = `<b>${NAMES[m.outcome]}</b> · ${clock(m.at.getTime())}<br><span class="soft">${what}${m.outcome === 'offspring' ? ', and a bud was let go' : ''}. ${m.under}.</span>`;
         if (e.meetings.length === 1) $('record').replaceChildren();
         $('record').prepend(li);
@@ -573,7 +591,9 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
       switch (e.phase) {
         case 'rest': return `rest-${Math.floor(restT / 13) % 4}`;
         case 'approach': return e.holding ? 'hold' : 'approach';
-        case 'part': case 'recover': return e.gave + e.returned > 0.005 ? 'left' : 'none';
+        case 'part': if (e.dying !== null) return 'husk';
+        // falls through
+        case 'recover': return e.dying !== null ? 'gorged' : e.gave + e.returned > 0.005 ? 'left' : 'none';
         default: return e.phase;
       }
     };
@@ -593,10 +613,28 @@ const carriedBy = Object.fromEntries(all.map((e) => [e.data.carries, `${e.data.n
         case 'circle': return { ...plain, look: 'meeting', near: 0.18, title: 'Too much wind', text: `Gusts of ${gusts()} this hour. Whatever either puts out, the wind takes: nothing can be held, so nothing passes. They are swung once round one another and let go.`, rows: () => [['Gusts', gusts()], ['Passed', '0.00']] };
         case 'reach': return { ...plain, look: 'meeting', near: 0.4, pace: 0.8, title: hunts ? 'The strike' : `How ${B.name} reaches`, text: `Each kind has its own way across: a strand, filaments, a drop of gel on a thread, a cloud of swimmers. ${B.name} ${R.out}.`, rows: () => [['Reaches with', cap(R.limb)], ...decided] };
         case 'contact': return { ...plain, look: 'meeting', near: 0.44, pace: 0.8, title: 'Contact', text: `${R.hold}${e.outcome && e.outcome !== 'refusal' && e.outcome !== 'withdrawal' ? ' Next the lamps go down for the X-ray, to show what goes across.' : ''}`, rows: () => [['Reaches with', cap(R.limb)], ...decided] };
-        case 'give': return { ...plain, light: 'xray', look: 1, lean: 0.4, near: 0.2, pace: 0.6, title: e.outcome === 'taking' ? `Inside: ${sa} taken` : `Inside: ${sa} passing`,
+        case 'husk': {
+          const v = e.dying ?? 0, dead = [A, B][v], other = [B, A][v];
+          return { ...plain, look: v, lean: 0.5, near: 0.3, pace: 0.7, title: `${dead.name} is emptied`,
+            text: `${hunts ? `${other.name} hunts, and with its reach nearly all the way out, on a body with next to nothing of its own, it took all there was.` : `Nobody meant it. ${other.name} was all but empty and ${dead.name} had next to nothing to spare, and it was taken all the same.`} What is left is its bone, which does not change, and what was inside it: dead, dried, its colour gone, and shrunk to half. It turns over and goes down out of the light.`,
+            rows: () => [[`${dead.name} had to spare`, two(hunts ? 1 - e.room : v === 0 ? e.pressure : 1 - e.room)], [hunts ? `${other.name} · reach` : `${other.name} had room for`, two(hunts ? e.pressure : v === 0 ? e.room : 1 - e.pressure)], [`${cap(prize(e))} taken`, two(v === 1 ? e.returned : e.gave), [ca, cb][v]], ...decided] };
+        }
+        case 'gorged': {
+          const v = e.dying ?? 0, s = (1 - v) as 0 | 1, dead = [A, B][v], other = [B, A][v], k = terms.effect[v];
+          return { ...plain, look: s, lean: 0.5, near: 0.25, title: `What it did to ${other.name}`,
+            text: `${other.name} is swollen: what is inside it stands out through its bone. It is stained ${dead.name}’s colour all through, deepest where that came in. ${does(k, other.name, prize(e))}. It goes down again over some minutes, and it will not empty another for a quarter of an hour. Where ${dead.name} lived, another of its kind is beginning from a bead.`,
+            rows: () => [[`${other.name} took`, two(v === 1 ? e.returned : e.gave), [ca, cb][v]], ['Swollen by', pct(0.14 * e.gorged)], ...how(s), [dead.name, bodies[v].growth ?? 'Grown']] };
+        }
+        case 'give': if (e.outcome === 'draining') return { ...plain, light: 'xray', look: 0, lean: 0.4, near: 0.2, pace: 0.6, title: `Inside: ${A.name} emptied`,
+          text: `The lamps are down and the X-ray is on. The beads are ${sa}: they leave ${A.name}, cross by the ${R.limb}, and spread through ${B.name}. This time ${B.name} does not stop at what ${A.name} can spare. Watch the beads in ${A.name} thin out.`,
+          rows: () => [[`${cap(sa)} taken`, two(e.gave), ca], [`${A.name} · life left`, pct(1 - bodies[0].dead)], [`${B.name} · swollen by`, pct(0.14 * e.gorged)]] };
+          return { ...plain, light: 'xray', look: 1, lean: 0.4, near: 0.2, pace: 0.6, title: e.outcome === 'taking' ? `Inside: ${sa} taken` : `Inside: ${sa} passing`,
           text: `The lamps are down and the X-ray is on, so that what moves inside can be seen. The beads are ${sa}: they leave ${A.name}, cross by the ${R.limb}, and spread through ${B.name} from the place they came in.${terms.effect[0] > 0 ? ` ${B.name} was short of ${verb(sa, 'it', 'them')}.` : terms.effect[0] < 0 ? ` ${verb(sa, 'It harms', 'They harm')} ${B.name}.` : ''}`,
           rows: () => [[`${cap(sa)} passed`, two(e.gave), ca], [`${A.name} has left`, two(e.has[0])], [`${B.name} holds in all`, two(e.held[1][A.carries]), ca]] };
-        case 'answer': return { ...plain, light: 'xray', look: 0, lean: 0.4, near: 0.2, pace: 0.6, title: e.outcome === 'gift' ? `Inside: a gift of ${sb}` : `Inside: ${sb} coming back`,
+        case 'answer': if (e.dying === 1) return { ...plain, light: 'xray', look: 1, lean: 0.4, near: 0.2, pace: 0.6, title: `Inside: ${B.name} emptied`,
+          text: `The lamps are down and the X-ray is on. The beads are ${sb}: ${A.name} draws them out of ${B.name}, down ${B.name}’s own ${R.limb}, and they spread through ${A.name}. This time it does not stop at what ${B.name} can spare. Watch the beads in ${B.name} thin out.`,
+          rows: () => [[`${cap(sb)} taken`, two(e.returned), cb], [`${B.name} · life left`, pct(1 - bodies[1].dead)], [`${A.name} · swollen by`, pct(0.14 * e.gorged)]] };
+          return { ...plain, light: 'xray', look: 0, lean: 0.4, near: 0.2, pace: 0.6, title: e.outcome === 'gift' ? `Inside: a gift of ${sb}` : `Inside: ${sb} coming back`,
           text: `${e.outcome === 'gift' ? 'The lamps are down and the X-ray is on, so that what moves inside can be seen.' : 'Now it goes the other way.'} ${cap(sb)} ${verb(sb, 'leaves', 'leave')} ${B.name} and ${verb(sb, 'spreads')} through ${A.name} from the place ${verb(sb, 'it', 'they')} came in.${terms.effect[1] > 0 ? ` ${A.name} was short of ${verb(sb, 'it', 'them')}.` : terms.effect[1] < 0 ? ` ${verb(sb, 'It harms', 'They harm')} ${A.name}.` : ''}`,
           rows: () => [[`${cap(sb)} passed`, two(e.returned), cb], [`${B.name} has left`, two(e.has[1])], [`${A.name} holds in all`, two(e.held[0][B.carries]), cb]] };
         case 'join': return { ...plain, look: 'meeting', near: 0.44, pace: 0.7, title: 'Two skeletons becoming one', text: 'There is more here than can be carried across, so they do not part. Tendrils of gel go out from the bone of each and find one another; bone creeps along them from either root and closes at the middle.', rows: () => [['Tendrils', pct(e.reaching)], ['Shared bone', pct(e.shared)], ...decided] };
