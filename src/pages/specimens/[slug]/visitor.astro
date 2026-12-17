@@ -1,0 +1,327 @@
+---
+// Face to face: one specimen alone in its room, answering whoever is in front of the screen. With the camera on it
+// reads their face, their hands and how near they are, and with the microphone how loud they are (on this device:
+// see src/visitor/); with it off, the pointer is a hand. The room has sound, if the visitor asks for it: a
+// microphone left open somewhere in the world, live, which the animal hears too (see src/sound/). It makes no sound
+// of its own. What it hears does it good or harm: a sound that keeps time, and a note that goes with its own (see
+// src/stage/attune.ts). This is the public side of the visitor bench (/lab/visitor), with none of its dials.
+import { getCollection } from 'astro:content';
+import Site from '../../../layouts/Site.astro';
+
+export async function getStaticPaths() {
+  // (a body with nothing soft in it has nothing to swim with, and nothing to answer with)
+  const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order).filter((e) => e.data.inner !== 'none');
+  return all.map((e, i) => ({ params: { slug: e.id }, props: { e, next: all[(i + 1) % all.length] } }));
+}
+const { e, next } = Astro.props;
+const d = e.data;
+// what can be tried, and what it takes to be noticed: the camera, the microphone, or neither
+const tries = [
+  ['brows', 'Raise your eyebrows', 'face'], ['smile', 'Smile', 'face'], ['frown', 'Frown', 'face'], ['tilt', 'Tip your head over', 'face'],
+  ['fist', 'Make a fist, then open it', 'face'], ['turn', 'Turn right round', 'face'],
+  ['wave', 'Wave slowly', ''], ['fast', 'Move suddenly', ''], ['still', 'Keep still', ''],
+  ['clap', 'Clap', 'ear'], ['hum', 'Talk to it softly', 'ear'], ['beat', 'Clap in time', 'ear'], ['note', 'Hum its note', 'ear'],
+] as const;
+---
+
+<Site title={`${d.name}, face to face`} description={`Stand in front of ${d.name} and see what it makes of you: it comes up to the glass or goes back into the dark, and reaches, by what you do.`} image={{ src: `/stills/${e.id}.jpg`, width: 1220, height: 1000, alt: `${d.name}: ${d.exoskeleton}` }} bare>
+  <main id="room" data-recipe={JSON.stringify(d.recipe)} data-look={JSON.stringify(d.look)} data-inner={d.inner} data-reading={d.reading} data-hunts={d.hunts ? '1' : undefined} data-bold={d.design?.temper.bold ?? undefined}>
+    <canvas aria-label={`${d.name}, alone in its room. It comes toward you or goes back from you by what you do.`}></canvas>
+    <p class="meta quiet growing" id="growing">Growing…</p>
+
+    <header class="who">
+      <p class="meta">Face to face</p>
+      <h1>{d.name}</h1>
+      <p class="soft" id="temper"></p>
+    </header>
+
+    <section class="panel" aria-label="The camera">
+      <div class="sees" id="seen" hidden>
+        <div class="seen"><video id="video" muted playsinline aria-label="What the camera sees, mirrored"></video></div>
+        <div class="mic">
+          <span class="meta quiet">Microphone</span>
+          <select id="mics" aria-label="Which microphone it listens with" hidden></select>
+          <span class="meter" id="meter" title="How loud the microphone hears the room. The mark is the room's own hush." hidden><b id="level"></b><u id="hush"></u></span>
+          <p class="soft" id="mic-says" aria-live="polite"></p>
+        </div>
+      </div>
+      <ul class="try" id="try" aria-label="Things to try">
+        {tries.map(([id, says, by]) => <li data-try={id} data-face={by === 'face' ? '' : undefined} data-ear={by === 'ear' ? '' : undefined}>{says}</li>)}
+      </ul>
+      <p class="soft tuned" id="tuned" hidden></p>
+      <div class="act">
+        <button class="primary" id="camera" type="button" aria-pressed="false">Turn the camera and microphone on</button>
+        <p class="soft" id="says" aria-live="polite">With the camera off, your pointer is a hand. The picture and the sound are read on this device and thrown away: nothing is kept or sent.</p>
+      </div>
+      <div class="act">
+        <button class="primary" id="sound" type="button" aria-pressed="false">Turn the sound on</button>
+        <label class="air" id="air-row" hidden><span class="meta quiet">Listen to</span>
+          <select id="air">
+            <option value="">Choose a live microphone…</option>
+          </select>
+        </label>
+        <p class="soft" id="hears" aria-live="polite">The room can be given the sound of a real place: a microphone left open somewhere in the world, live. The animal hears it too.</p>
+      </div>
+    </section>
+
+    <p class="links"><a class="second" href={`/specimens/${e.id}`}>About {d.name}</a><a class="second" href={`/specimens/${next.id}/visitor`}>Next: {next.data.name}</a></p>
+  </main>
+</Site>
+
+<style>
+  :global(:root) { --bar: 82px; }
+  #room { position: relative; height: 100dvh; min-height: 560px; overflow: hidden; background: #000; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .growing { position: absolute; left: 50%; top: 50%; translate: -50% -50%; margin: 0; pointer-events: none; }
+  .who { position: absolute; left: var(--side); top: calc(var(--bar) + 0.6rem); display: grid; gap: 0.35rem; max-width: 26rem; pointer-events: none; }
+  .who h1 { font-size: clamp(2rem, 3.4vw, 3.2rem); margin: 0; }
+  .who .soft { margin: 0; max-width: 24em; }
+  .panel { position: absolute; left: var(--side); bottom: clamp(1.2rem, 3vw, 2.2rem); display: grid; gap: 1rem; max-width: min(34rem, calc(100vw - 2 * var(--side))); }
+  .seen { width: 168px; aspect-ratio: 4 / 3; border: 1px solid var(--edge); border-radius: 10px; overflow: hidden; background: #0b0b0c; }
+  .seen { position: relative; flex: none; }
+  .seen video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+  /* beside the picture, the microphone: which it is, how loud it hears the room, and why where it hears nothing */
+  .sees { display: flex; align-items: flex-end; gap: 0.9rem; }
+  .sees[hidden] { display: none; }
+  .mic { display: grid; gap: 0.4rem; flex: 1 1 10rem; min-width: 0; max-width: 21rem; }
+  .mic select { font: inherit; font-size: 0.8rem; color: var(--paper); background: #0d0e10; border: 1px solid var(--edge); border-radius: 8px; padding: 0.45rem 0.6rem; width: 100%; min-width: 0; }
+  .mic .meter { position: relative; display: block; height: 5px; border-radius: 3px; background: var(--edge); overflow: hidden; }
+  .mic .meter[hidden] { display: none; }
+  .mic .meter b { position: absolute; inset: 0; background: var(--peach); transform-origin: left; transform: scaleX(0); }
+  .mic .meter u { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--paper); opacity: 0.7; }
+  .mic p { margin: 0; font-size: 0.8rem; line-height: 1.4; }
+  .mic p:empty { display: none; }
+  /* what to try: each lights as it is seen to be done */
+  .try { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.45rem; }
+  .try li { font: 0.72rem/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; padding: 0.6rem 0.8rem; border: 1px solid var(--edge); border-radius: 999px; color: var(--soft); background: #0d0e10b8; transition: color 0.25s, border-color 0.25s, background 0.25s, opacity 0.25s; }
+  .try li.on { color: #1a1714; background: var(--peach); border-color: var(--peach); }
+  .try.blind li[data-face], .try.deaf li[data-ear] { opacity: 0.38; }
+  /* what the sound it hears is doing to it, and its own note */
+  .tuned { margin: 0; font-size: 0.82rem; line-height: 1.45; max-width: 34rem; }
+  .air { display: grid; gap: 0.3rem; flex: none; }
+  .air select { font: inherit; font-size: 0.86rem; color: var(--paper); background: #0d0e10; border: 1px solid var(--edge); border-radius: 8px; padding: 0.55rem 0.7rem; max-width: min(19rem, 72vw); }
+  #hears a { color: inherit; }
+  .act { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; }
+  .act .primary { border: 0; cursor: pointer; font: inherit; font-weight: 600; padding: 0.95rem 1.6rem; flex: none; }
+  .act .primary:disabled { opacity: 0.6; cursor: progress; }
+  .act .primary[aria-pressed='true'] { background: none; color: var(--paper); box-shadow: inset 0 0 0 1px var(--edge); }
+  .act .soft { margin: 0; flex: 1 1 15rem; font-size: 0.86rem; line-height: 1.45; }
+  .links { position: absolute; right: var(--side); bottom: clamp(1.2rem, 3vw, 2.2rem); margin: 0; display: flex; gap: 1.6rem; }
+  .links .second { padding: 0.7rem 0; }
+  @media (max-width: 880px) {
+    .links { position: absolute; right: var(--side); top: calc(var(--bar) + 0.6rem); bottom: auto; flex-direction: column; gap: 0; align-items: flex-end; }
+    .who { max-width: 56vw; }
+    /* on a small screen the panel is kept low, so the animal has the room: what can be tried is one row that slides */
+    .panel { gap: 0.6rem; max-width: none; right: var(--side); }
+    .seen { width: 84px; }
+    .try { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); scrollbar-width: none; }
+    .try::-webkit-scrollbar { display: none; }
+    .try li { flex: none; }
+    .act { gap: 0.5rem 0.7rem; }
+    .act .primary { padding: 0.7rem 1.05rem; font-size: 0.86rem; }
+    .act .soft { flex-basis: 100%; font-size: 0.76rem; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+    .tuned { font-size: 0.76rem; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+    .tuned[hidden] { display: none; }
+    .air { flex: 1 1 8rem; min-width: 0; }
+    .air .meta { display: none; }
+    .air select { max-width: 100%; width: 100%; padding: 0.6rem 0.6rem; }
+  }
+</style>
+
+<script>
+  import * as THREE from 'three';
+  import { createStage, growBody, LITE, type Inner, type Look } from '../../../stage/stage';
+  import { recipeOf } from '../../../stage/life';
+  import type { Recipe } from '../../../body/shell';
+  import { anyone, individual } from '../../../model/individual';
+  import { growWake } from '../../../stage/swim';
+  import { liveByVisitor, nerveOf } from '../../../stage/visitor';
+  import { watch } from '../../../visitor/sense';
+  import { nobody, type Visitor } from '../../../visitor/state';
+  import { createRoom } from '../../../sound/room';
+  import { LOCUS, type Mic } from '../../../sound/mics';
+  import { attune, nearest, type Sounding } from '../../../stage/attune';
+  import { untuned } from '../../../sound/tune';
+
+  const room = document.getElementById('room')!, canvas = room.querySelector('canvas')!;
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const level = $('level'), hushAt = $('hush'), meter = $('meter'), mics = $<HTMLSelectElement>('mics'), micSays = $('mic-says'), growing = $('growing'), temper = $('temper'), says = $('says'), camera = $<HTMLButtonElement>('camera'), seen = $('seen'), video = $<HTMLVideoElement>('video'), tries = $('try');
+  const OFF = 'With the camera off, your pointer is a hand. The picture and the sound are read on this device and thrown away: nothing is kept or sent.';
+  const LISTENING = 'Watching and listening. The picture and the sound are read on this device and thrown away: nothing is kept or sent.';
+  const WATCHING = 'Watching, but not listening: why is said beside the picture. The picture is read on this device and thrown away: nothing is kept or sent.';
+  const MUTE = 'No sound at all is coming from this microphone. Choose another one here if there is one; or turn its level up in your computer\'s sound settings.';
+
+  // The visitor with the camera off: the pointer is a hand, held out at the glass, and whoever moves it is taken to be there.
+  const byPointer = nobody();
+  byPointer.watching = 1;
+  let px = 0, py = 0, moved = -1e9, speed = 0, way = 0, turns: number[] = [], last = 0;
+  room.addEventListener('pointermove', (e) => {
+    const box = canvas.getBoundingClientRect(), t = performance.now() / 1000;
+    const x = ((e.clientX - box.left) / box.width) * 2 - 1, y = 1 - ((e.clientY - box.top) / box.height) * 2;
+    const dt = t - last;
+    if (dt > 0.008 && dt < 0.3) {
+      // (as the camera has it: widths of the picture a second, and 2.6 of them is as fast as a hand goes)
+      const across = (x - px) / 2 / dt, now = Math.hypot(across, ((y - py) / 2 / dt) * (box.height / box.width)) / 2.6;
+      speed = Math.max(speed, Math.min(1, now));
+      if (Math.abs(across) > 0.22) { const s = Math.sign(across); if (way !== 0 && s !== way) turns.push(t); way = s; }
+    }
+    px = x; py = y; last = moved = t;
+  });
+  function readPointer(dt: number, secs: number) {
+    const there = secs - moved < 6;
+    byPointer.present += ((there ? 1 : 0) - byPointer.present) * (1 - Math.exp(-dt / (there ? 0.4 : 1.5)));
+    byPointer.near = 0.5;
+    speed *= Math.exp(-dt / 0.25);
+    turns = turns.filter((t) => secs - t < 1.5);
+    byPointer.moving += (Math.min(1, speed * 2) - byPointer.moving) * (1 - Math.exp(-dt / 0.3));
+    byPointer.still = there && byPointer.moving < 0.12 ? byPointer.still + dt : 0;
+    const hand = byPointer.hands[0] ?? { x: px, y: py, near: 0.5, speed: 0, open: 1, wave: 0 };
+    hand.x = px; hand.y = py; hand.speed = speed;
+    const waving = turns.length >= 2 && speed < 0.62 ? 1 : 0;
+    hand.wave += (waving - hand.wave) * (1 - Math.exp(-dt / (waving ? 0.25 : 0.7)));
+    byPointer.hands = secs - moved < 2.5 ? [hand] : [];
+  }
+
+  const sense = watch();
+  const visitor = (): Visitor => (sense.on ? sense.now : byPointer);
+
+  camera.addEventListener('click', async () => {
+    if (sense.on) sense.end();
+    else {
+      camera.disabled = true;
+      const told = setInterval(() => (says.textContent = sense.says), 120);
+      try { await sense.begin(video); } catch { /* `sense.says` has why */ }
+      clearInterval(told);
+      camera.disabled = false;
+    }
+    seen.hidden = !sense.on;
+    tries.classList.toggle('blind', !sense.on);
+    tries.classList.toggle('deaf', !sense.hears);
+    camera.setAttribute('aria-pressed', String(sense.on));
+    camera.textContent = sense.on ? (sense.hears ? 'Turn the camera and microphone off' : 'Turn the camera off') : 'Turn the camera and microphone on';
+    says.textContent = sense.on
+      ? sense.hears ? LISTENING : WATCHING
+      : sense.says && !/^Watching|is off/.test(sense.says) ? `${sense.says} ${OFF}` : OFF;
+  });
+  tries.classList.add('blind', 'deaf');
+  mics.addEventListener('change', () => void sense.listenTo(mics.value).catch(() => { micSays.textContent = 'That microphone would not open. It is still listening with the one before.'; mics.value = sense.mic.id; }));
+
+  // The sound: the room's air is a microphone left open somewhere in the world. Nothing sounds until it is asked for,
+  // and nothing is fetched from anyone else until a microphone is chosen.
+  const sound = createRoom(), loud = $<HTMLButtonElement>('sound'), air = $<HTMLSelectElement>('air'), airRow = $('air-row'), hears = $('hears');
+  const SILENT = hears.textContent!;
+  let open: Mic[] | null = null, told = '';
+  function tell() {
+    const says = sound.on ? sound.says : SILENT;
+    if (says === told) return;
+    told = says;
+    hears.textContent = says;
+    // (whose it is, after what it is)
+    if (sound.mic) { const a = document.createElement('a'); a.href = LOCUS.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `It is one of ${LOCUS.name}`; hears.append(' ', a, '.'); }
+    if (!sound.mic && !/^Finding/.test(says)) air.value = '';
+  }
+  loud.addEventListener('click', async () => {
+    if (sound.on) sound.end();
+    else {
+      try { await sound.begin(); } catch { /* `sound.says` has why */ }
+      // (which microphones are open is asked once, of this site's own server)
+      if (sound.on && !open) fetch('/api/mics.json').then((r) => (r.ok ? r.json() : [])).then((list: Mic[]) => {
+        open = list;
+        for (const m of list) { const o = document.createElement('option'); o.value = m.id; o.textContent = m.country ? `${m.name} (${m.country})` : m.name; air.append(o); }
+        if (!list.length) air.options[0].textContent = 'No microphone is open just now';
+      }).catch(() => { open = []; });
+    }
+    airRow.hidden = !sound.on;
+    loud.setAttribute('aria-pressed', String(sound.on));
+    loud.textContent = sound.on ? 'Turn the sound off' : 'Turn the sound on';
+    tell();
+  });
+  air.addEventListener('change', () => void sound.play(open?.find((m) => m.id === air.value) ?? null).catch(() => { /* `sound.says` has why */ }));
+
+  let stage: ReturnType<typeof createStage> | null = null;
+  try { stage = createStage(canvas, { motes: true, turn: false }); } catch { growing.textContent = 'This room cannot be drawn on this device'; camera.disabled = true; }
+
+  if (stage) {
+    const st = stage, inner = room.dataset.inner as Inner;
+    // (one of its kind, and not the same one twice: so how bold it is, is its own too)
+    const own = individual(recipeOf<Recipe>(room), anyone());
+    const body = await growBody(own, inner, JSON.parse(room.dataset.look!) as Look);
+    st.add(body);
+    if (!st.calm) body.sprout();
+    growing.hidden = true;
+    // (it is shown with room about it: it has somewhere to come to, and somewhere to go)
+    st.fit(1.7);
+    st.face(body.mark.clone().setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.75).setY(0.28));
+    st.controls.maxDistance *= 1.5;
+
+    const born = nerveOf(own, inner, !!room.dataset.hunts, room.dataset.bold ? Number(room.dataset.bold) : null);
+    temper.textContent = born.nerve > 0.5 ? 'This one is bold. It comes right up to see who is there.'
+      : born.nerve > 0.15 ? 'This one is fairly bold. It comes up to see who is there.'
+      : born.nerve < -0.5 ? 'This one is very shy. Keep still, or look away, and it comes out.'
+      : born.nerve < -0.15 ? 'This one is shy. Keep still and it comes out.'
+      : 'This one is neither bold nor shy. It waits to see what you do.';
+    const mind = liveByVisitor(st, body, growWake(st, LITE ? 420 : 900), visitor, born.nerve, () => (sound.on ? sound.heard : null));
+
+    // What it hears does it good or harm: the room's sound where that is playing, and otherwise the visitor's microphone.
+    const hearing: Sounding = { tune: untuned(), level: 0, near: true };
+    const tuned = attune(st, body, room.dataset.reading ?? null, () => {
+      if (sound.on && sound.mic && sound.heard.level > 0.02) { hearing.tune = sound.heard.tune; hearing.level = sound.heard.level; hearing.near = false; return hearing; }
+      if (!sense.on || !sense.hears) return null;
+      hearing.tune = sense.now.sound.tune; hearing.level = sense.now.sound.level; hearing.near = true;
+      return hearing;
+    });
+    const tunedSays = $('tuned'), OWN = `Its own note is ${tuned.note.toFixed(1)} cycles a second, near ${nearest(tuned.note)}: ${tuned.cycle.name}, doubled ${tuned.octaves} times.`;
+    // (on a small screen there is room for less: its note is said shortly, and not at all while it is keeping step with a beat)
+    const small = matchMedia('(max-width: 880px)'), OWN_SHORT = `Its own note is near ${nearest(tuned.note)} (${tuned.note.toFixed(1)} cycles a second).`;
+    let tunedTold = '';
+
+    let listed = '', micTold = '';
+    const chip = (id: string) => tries.querySelector<HTMLElement>(`[data-try="${id}"]`)!;
+    const chips = { brows: chip('brows'), smile: chip('smile'), frown: chip('frown'), tilt: chip('tilt'), fist: chip('fist'), turn: chip('turn'), wave: chip('wave'), fast: chip('fast'), still: chip('still'), clap: chip('clap'), hum: chip('hum'), beat: chip('beat'), note: chip('note') };
+    st.each((dt) => {
+      sound.step(dt);
+      // (whatever listens to the visitor is told when the room itself has just sounded, so it does not take the room for them)
+      sense.own = sound.on ? sound.heard.burst : 0;
+      sense.ownLoud = sound.on ? sound.loud : 0;
+      // The microphone: which it is (and the others there are, to choose from); how loud it hears the room, beside the
+      // room's own hush; and where it hears nothing, why. One that is open and gives nothing at all is said so.
+      const key = `${sense.mic.all.map((m) => m.id).join()}|${sense.mic.id}|${sense.hears}`;
+      if (key !== listed) {
+        listed = key;
+        mics.replaceChildren(...sense.mic.all.map((m) => { const o = document.createElement('option'); o.value = m.id; o.textContent = m.label; return o; }));
+        mics.value = sense.mic.id;
+        mics.hidden = !sense.hears || sense.mic.all.length < 2;
+        tries.classList.toggle('deaf', !sense.hears);
+      }
+      meter.hidden = !sense.hears;
+      if (sense.hears) {
+        level.style.transform = `scaleX(${sense.now.sound.level.toFixed(3)})`;
+        hushAt.style.left = `${(Math.min(1, Math.max(0, (sense.ear.hush + 75) / 65)) * 100).toFixed(1)}%`;
+      }
+      const micNow = !sense.on ? '' : !sense.hears ? sense.mic.why : sense.ear.silent ? MUTE : mics.hidden ? sense.mic.label : '';
+      if (micNow !== micTold) { micTold = micNow; micSays.textContent = micNow; }
+      tell();
+      if (!sense.on) readPointer(dt, performance.now() / 1000);
+      const v = visitor(), here = v.present > 0.5;
+      // each thing to try lights while it is seen to be done
+      chips.brows.classList.toggle('on', here && v.face.brows > 0.4);
+      chips.smile.classList.toggle('on', here && v.face.smile > 0.4);
+      chips.frown.classList.toggle('on', here && v.face.frown > 0.4);
+      chips.tilt.classList.toggle('on', here && Math.abs(v.face.tilt) > 0.3);
+      chips.fist.classList.toggle('on', sense.on && v.hands.some((h) => h.open < 0.3));
+      chips.turn.classList.toggle('on', mind.turning > 0 || (here && v.body.turned > 0.6));
+      chips.wave.classList.toggle('on', v.hands.some((h) => h.wave > 0.5));
+      chips.fast.classList.toggle('on', mind.fright > 0.3);
+      chips.still.classList.toggle('on', here && v.still > 2);
+      chips.clap.classList.toggle('on', v.sound.burst > 0.2);
+      chips.hum.classList.toggle('on', v.sound.soft > 0.4);
+      chips.beat.classList.toggle('on', tuned.inStep > 0.5);
+      chips.note.classList.toggle('on', tuned.inTune > 0.4);
+      // what the sound is doing to it, and its own note: said while it hears anything
+      const hearsNow = (sound.on && !!sound.mic) || (sense.on && sense.hears);
+      const line = !hearsNow ? '' : !small.matches ? `${tuned.says} ${OWN}` : tuned.step ? tuned.says : `${tuned.says} ${OWN_SHORT}`;
+      if (line !== tunedTold) { tunedTold = line; tunedSays.textContent = line; tunedSays.hidden = !line; }
+    });
+    Object.assign(window, { __visitor: { stage: st, body, mind, sense, byPointer, sound, tuned } });
+  }
+</script>

@@ -12,6 +12,10 @@
 // wall, and most of all through its ports and its open end (see `vents`). It leaves by the openings on the
 // side the body is going from. Nothing is pushed out of the bone.
 //
+// Which side that is, is settled by the push and not by how the body happens to be drifting: a push sends the body
+// the way it is about to go, so the water leaves by the openings that face away from that, and goes that way. And it
+// leaves from where the body is, not from where it means to be.
+//
 // It turns the same way. To come round it pushes water out sideways, from an opening on one flank and
 // one on the other, and it comes round in strokes, taking the turn up and easing off: never at one even
 // rate from nothing. Or something else has hold of it and brings it round (see `face`).
@@ -192,9 +196,19 @@ void main() {
   };
 }
 
+/** For whoever is checking it: told of every push of water as it is made (the body, where it left from, which way, how much). Null unless set. */
+export const watched: { puff: ((body: Body, from: THREE.Vector3, way: THREE.Vector3, amount: number) => void) | null } = { puff: null };
+
 export interface Swimmer {
   /** where it is */
   pos: THREE.Vector3;
+  /** how fast it is going, and which way */
+  vel: THREE.Vector3;
+  /**
+   * It has come up against something hard: it is put `by` further along `dir` (a direction in the room), and whatever
+   * speed it had the other way is lost, with a little of it turned back. Gives back how fast it was going into it.
+   */
+  bump(dir: THREE.Vector3, by: number): number;
   /**
    * Make for a place, for one frame. `carried` (0..1) is how far something else holds it to that
    * place; `eager` is how much quicker than its own measure it goes; `free` says whether it
@@ -205,9 +219,11 @@ export interface Swimmer {
    * Turn, for one frame, until one of its own directions (`own`) points a given way (`to`): in about `pace` seconds,
    * for a small turn. Left to itself it comes round in strokes, and at each stroke water goes out sideways from an
    * opening on either flank. `pulled` (0..1) says something else has hold of it and is bringing it round, as hard as
-   * that: then it pushes nothing out, and turns as it is pulled. Gives back how far it has still to turn, in radians.
+   * that: then it pushes nothing out, and turns as it is pulled. `hard` is how many times harder than its usual it
+   * works at it, where it turns itself: it comes round that much faster, and puts out that much more water at each
+   * stroke. Gives back how far it has still to turn, in radians.
    */
-  face(own: THREE.Vector3, to: THREE.Vector3, dt: number, pace: number, pulled?: number): number;
+  face(own: THREE.Vector3, to: THREE.Vector3, dt: number, pace: number, pulled?: number, hard?: number): number;
   /** the place on its wall that lies nearest a given way out of its middle, in its own space: somewhere to take hold of it */
   grip(dir: THREE.Vector3, out: THREE.Vector3): THREE.Vector3;
 }
@@ -215,9 +231,11 @@ export interface Swimmer {
 export function swimmer(body: Body, stage: Stage, wake: Wake): Swimmer {
   const [every, far] = MEASURE[body.kind];
   const pos = body.group.position.clone(), vel = new THREE.Vector3(), gap = new THREE.Vector3(), want = new THREE.Vector3(), way = new THREE.Vector3(), from = new THREE.Vector3(), off = new THREE.Vector3();
-  const base = body.group.scale.x, own = Math.random() * 40;
+  const own = Math.random() * 40;
   // where it is in its measure (0..1, the push is about the middle), how far it is held, how hard it is trying, and how long it has been at it
   let beat = Math.random(), held = 1, effort = 0, t = 0, begun = false;
+  // the way its next push is to send it
+  const shove = new THREE.Vector3();
   const smooth = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
   // its openings, and for each (while one is being chosen) how well it serves
   const holes = vents(body), score = new Float32Array(holes.length);
@@ -225,16 +243,27 @@ export function swimmer(body: Body, stage: Stage, wake: Wake): Swimmer {
   // how fast it is turning, and about what; and where it is in the measure it turns by
   const spin = new THREE.Vector3(), axis = new THREE.Vector3(), mean = new THREE.Vector3();
   let stroke = Math.random();
-  /** water goes out of one opening: from just inside it, the way `jet` says */
-  const out = (h: Vent, amount: number) => wake.puff(from.copy(h.at).applyMatrix4(body.group.matrixWorld), jet, body.tint, amount, h.wide * base);
+  /** water goes out of one opening: from just inside it, where the body is now (and not where it is making for), the way `jet` says */
+  const out = (h: Vent, amount: number) => {
+    const size = body.group.scale.x;
+    from.copy(h.at).multiplyScalar(size).applyQuaternion(body.group.quaternion).add(pos);
+    watched.puff?.(body, from, jet, amount);
+    wake.puff(from, jet, body.tint, amount, h.wide * size);
+  };
   return {
-    pos,
+    pos, vel,
+    bump(dir, by) {
+      pos.addScaledVector(dir, by);
+      const into = -vel.dot(dir);
+      if (into > 0) vel.addScaledVector(dir, into * 1.25);
+      return Math.max(0, into);
+    },
     grip(dir, to) {
       let best = -2, at = holes[0]?.at ?? body.centre;
       for (const h of holes) { const c = arm.copy(h.at).sub(body.centre).normalize().dot(dir); if (c > best) { best = c; at = h.at; } }
       return to.copy(at);
     },
-    face(to0, to, dt, pace, pulled) {
+    face(to0, to, dt, pace, pulled, work = 1) {
       o.copy(to0).applyQuaternion(body.group.quaternion);
       axis.crossVectors(o, to);
       const s = axis.length(), left = Math.atan2(s, o.dot(to));
@@ -244,14 +273,13 @@ export function swimmer(body: Body, stage: Stage, wake: Wake): Swimmer {
       const self = pulled === undefined, before = stroke;
       stroke = (stroke + dt / (every * 0.85)) % 1;
       // as fast as would bring it round in its time, and never faster than a soft thing turns a hard one
-      const rate = Math.min(self ? 0.5 : 0.7, left / pace) * (self ? 1 : pulled), push = self ? Math.pow(0.5 - 0.5 * Math.cos(stroke * Math.PI * 2), 2) : 0.55;
+      const rate = Math.min(self ? 0.5 * work : 0.7, left / pace) * (self ? 1 : pulled), push = self ? Math.pow(0.5 - 0.5 * Math.cos(stroke * Math.PI * 2), 2) : 0.55;
       spin.addScaledVector(mean.copy(axis).multiplyScalar(rate).sub(spin), 1 - Math.exp(-dt * (0.35 + 3.3 * push)));
       const fast = spin.length();
       if (fast > 1e-5) body.group.quaternion.premultiply(turn.setFromAxisAngle(mean.copy(spin).divideScalar(fast), fast * dt));
       // As a stroke begins, water goes out sideways from the opening that turns it best, and from one across the body
       // from that, the other way: the two together turn it and do not shove it aside.
       if (self && before < 0.3 && stroke >= 0.3 && left > 0.24 && holes.length) {
-        body.group.updateMatrixWorld();
         let one = -1, two = -1, most = 0;
         holes.forEach((h, i) => {
           arm.copy(h.at).sub(body.centre).applyQuaternion(body.group.quaternion).normalize();
@@ -262,7 +290,7 @@ export function swimmer(body: Body, stage: Stage, wake: Wake): Swimmer {
           const first = o.copy(holes[one].at).sub(body.centre).applyQuaternion(body.group.quaternion).normalize().clone();
           most = 0;
           holes.forEach((h, i) => { const c = arm.copy(h.at).sub(body.centre).applyQuaternion(body.group.quaternion).normalize().dot(first); if (c < -0.3 && score[i] > most) { most = score[i]; two = i; } });
-          const hard = 0.3 + 0.45 * Math.min(1, left / 1.3);
+          const hard = Math.min(1, (0.3 + 0.45 * Math.min(1, left / 1.3)) * Math.sqrt(work));
           for (const i of [one, two]) {
             if (i < 0) continue;
             const h = holes[i];
@@ -299,6 +327,10 @@ export function swimmer(body: Body, stage: Stage, wake: Wake): Swimmer {
       off.set(Math.sin(t * 0.37 + own), Math.sin(t * 0.29 + own * 1.7), Math.sin(t * 0.43 + own * 2.3));
       if (dist > 1e-4) off.addScaledVector(gap, -off.dot(gap) / (dist * dist));
       want.addScaledVector(off, 0.16 * want.length() * effort);
+      // The way this push is to send it: from how it is going now to how it means to be going. (Where it is going
+      // nearly so already, that is simply the way it means to go.)
+      shove.copy(want).sub(vel);
+      if (shove.lengthSq() < 0.09 * want.lengthSq()) shove.copy(want);
       // it takes that speed up as it pushes, and the water slows it between
       vel.addScaledVector(want.sub(vel), 1 - Math.exp(-dt * 4 * (0.1 + 0.9 * push)));
       vel.multiplyScalar(Math.exp(-dt * 0.9));
@@ -308,11 +340,10 @@ export function swimmer(body: Body, stage: Stage, wake: Wake): Swimmer {
 
       // its soft body is drawn in as it pushes and lets out again as it glides: the bone does not change
       body.breathe(1 - 0.08 * effort * Math.pow(0.5 - 0.5 * Math.cos(((beat + 0.93) % 1) * Math.PI * 2), 1.5));
-      // As the push begins, what it pushes with goes out of it: by the openings that face the way it is going from,
-      // the widest of them first, and out of each the way that opening faces, swept back.
-      if (before < 0.3 && beat >= 0.3 && effort > 0.25 && vel.lengthSq() > 1e-5 && holes.length) {
-        way.copy(vel).normalize();
-        body.group.updateMatrixWorld();
+      // As the push begins, what it pushes with goes out of it: by the openings that face away from where the push is
+      // to send it, the widest of them first, and out of each the way that opening faces, swept back.
+      if (before < 0.3 && beat >= 0.3 && effort > 0.25 && shove.lengthSq() > 1e-6 && holes.length) {
+        way.copy(shove).normalize();
         let sum = 0;
         holes.forEach((h, i) => { const c = -o.copy(h.out).applyQuaternion(body.group.quaternion).dot(way); score[i] = c > 0.25 ? c * c * h.much * (0.6 + 0.4 * Math.random()) : 0; });
         const chosen: number[] = [];
@@ -324,7 +355,8 @@ export function swimmer(body: Body, stage: Stage, wake: Wake): Swimmer {
         }
         for (const i of chosen) {
           const h = holes[i];
-          jet.copy(h.out).applyQuaternion(body.group.quaternion).multiplyScalar(0.6).addScaledVector(way, -0.6).normalize();
+          // (more back than out: what leaves a flank is swept behind, and does not stand out to the side)
+          jet.copy(h.out).applyQuaternion(body.group.quaternion).multiplyScalar(0.45).addScaledVector(way, -0.75).normalize();
           out(h, Math.min(1, effort * (0.25 + 0.75 * (score[i] / sum))));
         }
         if (free) {

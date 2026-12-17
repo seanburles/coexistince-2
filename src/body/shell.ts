@@ -1483,7 +1483,7 @@ function lines(R: Recipe, nodes: Node[], ribs: Rib[]): Line[] {
 }
 
 /** The field of distances. Each rib is laid in whole, then ribs are blended where they meet. */
-function rasterise(all: Line[], R: Recipe): Field {
+function rasterise(all: Line[], R: Recipe, spare = 0): Field {
   // (armour is not webbed where its pieces come near one another: a seam stays a seam)
   const blend = Math.max(1e-4, Math.min(R.web, R.plan === 'plates' ? 0.16 : R.plan === 'bands' || R.plan === 'blades' ? 0.3 : R.plan === 'pleats' ? 0.25 : R.plan === 'scales' ? 0.4 : 9) * R.rib);
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
@@ -1498,10 +1498,24 @@ function rasterise(all: Line[], R: Recipe): Field {
   const h = (Math.max(x1 - x0, y1 - y0, z1 - z0) + pad0 * 2) / R.res;
   const far = Math.max(blend * 4.5, h * 2);
   const pad = R.rib * 2.6 * Math.sqrt(R.flat) + far + h * 2;
-  const ox = x0 - pad, oy = y0 - pad, oz = z0 - pad;
-  const nx = Math.ceil((x1 - x0 + pad * 2) / h) + 1;
-  const ny = Math.ceil((y1 - y0 + pad * 2) / h) + 1;
-  const nz = Math.ceil((z1 - z0 + pad * 2) / h) + 1;
+  // The field must hold the whole of the bone, with air round it on every side: where bone reaches the edge of the
+  // field its skin is cut off there, and is left open (a hole, in a print). Most ribs are no wider than `pad` allows
+  // for; a slab or a fold can be, so each is measured by its own width, and the field is grown by whole steps on any
+  // side that needs it. (By whole steps, so that a body that already fitted is sampled exactly where it was.)
+  let lx = 0, ly = 0, lz = 0, hx = 0, hy = 0, hz = 0;
+  for (const L of all) {
+    for (let i = 0; i < L.n; i++) {
+      const out = L.r[i] * Math.sqrt(L.fl[i]) + far + h * 2 + spare;
+      lx = Math.max(lx, x0 - pad - (L.p[i * 3] - out)); hx = Math.max(hx, L.p[i * 3] + out - (x1 + pad));
+      ly = Math.max(ly, y0 - pad - (L.p[i * 3 + 1] - out)); hy = Math.max(hy, L.p[i * 3 + 1] + out - (y1 + pad));
+      lz = Math.max(lz, z0 - pad - (L.p[i * 3 + 2] - out)); hz = Math.max(hz, L.p[i * 3 + 2] + out - (z1 + pad));
+    }
+  }
+  const more = (by: number) => Math.ceil(by / h - 1e-9);
+  const ox = x0 - pad - more(lx) * h, oy = y0 - pad - more(ly) * h, oz = z0 - pad - more(lz) * h;
+  const nx = Math.ceil((x1 - x0 + pad * 2) / h) + 1 + more(lx) + more(hx);
+  const ny = Math.ceil((y1 - y0 + pad * 2) / h) + 1 + more(ly) + more(hy);
+  const nz = Math.ceil((z1 - z0 + pad * 2) / h) + 1 + more(lz) + more(hz);
   const sxy = nx * ny;
   const S = new Float32Array(sxy * nz);
   let scratch = new Float32Array(1 << 15);
@@ -1587,6 +1601,18 @@ function rasterise(all: Line[], R: Recipe): Field {
   }
 
   for (let i = 0; i < S.length; i++) S[i] = S[i] > 0 ? Math.min(far, -blend * Math.log(S[i])) : far;
+  // And it is made sure of: if there is bone anywhere on the outside of the field after all (many pieces lying over
+  // one another swell a little past any one of them), the field is made again with more air round it. No body is
+  // ever handed on with its skin cut off at the edge.
+  let cut = false;
+  for (let z = 0; z < nz && !cut; z++) {
+    for (let y = 0; y < ny && !cut; y++) {
+      const edge = z === 0 || z === nz - 1 || y === 0 || y === ny - 1, row = y * nx + z * sxy;
+      if (edge) { for (let x = 0; x < nx; x++) if (S[row + x] <= 0) { cut = true; break; } }
+      else if (S[row] <= 0 || S[row + nx - 1] <= 0) cut = true;
+    }
+  }
+  if (cut && spare < h * 64) return rasterise(all, R, spare > 0 ? spare * 2 : h * 4);
   return { data: S, nx, ny, nz, h, ox, oy, oz };
 }
 

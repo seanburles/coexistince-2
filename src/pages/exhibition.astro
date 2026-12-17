@@ -268,6 +268,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
   import { anyone, individual } from '../model/individual';
   import { budOf, growBridge } from '../stage/join';
   import { meet, type Encounter, type Phase, type Terms, type World } from '../stage/encounter';
+  import { watched } from '../stage/swim';
   import type { Outcome } from '../stage/rule';
   import type { Way } from '../stage/reach';
   import { wireLights, showCarried } from '../stage/lights';
@@ -481,7 +482,8 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
       const hunting = `${B.name}’s reach is ${two(e.pressure)} out, by ${low(B.signal)}, and ${A.name} is ${two(e.room)} slack: `;
       switch (e.outcome) {
         case 'taking': return hunting + `enough to take from. It works round to ${A.name}’s open side, and ${A.name} does not turn to it.`;
-        case 'draining': return hunts ? hunting + `its reach is nearly all the way out, and ${A.name} has next to nothing of its own. It will take all there is.`
+        case 'draining': return e.worn ? `${lost(e).name} has been taken from meeting after meeting, faster than it could make it up. It has ${(e.life[e.dying ?? 0] * 100).toFixed(0)}% left to live on, and this meeting asks more than that. The last of it will be taken all the same.`
+          : hunts ? hunting + `its reach is nearly all the way out, and ${A.name} has next to nothing of its own. It will take all there is.`
           : (e.dying === 1 ? backward : forward) + `next to nothing to spare, and ${kept(e).name} is all but empty. It will be taken all the same.`;
         case 'offspring': return forward + 'far more than one can hold, room in the other, and a moon more than half lit.';
         case 'fusion': return forward + 'far more than one can hold, and room in the other. Enough to join.';
@@ -519,7 +521,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
     divide: ['Dividing', (e) => e.outcome === 'offspring'
       ? 'The bone gives way where it closed, thread after thread, and each keeps its stumps. In the gap a bud is let go: a new kind of body, with the life of one and the bone of the other.'
       : 'The bone gives way where it closed, thread after thread. Each keeps its stumps, and they draw apart.'],
-    husk: ['Emptied', (e) => `What is left of ${lost(e).name} is its bone, and what was inside it, dead and small. It turns over and goes down out of the light. ${kept(e).name} goes home swollen, and stained ${lost(e).name}’s colour.`],
+    husk: ['Emptied', (e) => `What is left of ${lost(e).name} is its bone, bleached as dead coral is, and what was inside it, dead and small. It hangs where it died for some minutes, and then goes down out of the light. ${kept(e).name} goes home swollen, and stained ${lost(e).name}’s colour.`],
     part: ['Parting', (e) => e.dying !== null ? `${R.part} ${lost(e).name} does not stir.`
       : e.outcome === 'withdrawal' ? `Nothing passed. ${R.draw}`
       : e.outcome === 'refusal' ? `${R.part} Nothing passed.`
@@ -665,7 +667,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
         case 'grow': return { ...plain, title: 'How a body begins', text: 'Each begins as a bead of soft skin and swells into its form. The pale veins on the skin are its skeleton to come: ribs rise out of them, the skin draws back onto the ribs, and they harden.', rows: () => [[A.name, a.growth ?? 'Grown'], [B.name, b.growth ?? 'Grown']] };
         case 'rest-0': return { ...plain, title: 'Each keeps its own time', text: `${A.name} answers to ${low(A.signal)} and ${B.name} to ${low(B.signal)}. The readings are real, and of this hour. What each body makes of its reading is the work’s own invention.`, rows: () => [...reading(A), ...reading(B)] };
         case 'rest-1': return { ...plain, light: 'black', title: 'What each carries', text: `Under black light a body glows where it is marked, and with whatever it has taken in. ${A.name} carries ${sa}; ${B.name} carries ${sb}.`, rows: () => [[`${A.name} · ${sa}`, two(e.has[0]), ca], [`${B.name} · ${sb}`, two(e.has[1]), cb], ...holds(), ...how(0), ...how(1)] };
-        case 'rest-2': return { ...plain, title: hunts ? `${B.name} hunts` : terms.fwd && terms.back ? 'They fit both ways' : terms.fwd || terms.back ? 'They fit one way' : 'They do not fit', text: FIT, rows: () => [[`${A.name} is short of`, short(A)], [`${B.name} is short of`, short(B)], ['Meetings this visit', String(e.meetings.length)]] };
+        case 'rest-2': return { ...plain, title: hunts ? `${B.name} hunts` : terms.fwd && terms.back ? 'They fit both ways' : terms.fwd || terms.back ? 'They fit one way' : 'They do not fit', text: FIT, rows: () => [[`${A.name} is short of`, short(A)], [`${B.name} is short of`, short(B)], [`${A.name} has left to live on`, pct(e.life[0])], [`${B.name} has left to live on`, pct(e.life[1])], ['Meetings this visit', String(e.meetings.length)]] };
         case 'rest-3': return { ...plain, light: 'xray', title: 'What moves inside', text: 'The X-ray sees through bone. The beads moving in each are what it carries, in that thing’s own colour: the more it has, the more of them there are, and the faster they go.', rows: () => [[`${cap(sa)} in ${A.name}`, two(e.has[0]), ca], [`${cap(sb)} in ${B.name}`, two(e.has[1]), cb], ...holds()] };
         case 'approach': return { ...plain, tags: true, near: 0.1, title: hunts ? 'A hunt is settled beforehand' : 'What decides a meeting',
           text: hunts ? `${B.name} hunts. Whether it can take anything is settled before it strikes: by how far its reach is out, and how slack ${A.name} is.` : 'What can pass is settled before they touch: by how much each has to give, how much room the other has for it, and the wind of the hour.',
@@ -677,7 +679,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
         case 'husk': {
           const v = e.dying ?? 0, dead = [A, B][v], other = [B, A][v];
           return { ...plain, look: v, lean: 0.5, near: 0.3, pace: 0.7, title: `${dead.name} is emptied`,
-            text: `${hunts ? `${other.name} hunts, and with its reach nearly all the way out, on a body with next to nothing of its own, it took all there was.` : `Nobody meant it. ${other.name} was all but empty and ${dead.name} had next to nothing to spare, and it was taken all the same.`} What is left is its bone, which does not change, and what was inside it: dead, dried, its colour gone, and shrunk to half. It turns over and goes down out of the light.`,
+            text: `${e.worn ? `${dead.name} had been taken from meeting after meeting, faster than it could make it up, and had nothing left to live on. The last of it was taken all the same.` : hunts ? `${other.name} hunts, and with its reach nearly all the way out, on a body with next to nothing of its own, it took all there was.` : `Nobody meant it. ${other.name} was all but empty and ${dead.name} had next to nothing to spare, and it was taken all the same.`} What is left is its bone, which keeps its form and is bleached as dead coral is; and what was inside it: dead, dried, its colour gone, and shrunk to a third. It gives nothing more. It hangs where it died for some minutes, and then goes down out of the light.`,
             rows: () => [[`${dead.name} had to spare`, two(hunts ? 1 - e.room : v === 0 ? e.pressure : 1 - e.room)], [hunts ? `${other.name} · reach` : `${other.name} had room for`, two(hunts ? e.pressure : v === 0 ? e.room : 1 - e.pressure)], [`${cap(prize(e))} taken`, two(v === 1 ? e.returned : e.gave), [ca, cb][v]], ...decided] };
         }
         case 'gorged': {
@@ -868,7 +870,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
       link.download = `coexistence-${key}.png`;
       link.click();
     });
-    Object.assign(window, { __stage: stage, __enc: enc, __bodies: bodies, __terms: terms });
+    Object.assign(window, { __stage: stage, __enc: enc, __bodies: bodies, __terms: terms, __swim: watched });
   } catch (err) {
     // no room on this device: a still and the words stand in for it
     console.warn(err);

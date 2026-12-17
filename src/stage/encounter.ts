@@ -30,8 +30,17 @@
 //               that is emptied dies: its colour goes out from where it was held, what is
 //               inside it dries and shrinks to half, and what is left hangs, turns over, and
 //               goes down out of the light. The other goes home swollen, stained through with
-//               the dead one's colour, and does not do it again for a quarter of an hour. Where
-//               the dead one lived, another of its kind begins from a bead
+//               the dead one's colour, and does not do it again for a quarter of an hour. What
+//               is left stays where it died for some minutes, its bone bleached as dead coral is,
+//               before it goes down; and where it lived, another of its kind begins from a bead
+//
+// And a body can be worn down to that, over many meetings. Each has so much to live on (`Encounter.life`).
+// What it gives costs it, more where it was taken and not offered; what it takes in that it was short of
+// makes it up again, and so, slowly, does being left alone. Two that give to one another keep one another
+// going. But where it goes all one way, the one that only gives runs down: it grows thin inside its bone,
+// its colour poorer, what grows on it drawing back. And the meeting that asks more of it than it has left
+// is a draining: the last is taken all the same, and it dies. (How much each of these counts is the work's
+// own guess: nothing here is measured from an animal.)
 //
 // Most meetings build nothing. Over a month of real hours (to 16 December 2026) the shares
 // were: transfer 53%, gift 19%, circling 17%, withdrawal 8%, exchange 2%, fusion 1%.
@@ -67,6 +76,10 @@
 // A hunter (see rule.ts) does not keep its place and wait. It paces about the other,
 // watching it; when it hunts it works round to the other's open side, strikes, and takes
 // what is there without its being held out.
+//
+// Neither is ever inside the other. Bone is hard (see hull.ts): however each is turned, the places they make for are
+// kept as far apart as what each stands out toward the other, with a little water between; and where their own strokes
+// bring them together all the same, they bump, lose what speed they had toward one another, and feel it where they met.
 
 import * as THREE from 'three';
 import { LITE, type Body, type Element, type Stage } from './stage';
@@ -74,8 +87,10 @@ import type { Bridge } from './join';
 import { growArm, type Arm, type Reacher } from './arm';
 import { growDrop, growSwarm, growTendrils, type Way } from './reach';
 import { growStream, STUFFS, type Stuff } from '../body/flow';
+import { hush } from '../body/signal';
 import { decide, drained, haul, hunt, type Outcome } from './rule';
 import { growWake, swimmer } from './swim';
+import { hullOf } from './hull';
 export type { Outcome } from './rule';
 
 export type Phase = 'rest' | 'approach' | 'circle' | 'reach' | 'contact' | 'give' | 'answer' | 'join' | 'joined' | 'divide' | 'part' | 'husk' | 'recover';
@@ -140,6 +155,14 @@ export interface Encounter {
   dying: 0 | 1 | null;
   /** how full the one that emptied the other still is of it, 0 to 1: it is swollen by so much, and goes down over some minutes */
   gorged: number;
+  /**
+   * What each has left to live on, 0 to 1. Giving costs it, and more where it is taken without being offered; taking
+   * in what it was short of makes it up, and so does time. One that is run down is thin and pale; and a meeting that
+   * asks more of it than it has is its last (a draining).
+   */
+  life: [number, number];
+  /** true where the present draining came of that: the one emptied had been worn down to it, meeting after meeting */
+  worn: boolean;
   /** true while the one that reaches has hold of the other's flank and is bringing it round to face */
   holding: boolean;
   /** how far the tendrils between them have reached toward one another, 0 to 1 */
@@ -200,6 +223,9 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
       from.spend(amount * part);
       if (k > 0) to.vigour = Math.min(1, to.vigour + amount * part * 2.2);
       else if (k < 0) { to.ail = Math.min(1, to.ail + amount * part * 2.8); to.vigour = Math.max(-1, to.vigour - amount * part); }
+      // and what it costs the one it came from of what it has to live on, and is worth to the one that took it (see `Encounter.life`)
+      e.life[dir] = Math.max(0, e.life[dir] - amount * part * (dir === 0 && !willing() ? TAKEN : COST));
+      e.life[1 - dir] = clamp(e.life[1 - dir] + amount * part * (k > 0 ? FEEDS : k < 0 ? -HARMS : 0));
     });
   };
   // a piece of the giver takes root on the one it gave to; three such is as many as a body carries
@@ -226,6 +252,16 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
   b.group.position.copy(homeB);
   // neither is carried to its place: each swims there (see swim.ts)
   const wake = growWake(stage, LITE ? 420 : 1100), swimA = swimmer(a, stage, wake), swimB = swimmer(b, stage, wake);
+  // the outline of each one's bone; how much water is left between them where they make for; and how long since they last bumped
+  const hullA = hullOf(a), hullB = hullOf(b), WATER = 0.1, struck = new THREE.Vector3();
+  let knocked = 9;
+  /** How far short of clear two places for them are (above 0: bone would be in bone). It leaves the line from the first to the second in `way`. */
+  const short = (pa: THREE.Vector3, pb: THREE.Vector3, water: number) => {
+    way.copy(pb).sub(pa);
+    const d = way.length();
+    if (d > 1e-4) way.divideScalar(d); else way.set(1, 0, 0);
+    return hullA.reach(way) + hullB.reach(w.copy(way).negate()) + water - d;
+  };
   // each begins turned so its best side is toward the room
   a.group.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.6);
   if (b.kind === 'strands') b.group.quaternion.setFromEuler(new THREE.Euler(1.05, 0.3, 0.2)); else b.group.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -0.5);
@@ -241,6 +277,16 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
   // what it took; how far what is left of the other has sunk; the line that turns over about; and whether another of its
   // kind has just begun, and is to be put where it belongs before it can be seen
   let sated = 0, sunk = 0, fat: Body | null = null, anew: Body | null = null;
+  // What giving costs a body of what it has to live on, for each part given: offered, and taken unoffered. What
+  // taking in something it was short of gives it back, and what something that harms it costs it. How many seconds
+  // of being left alone make up the whole of it. (All of it the work's own guess.)
+  const COST = 0.4, TAKEN = 0.45, FEEDS = 0.5, HARMS = 0.3, MENDS = 2400;
+  // how thin a body is inside its bone by what it has left: as it was above three fifths, and down to seven tenths of that at nothing
+  const lean = (life: number) => 1 - 0.3 * (1 - ease(life / 0.6));
+  // how far the one being emptied in this meeting has been emptied; where it was when it died; and how long what is
+  // left of it hangs there, as dead coral does, before it goes down (s)
+  let wrung = 0;
+  const diedAt = new THREE.Vector3(), HANGS = 150;
   const tumble = new THREE.Vector3(0.55, 0.25, 0.8).normalize();
   // one of them is being emptied: with each bead it is the worse for it, and the other the fuller
   const wring = (who: 0 | 1, far: number) => {
@@ -248,7 +294,8 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
     from.vigour = Math.max(-1, from.vigour - 0.16);
     // (until a third of it is gone it is only a hard meeting; from there the life goes out of it)
     from.dead = Math.max(from.dead, clamp((far - 0.3) / 0.7));
-    from.girth = 1 - 0.45 * far;
+    wrung = far;
+    e.life[who] = Math.min(e.life[who], 1 - far);
     if (fat === from) fat = null;
     fat = to;
     e.gorged = Math.max(e.gorged, far);
@@ -275,7 +322,7 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
   const SPOTS = [new THREE.Vector3(0.15, -1.15, 0.55), new THREE.Vector3(-0.55, 1.12, -0.35), new THREE.Vector3(0.75, 1.0, 0.5)];
 
   const e: Encounter = {
-    phase: 'rest', outcome: null, pressure: 0, room: 0, has: [0, 0], gave: 0, returned: 0, joined: false, dying: null, gorged: 0, holding: false, reaching: 0, shared: 0, buds: [],
+    phase: 'rest', outcome: null, pressure: 0, room: 0, has: [0, 0], gave: 0, returned: 0, joined: false, dying: null, gorged: 0, life: [1, 1], worn: false, holding: false, reaching: 0, shared: 0, buds: [],
     bridge: new THREE.Vector3(), focus: 0, meetings: [], terms, swapped: [0, 0],
     held: [{ water: 0, food: 0, charge: 0, spores: 0 }, { water: 0, food: 0, charge: 0, spores: 0 }],
     begin(under) {
@@ -303,8 +350,16 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
       // played on purpose is played as the rule has it)
       if (e.outcome === 'draining' && (sated > 0 || stage.calm || (!forced && Math.random() > 0.35))) e.outcome = terms.hunts ? 'taking' : 'withdrawal';
       e.dying = e.outcome === 'draining' ? (terms.hunts ? 0 : drained(hour, terms.fwd, terms.back)) : null;
-      const fuse = e.outcome === 'fusion' || e.outcome === 'offspring';
+      let fuse = e.outcome === 'fusion' || e.outcome === 'offspring';
       beads = fuse || e.outcome === 'exchange' ? 5 : e.outcome === 'transfer' ? Math.max(1, Math.round(4 * Math.min(p, c))) : e.outcome === 'taking' ? haul(hour) : e.dying === 0 ? 9 : 0;
+      // A body that has been worn down (see `Encounter.life`): where this meeting would ask more of it than it has left
+      // to live on, the last of it is taken all the same, and it is a draining. (Nothing is emptied where nothing moves.)
+      e.worn = false; wrung = 0;
+      if (e.dying === null && !stage.calm) {
+        const back = e.outcome === 'gift' ? (terms.fwd ? 5 : Math.max(2, Math.round(5 * Math.min(1 - c, 1 - p)))) : fuse || e.outcome === 'exchange' ? 3 : 0;
+        const short0 = beads > 0 && e.life[0] - beads * 0.12 * (terms.hunts ? TAKEN : COST) < 0.03, short1 = back > 0 && e.life[1] - back * 0.1 * COST < 0.03;
+        if (short0 || short1) { e.outcome = 'draining'; e.dying = short0 ? 0 : 1; e.worn = true; fuse = false; beads = short0 ? 9 : 0; }
+      }
       if (terms.hunts) {
         // the place it takes up: off the other's open side, as near as it can come to that without going behind it
         v.copy(out).applyQuaternion(a.group.quaternion);
@@ -328,6 +383,7 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
     }
     if (phase === 'joined') { sent = 0; next = 1.5; }
     if (phase === 'divide') let01 = false;
+    if (phase === 'husk') diedAt.copy((e.dying === 0 ? swimA : swimB).pos);
     // as they part, each that was given to keeps a piece of the giver
     if (phase === 'part' || phase === 'divide') { if (e.gave > 0) leave(1); if (e.returned > 0) leave(0); }
     if (phase === 'reach') {
@@ -360,7 +416,17 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
     // one that has emptied another is swollen with it, and goes down again over some minutes; and it is a quarter of an hour before it would do it again
     sated = Math.max(0, sated - dt);
     if (e.phase !== 'give' && e.phase !== 'answer') e.gorged *= Math.exp(-dt / 150);
-    if (fat) { fat.girth = 1 + 0.14 * e.gorged; if (e.gorged < 0.004) { fat.girth = 1; fat = null; e.gorged = 0; } }
+    if (fat && e.gorged < 0.004) { fat = null; e.gorged = 0; }
+    // What each has left to live on is made up slowly, while it lives. And it shows how it stands: one that is run
+    // down is thin inside its bone, its colour poorer and what grows on it drawn back; one that has just emptied
+    // another is swollen with it; and one that is being emptied shrinks as it goes.
+    for (const i of [0, 1] as const) {
+      const body = i === 0 ? a : b;
+      if (e.phase === 'husk' && e.dying === i) continue;
+      if (body.dead < 0.01) e.life[i] = Math.min(1, e.life[i] + dt / MENDS);
+      body.girth = lean(e.life[i]) * (fat === body ? 1 + 0.14 * e.gorged : 1) * (e.dying === i && meeting ? 1 - 0.45 * wrung : 1);
+      if (e.life[i] < 0.6 && body.dead < 0.01) body.vigour = Math.min(body.vigour, -0.8 * (1 - e.life[i] / 0.6));
+    }
     // (what was taken in is used up, over a quarter of an hour or so)
     for (const h of e.held) for (const s of STUFFS) h[s] *= Math.exp(-dt / 900);
 
@@ -398,8 +464,16 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
     a.group.position.y += bob * 0.045 * Math.sin(secs * 0.42) * (1 - dock01) + loose * 0.12 * Math.sin(secs * 0.058 + 2);
     b.group.position.y += bob * 0.05 * Math.sin(secs * 0.33 + 1.7) * (1 - dock01) + loose * 0.12 * Math.sin(secs * 0.049 + 5);
     // what is left of one that was emptied makes no stroke: it hangs, and then goes slowly down and away into the dark
+    // (It stays where it died: nothing takes it home. It settles a little as it hangs.)
     const huskA = e.phase === 'husk' && e.dying === 0, huskB = e.phase === 'husk' && e.dying === 1;
-    if (huskA || huskB) { const g = (huskA ? a : b).group; g.position.y -= 4.4 * sunk; g.position.z -= 1.1 * sunk; }
+    if (huskA || huskB) { const g = (huskA ? a : b).group; g.position.copy(diedAt); g.position.y -= 0.35 * ease(t / HANGS) + 4.4 * sunk; g.position.z -= 1.1 * sunk; }
+    // Bone cannot be inside bone. The places they make for are set apart by whatever is wanting. A hunter gives way to
+    // what it hunts, and what is dead to what is living; otherwise each gives way by half.
+    const yields = huskA ? 1 : huskB || terms.hunts ? 0 : 0.5;
+    {
+      const by = short(a.group.position, b.group.position, WATER);
+      if (by > 0) { a.group.position.addScaledVector(way, -by * yields); b.group.position.addScaledVector(way, by * (1 - yields)); }
+    }
     // (another of its kind begins where it belongs, not where the last one went)
     if (anew) { (anew === a ? swimA : swimB).pos.copy(anew.group.position); anew = null; }
     // That is where each means to be. It gets there by its own strokes; only joined, or in a gale, or still growing, is it carried.
@@ -409,6 +483,19 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
       // (and as it dies its strokes fail)
       swimA.toward(a.group.position, dt, huskA ? 1 : carried, (1 - 0.4 * a.ail) * (1 - a.dead), !busy);
       swimB.toward(b.group.position, dt, huskB ? 1 : carried, (terms.hunts ? 1.5 : 1) * (1 - 0.4 * b.ail) * (1 - b.dead), !busy);
+      // And where their own strokes have brought them together all the same, they bump: each is put back clear of the
+      // other and loses the speed it had toward it; and, going at any pace, each feels it where they met.
+      knocked += dt;
+      const by = short(swimA.pos, swimB.pos, 0.02);
+      if (by > 0 && !stage.calm) {
+        const hit = swimA.bump(w.copy(way).negate(), by * yields) + swimB.bump(way, by * (1 - yields));
+        if (hit > 0.04 && knocked > 2.5 && !a.sprouting && !b.sprouting) {
+          knocked = 0;
+          const hard = clamp(0.25 + 3 * hit, 0, 0.7);
+          a.stir(swimA.grip(v.copy(way).applyQuaternion(q.copy(a.group.quaternion).invert()), struck), hard);
+          b.stir(swimB.grip(v.copy(way).negate().applyQuaternion(q.copy(b.group.quaternion).invert()), struck), hard);
+        }
+      }
       a.group.position.copy(swimA.pos);
       b.group.position.copy(swimB.pos);
     }
@@ -461,10 +548,10 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
         if (gripT > 1.7) { gel.reach = 0; grip = 4; }
       }
     } else if (!stage.calm) {
-      // (whatever ails turns more slowly; and what is dead turns over as the water takes it, end over end)
-      if (huskA) a.group.quaternion.premultiply(q.setFromAxisAngle(tumble, dt * (0.1 + 0.16 * sunk)));
+      // (whatever ails turns more slowly; and what is dead turns over as the water takes it, very slowly while it hangs and end over end as it goes down)
+      if (huskA) a.group.quaternion.premultiply(q.setFromAxisAngle(tumble, dt * (0.035 + 0.2 * sunk)));
       else a.group.quaternion.premultiply(q.setFromAxisAngle(spinA, dt * 0.085 * (1 - 0.6 * a.ail)));
-      if (huskB) b.group.quaternion.premultiply(q.setFromAxisAngle(tumble, dt * (0.1 + 0.16 * sunk)));
+      if (huskB) b.group.quaternion.premultiply(q.setFromAxisAngle(tumble, dt * (0.035 + 0.2 * sunk)));
       else if (terms.hunts) swimB.face(inn, w.copy(a.group.position).sub(b.group.position).normalize(), dt, 2.6);
       else b.group.quaternion.multiply(q.setFromAxisAngle(spinB, dt * 0.06 * (1 - 0.6 * b.ail)));
       // alone, the chambers load now and then, more often the more the rain has given them
@@ -633,13 +720,16 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
         // kind begins from a bead, as the first did.
         const left = e.dying === 0 ? a : b;
         left.dead = 1;
-        left.girth = 0.5;
-        sunk = ease((t - 3) / 15);
-        if (t > 19.5) {
+        left.girth = 0.3;
+        e.life[e.dying ?? 0] = 0;
+        // (it hangs there for some minutes, as dead coral stands: bleached, and nothing in it moving. Then it goes down)
+        sunk = ease((t - HANGS) / 15);
+        if (t > HANGS + 16.5) {
           left.renew();
           left.sprout();
           anew = left;
-          sunk = 0;
+          sunk = 0; wrung = 0;
+          e.life[e.dying ?? 0] = 1;
           sated = 900;
           go('recover');
         }
@@ -660,10 +750,57 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
     if (b.tissue) b.tissue.pressure = e.has[1] * (1 - b.dead);
     arm?.step(dt, secs);
     stream.step(dt, secs);
+    // What each shows the other in its skin, and does with its hairs and arms (see body/signal.ts, and `Urge`). A body
+    // has no words: this is how it is seen to be answering. Which goes with which is the work's own choice.
+    //   coming up    the one that comes sends bands of dark over itself toward the other, and reaches for it. A hunter
+    //                comes dark, its bands slow, as a cuttlefish stalks; and what it hunts goes pale, and draws its arms in
+    //   reaching     the bands quicken, and its arms go out long toward the other. The one reached for shows its sheen;
+    //                hunted, it puts on its warning face
+    //   touching     both flicker
+    //   giving       the giver pales as it gives, its bands running to the other; the taker darkens and its sheen comes
+    //                up where what it takes is good for it, and puts on its warning face where it is not
+    //   joined       both in full sheen, slow bands passing from each toward the other
+    {
+      const ph = e.phase, live = stage.calm ? 0 : 1, sa = a.signal, sb = b.signal, ua = a.urge, ub = b.urge;
+      hush(sa); hush(sb);
+      ua.out = ua.aim = ua.wave = ub.out = ub.aim = ub.wave = 0;
+      // (each one's bands run toward the other, and so do its arms)
+      b.group.localToWorld(sa.to.copy(b.centre)); ua.to.copy(sa.to);
+      a.group.localToWorld(sb.to.copy(a.centre)); ub.to.copy(sb.to);
+      const hunted = terms.hunts, into = Math.min(1, t / 1.5);
+      if (ph === 'approach') {
+        sb.cloud = 0.8 * live; sb.pace = hunted ? 0.55 : 1; ub.out = 0.5 * into; ub.aim = 0.6;
+        if (hunted) { sb.dark = 0.5 * into; sa.dark = -0.55 * into; ua.out = -0.7 * into; }
+        else { sa.sheen = 0.5; sa.flicker = 0.3 * live; ua.out = 0.3 * into; ua.aim = 0.4; }
+      } else if (ph === 'circle') {
+        sa.flicker = sb.flicker = 0.6 * live; sa.sheen = sb.sheen = 0.6; ua.out = ub.out = -0.4;
+      } else if (ph === 'reach') {
+        sb.cloud = live; sb.pace = 1.5; sb.sheen = 0.6; ub.out = 0.9; ub.aim = 0.8;
+        if (hunted) { sb.dark = 0.5; sa.warn = 0.85 * into; ua.out = -1; } else { sa.sheen = 0.75; sa.flicker = 0.3 * live; ua.out = 0.6; ua.aim = 0.6; }
+      } else if (ph === 'contact') {
+        sa.flicker = sb.flicker = live; sa.sheen = sb.sheen = 0.8; ub.out = 0.7; ub.aim = 0.9;
+        if (hunted) { sa.warn = 1; ua.out = -1; } else { ua.out = 0.7; ua.aim = 0.9; }
+      } else if (ph === 'give' || ph === 'answer') {
+        // (what the first carries goes to the second in a giving, and what the second carries comes back in an answer)
+        const giver = ph === 'give' ? sa : sb, taker = ph === 'give' ? sb : sa, good = terms.effect[ph === 'give' ? 0 : 1] >= 0;
+        giver.cloud = 0.9 * live; giver.pace = 1.2; giver.dark = hunted && ph === 'give' ? -0.7 : -0.3;
+        if (good) { taker.dark = 0.35; taker.sheen = 1; } else taker.warn = 0.7;
+        ub.out = 0.7; ub.aim = 0.9; ua.out = hunted ? -1 : 0.7; ua.aim = hunted ? 0 : 0.9;
+      } else if (ph === 'join' || ph === 'joined') {
+        sa.sheen = sb.sheen = 1; sa.cloud = sb.cloud = 0.6 * live; sa.pace = sb.pace = 0.5; sa.flicker = sb.flicker = 0.2 * live;
+        ua.out = ub.out = 0.5; ua.aim = ub.aim = 0.7; ua.wave = ub.wave = 0.3 * live;
+      } else if (ph === 'divide' || ph === 'part') {
+        const out = Math.max(0, 1 - t / 4);
+        sa.sheen = sb.sheen = 0.5 * out; ua.out = ub.out = 0.2 * out;
+      } else if (ph === 'husk') {
+        // (one of them is dead, and shows nothing: see `Body.dead`. The other is dark with what it has done)
+        (e.dying === 0 ? sb : sa).dark = 0.5;
+      }
+    }
     const held = e.phase === 'join' || e.phase === 'joined' || e.phase === 'divide';
     e.joined = e.phase === 'contact' || e.phase === 'give' || e.phase === 'answer' || e.phase === 'join' || e.phase === 'joined' || ((e.phase === 'part' || e.phase === 'divide') && t < 2.2);
     // (the building of the bridge is small work, and is looked at from nearer than the rest)
-    const look = e.phase === 'join' ? 1.7 : e.phase === 'joined' ? 1.25 : e.phase === 'circle' ? 0.35 : e.phase === 'reach' || e.joined || e.phase === 'part' || held ? 1 : e.phase === 'approach' ? 0.5 : e.phase === 'husk' ? 0.6 * (1 - sunk) : 0;
+    const look = e.phase === 'join' ? 1.7 : e.phase === 'joined' ? 1.25 : e.phase === 'circle' ? 0.35 : e.phase === 'reach' || e.joined || e.phase === 'part' || held ? 1 : e.phase === 'approach' ? 0.5 : e.phase === 'husk' ? 0.6 * (1 - sunk) * (1 - 0.6 * ease((t - 20) / 20)) : 0;
     e.focus += (look - e.focus) * (1 - Math.exp(-dt / 2.5));
   });
 

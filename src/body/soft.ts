@@ -35,6 +35,18 @@ export interface Soft {
   pace: number;
   /** how large it is within its form, 0 to 1: drawn in along the form itself. 1 unless it is growing, or drawing in to push */
   size: number;
+  /**
+   * How far it is roused by whatever it is answering, -1 to 1; 0 unless set. Above 0 a ferrofluid stands taller and
+   * sharper, a mantle's folds deepen and its lip flares out; below 0 a ferrofluid sinks back to a smooth ball, a
+   * mantle draws its lip in, and a core wrings itself tight.
+   */
+  rouse: number;
+  /**
+   * A sound it is being played, as bands of pitch from low to high, each 0 to 1 (see sound/bands.ts); null for none.
+   * A ferrofluid stands its spines by it, as the bars of a sound desk stand: the low notes at its foot, the high at
+   * its crown, each spine up at once and falling back in a fifth of a second, and lit in a colour of its own.
+   */
+  bands: Float32Array | null;
   /** the body as it is just now, and the way things rooted in it should stand */
   skin: Skin;
   /** points to root things at: along the open edges, over the sheet, or over the core */
@@ -132,7 +144,7 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
 
   const FOLDS = 15, d = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
   // (how far its folds have slipped along it: kept as a sum, so that when the air changes they go on from where they are)
-  let run = 0, slip = 0, held = 0.5, clap = 0, clapTo = 0;
+  let run = 0, slip = 0, held = 0.5, clap = 0, clapTo = 0, roused = 0;
   // its heart is at its closed end: the beat goes up it to the lip, each point as late as it lies along the way
   if (heart) {
     const lies = new Float32Array(n * 3);
@@ -143,7 +155,7 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
     for (let v = 0; v < n; v++) late[v] = heart.late(lies[v * 3], lies[v * 3 + 1], lies[v * 3 + 2]);
   }
   const self: Soft = {
-    kind: 'mantle', mesh, hold: 0.5, pace: 1, size: 1,
+    kind: 'mantle', mesh, hold: 0.5, pace: 1, size: 1, rouse: 0, bands: null,
     skin: { pos, normals: () => out },
     spots(where, count, seed) {
       const pick = rng(seed), got: number[] = [];
@@ -168,9 +180,10 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
       // (a stroke comes on over a breath and is let go slowly: nothing in a body starts in a single frame)
       clap += (clapTo - clap) * (1 - Math.exp(-dt / 0.16)); clapTo *= Math.exp(-dt / 0.5);
       held += (self.hold - held) * (1 - Math.exp(-dt / 3));
+      roused += (Math.min(1, Math.max(-1, self.rouse)) - roused) * (1 - Math.exp(-dt / 0.5));
       run += dt * self.pace;
-      // held folds stand deep and still; let go, they are shallow and keep slipping
-      const deep = 0.035 + 0.085 * held;
+      // held folds stand deep and still; let go, they are shallow and keep slipping. Roused, they deepen
+      const deep = 0.035 + 0.085 * held + 0.045 * Math.max(0, roused);
       slip += dt * self.pace * (0.5 + 1.1 * (1 - held));
       // (with no heart given it, one wave travels the length of the seam and starts again)
       const crest = (run * 0.13) % 1.3 - 0.15;
@@ -181,7 +194,8 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
         const wave = heart ? heart.beat(late[v]) : Math.exp(-Math.pow((u - crest) / 0.07, 2));
         const frill = Math.sin(Math.atan2(d.z, d.x) * 11 + run * 0.8 + u * 9);
         let s = base * (1 - 0.13 * e) + e * deep * fold * (1 - l) + e * 0.07 * wave * (1 - l)
-          + l * (0.2 + 0.07 * frill + 0.05 * wave + 0.1 * clap) - 0.06 * clap * (1 - l) + 0.014 * wave * (1 - e) * (1 - l)
+          + l * (0.2 + 0.07 * frill + 0.05 * wave + 0.1 * clap + (roused > 0 ? 0.14 : 0.17) * roused) - 0.06 * clap * (1 - l) + 0.014 * wave * (1 - e) * (1 - l)
+          + 0.03 * roused * (1 - l) * (roused > 0 ? e : 1)
           + 0.012 * Math.sin(secs * 0.6 + u * 5);
         // nowhere is it let out as far as the wall, but at the lip, which stands out of the open end
         s = Math.min(s, base + 0.05 + l * 0.6);
@@ -235,11 +249,14 @@ export function growFerro(R: Recipe, wall: Wall, tints: number[], heart?: Pulse)
   });
   // (oil on water: other colours ride on the black as it turns)
   mat.userData.pearl = 0.4;
-  // (black in a dark room is seen by its edges: it holds a little of its sheen's colour where it turns from the eye)
+  // (black in a dark room is seen by its edges: it holds a little of its sheen's colour where it turns from the eye.
+  // And while it is played a sound, each spine gives a little light in the colour it has taken)
+  const lit0 = { value: 0 };
   patch(mat, 'ferro', (sh) => {
     sh.uniforms.uFeRim = { value: sheen.clone().lerp(tip, 0.6) };
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFeRim;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float feT = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition))); totalEmissiveRadiance += uFeRim * (0.03 + 0.5 * pow(feT, 2.2)); }');
+    sh.uniforms.uFePlay = lit0;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFeRim;\nuniform float uFePlay;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float feT = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition))); totalEmissiveRadiance += uFeRim * (0.03 + 0.5 * pow(feT, 2.2)) + diffuseColor.rgb * uFePlay * (0.3 + 0.5 * pow(feT, 1.5)); }');
   });
   lit(mat, 'flesh', tints[1]);
   const mesh = new THREE.Mesh(geo, mat);
@@ -248,7 +265,7 @@ export function growFerro(R: Recipe, wall: Wall, tints: number[], heart?: Pulse)
 
   const pull = new THREE.Vector3(0, 1, 0), to = new THREE.Vector3(), inv = new THREE.Matrix4();
   const black = new THREE.Color(0x050507), c = new THREE.Color();
-  let run = 0, field = 0.5, jolt = 0, joltTo = 0, drawn = 0;
+  let run = 0, field = 0.5, jolt = 0, joltTo = 0, drawn = 0, roused = 0, playing = 0;
   // Where its spines stand: evenly over the ball, each as far from its neighbours as the next. Every
   // point of the surface belongs to the spine nearest it, and knows how far up that spine's side it is.
   const SPINES = 66, spine = new Float32Array(SPINES * 3), whose = new Uint8Array(n), up = new Float32Array(n), stand = new Float32Array(SPINES);
@@ -257,6 +274,10 @@ export function growFerro(R: Recipe, wall: Wall, tints: number[], heart?: Pulse)
     spine[k * 3] = Math.cos(a) * r; spine[k * 3 + 1] = y; spine[k * 3 + 2] = Math.sin(a) * r;
   }
   const reach = Math.sqrt((4 * Math.PI) / SPINES) * 0.6;
+  // A sound it is played (see `Soft.bands`): which band each spine stands by, by how high on the ball it is; how far
+  // each is up for it just now; and the colour each takes, from red at the lowest notes round to blue at the highest,
+  // with something of its own tip's colour in every one.
+  const bandOf = new Uint8Array(SPINES), heard = new Float32Array(SPINES), hot: THREE.Color[] = [];
   // (how far out the form lets each point of the ball stand: a point is put in and out along its own way, through the form)
   const unit = new Float32Array(n);
   for (let v = 0; v < n; v++) {
@@ -268,6 +289,11 @@ export function growFerro(R: Recipe, wall: Wall, tints: number[], heart?: Pulse)
     // (where the form narrows, so does what is inside it)
     unit[v] = Math.min(1, form.radius(d.set(x, y, z)) / 0.8);
   }
+  for (let k = 0; k < SPINES; k++) {
+    const high = (spine[k * 3 + 1] + 1) / 2;
+    bandOf[k] = Math.min(11, Math.floor(high * 12));
+    hot.push(new THREE.Color().setHSL(0.98 + 0.64 * high, 0.9, 0.56).lerp(tip, 0.3));
+  }
   // (how late the beat is under each spine)
   const lateK = new Float32Array(SPINES);
   if (heart) {
@@ -277,7 +303,7 @@ export function growFerro(R: Recipe, wall: Wall, tints: number[], heart?: Pulse)
     for (let k = 0; k < SPINES; k++) lateK[k] = heart.late(lies[k * 3], lies[k * 3 + 1], lies[k * 3 + 2]);
   }
   const self: Soft = {
-    kind: 'ferro', mesh, hold: 0.5, pace: 1, size: 1,
+    kind: 'ferro', mesh, hold: 0.5, pace: 1, size: 1, rouse: 0, bands: null,
     skin: { pos, normals: () => nor },
     spots(_, count, seed) {
       const pick = rng(seed), got: number[] = [];
@@ -292,17 +318,31 @@ export function growFerro(R: Recipe, wall: Wall, tints: number[], heart?: Pulse)
     step(dt, secs) {
       jolt += (joltTo - jolt) * (1 - Math.exp(-dt / 0.16)); joltTo *= Math.exp(-dt / 0.4);
       field += (self.hold - field) * (1 - Math.exp(-dt / 2));
+      roused += (Math.min(1, Math.max(-1, self.rouse)) - roused) * (1 - Math.exp(-dt / 0.4));
+      // (how far it is being played at all: it gives itself over to a sound as the sound comes, and takes itself back after)
+      const B = self.bands;
+      let most = 0;
+      if (B) for (let i = 0; i < B.length; i++) most = Math.max(most, B[i]);
+      playing += (Math.min(1, most * 1.6) - playing) * (1 - Math.exp(-dt / (most * 1.6 > playing ? 0.25 : 1.2)));
+      if (playing < 0.002) playing = 0;
+      lit0.value = playing;
       run += dt * self.pace;
       // what pulls at it: the visitor's pointer where that is near, and otherwise a slow pull of its own that goes round it
       const felt = TOUCH.power > 0.02;
       drawn += ((felt ? TOUCH.power : 0) - drawn) * (1 - Math.exp(-dt / 0.35));
       if (felt) pull.lerp(to.copy(TOUCH.at).applyMatrix4(inv.copy(mesh.matrixWorld).invert()).normalize(), 1 - Math.exp(-dt / 0.25)).normalize();
       else pull.lerp(to.set(Math.sin(run * 0.11), 0.55 * Math.sin(run * 0.07 + 1), Math.cos(run * 0.11)).normalize(), 1 - Math.exp(-dt / 1.5)).normalize();
-      const tall = 0.2 + 0.5 * field + 0.35 * drawn + 0.3 * jolt, sharp = 1.25 + 1.3 * (1 - Math.min(1, tall));
+      // (roused it stands taller and sharper; put down, it sinks back to a ball)
+      const tall = Math.max(0.02, (0.2 + 0.5 * field) * (1 + 0.9 * roused) + 0.35 * drawn + 0.3 * jolt), sharp = 1.25 + 1.3 * (1 - Math.min(1, tall));
       // each spine stands by how nearly it points at what pulls: tall toward it, nearly flat on the far side, and never quite still
       for (let k = 0; k < SPINES; k++) {
         const toward = Math.min(1, Math.max(0, 0.5 + 0.5 * (spine[k * 3] * pull.x + spine[k * 3 + 1] * pull.y + spine[k * 3 + 2] * pull.z)));
         stand[k] = tall * (0.12 + 0.88 * Math.pow(toward, 1.5 + 1.5 * drawn)) * (heart ? 0.84 + 0.22 * heart.beat(lateK[k]) : 0.86 + 0.14 * Math.sin(secs * 1.7 + k * 2.1));
+        // played a sound, each spine stands by its own band of it: up at once, and back in a fifth of a second
+        const loud = B && playing > 0 ? B[bandOf[k]] : 0;
+        heard[k] += (loud - heard[k]) * (1 - Math.exp(-dt / (loud > heard[k] ? 0.035 : 0.22)));
+        if (heard[k] < 0.002) heard[k] = 0;
+        stand[k] = stand[k] * (1 - 0.6 * playing) + 1.25 * heard[k];
       }
       for (let v = 0; v < n; v++) {
         const o = v * 3, st = stand[whose[v]], rise = Math.pow(up[v], sharp) * st;
@@ -311,6 +351,9 @@ export function growFerro(R: Recipe, wall: Wall, tints: number[], heart?: Pulse)
         form.put(d.set(dirs[o], dirs[o + 1], dirs[o + 2]), unit[v] * s * self.size, p);
         pos[o] = p.x; pos[o + 1] = p.y; pos[o + 2] = p.z;
         c.copy(black).lerp(tip, 0.3 * rise * rise);
+        // (and takes its band's colour: a little all over the ground it stands on, and wholly at its tip)
+        const h = heard[whose[v]];
+        if (h > 0) c.lerp(hot[whose[v]], Math.min(1, h * (0.22 + 1.1 * rise)));
         col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b;
       }
       normalsInto(pos, index, nor);
@@ -371,9 +414,9 @@ export function growCore(R: Recipe, wall: Wall, tints: number[], dress?: Dress, 
   mesh.frustumCulled = false;
 
   const d = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
-  let beat = 0, wrung = 0, wrungTo = 0;
+  let beat = 0, wrung = 0, wrungTo = 0, roused = 0;
   const self: Soft = {
-    kind: 'core', mesh, hold: 0.5, pace: 1, size: 1,
+    kind: 'core', mesh, hold: 0.5, pace: 1, size: 1, rouse: 0, bands: null,
     skin: { pos, normals: () => nor },
     spots(_, count, seed) {
       const pick = rng(seed), got: number[] = [];
@@ -388,13 +431,14 @@ export function growCore(R: Recipe, wall: Wall, tints: number[], dress?: Dress, 
     stroke(amount) { wrungTo = Math.max(wrungTo, amount); },
     step(dt, secs) {
       wrung += (wrungTo - wrung) * (1 - Math.exp(-dt / 0.16)); wrungTo *= Math.exp(-dt / 0.45);
+      roused += (Math.min(1, Math.max(-1, self.rouse)) - roused) * (1 - Math.exp(-dt / 0.5));
       // (with no heart given it, it is drawn in quickly and let go slowly, about every seven seconds, all of it at once)
       beat = (beat + dt * self.pace / 7) % 1;
       const whole = heart ? 0 : beat < 0.12 ? sm(0, 0.12, beat) : 1 - sm(0.12, 0.7, beat);
       for (let v = 0; v < n; v++) {
         const o = v * 3;
         // the beat draws it in where it is passing, and goes on across it
-        const pull = Math.min(1, (heart ? heart.beat(late[v]) : whole) + 0.7 * wrung);
+        const pull = Math.min(1, (heart ? heart.beat(late[v]) : whole) * (1 - 0.5 * Math.max(0, roused)) + 0.7 * wrung + 0.6 * Math.max(0, -roused));
         d.set(dirs[o], dirs[o + 1], dirs[o + 2]);
         // it draws in most where it is thickest, so it wrings rather than shrinks
         const s = size * fit[v] * (1 + lump[v]) * (1 - pull * (0.1 + 0.25 * Math.max(0, lump[v]))) * (1 + 0.015 * Math.sin(secs * 0.9 + d.y * 4));

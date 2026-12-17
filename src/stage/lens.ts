@@ -37,8 +37,8 @@ void main() {
     // (most of the picture is empty water, or sharp: four looks round about find that out, and the rest is not done there)
     float near = max(own, 0.0);
     for (int i = 0; i < 4; i++) { float a = turn + float(i) * 1.5708; near = max(near, blur(vUv + vec2(cos(a), sin(a)) * 0.6 * uReach * uPx)); }
-    if (near > 0.03) for (int i = 0; i < 11; i++) {
-      float f = float(i) + 0.5, r = sqrt(f / 11.0) * uReach, a = turn + f * 2.39996;
+    if (near > 0.03) for (int i = 0; i < 16; i++) {
+      float f = float(i) + 0.5, r = sqrt(f / 16.0) * uReach, a = turn + f * 2.39996;
       vec2 uv = vUv + vec2(cos(a), sin(a)) * r * uPx;
       // (how far off things are is known more coarsely than the picture is drawn: each is asked a little to one side, a
       // different side each time, so that the coarseness shows as grain and not as steps)

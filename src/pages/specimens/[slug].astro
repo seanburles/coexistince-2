@@ -95,7 +95,7 @@ const bound = (['mass', 'reach'] as const).flatMap((c) => {
         <p class="meta quiet">In the exhibition</p>
         <p>{d.encounter}</p>
         <p class="meta quiet">Carries {STUFF[d.carries].name.toLowerCase()} · short of {d.needs.map((n) => STUFF[n].name.toLowerCase()).join(' and ')}</p>
-        <p class="links">{alive && <a class="second" href={`/specimens?meet=${e.id}`}>Choose who it meets</a>}<a class="second" href="/exhibition">Enter Exhibition</a><a class="second" href={`/specimens/${next.id}`}>Next: {next.data.name}</a></p>
+        <p class="links">{alive && <a class="second" href={`/specimens/${e.id}/visitor`} title="Alone in its room, answering you: by your camera, or by your pointer">Meet it face to face</a>}{alive && <a class="second" href={`/specimens?meet=${e.id}`}>Choose who it meets</a>}<a class="second" href="/exhibition">Enter Exhibition</a><a class="second" href={`/specimens/${next.id}`}>Next: {next.data.name}</a></p>
       </div>
     </aside>
   </main>

@@ -56,6 +56,16 @@ export interface Pulse {
   outward(): void;
   /** it is startled: it beats faster by this much (0.5 is half as fast again), and comes back to its own pace over some seconds */
   race(by: number): void;
+  /**
+   * It is keeping step with something outside it (a sound that keeps time: see stage/attune.ts): how many beats a
+   * second it has for that, in place of its own. Null, and its pace is its own. It comes to this as it comes to any pace.
+   */
+  led: number | null;
+  /**
+   * And how far behind where that would have it, it is, in beats (below 0, ahead). It makes that up over a second or
+   * so, a little in every frame and never by a jump. It is told each frame, and forgotten as soon as it is used.
+   */
+  behind: number;
   step(dt: number): void;
   /** for a body's materials (see `lit`): which way the beat travels, where the body's middle is, and how the beat stands */
   uniforms: { way: THREE.Vector4; mid: THREE.Vector4; now: THREE.Vector4 };
@@ -78,7 +88,7 @@ export function pulse(o: { centre: THREE.Vector3; radius: number; spread?: numbe
   const now = new THREE.Vector4(0, 0, 0.95, 0.2);
   let going = BEAT, deep = 0, raced = 0;
   const self: Pulse = {
-    at: ((o.start ?? 0) % 97) / 97, rate: BEAT, depth: 1, spread,
+    at: ((o.start ?? 0) % 97) / 97, rate: BEAT, depth: 1, spread, led: null, behind: 0,
     late(x, y, z) {
       const dx = x - mid.x, dy = y - mid.y, dz = z - mid.z;
       return dx * way.x + dy * way.y + dz * way.z + mid.w + (way.w > 0 ? way.w * Math.hypot(dx, dy, dz) : 0);
@@ -108,9 +118,11 @@ export function pulse(o: { centre: THREE.Vector3; radius: number; spread?: numbe
     race(by) { raced = Math.max(raced, by); },
     step(dt) {
       raced *= Math.exp(-dt / 4);
-      going += (self.rate * (1 + raced) - going) * (1 - Math.exp(-dt / 1.5));
+      going += ((self.led ?? self.rate) * (1 + raced) - going) * (1 - Math.exp(-dt / 1.5));
       deep += (Math.min(1, Math.max(0, self.depth)) - deep) * (1 - Math.exp(-dt / 2));
-      self.at += going * dt;
+      // (what it is behind by is made up by going a little faster, or slower: it never stops, and never goes back)
+      self.at += going * dt + Math.max(-0.5 * going * dt, Math.min(0.8 * going * dt, self.behind * (1 - Math.exp(-dt / 0.9))));
+      self.behind = 0;
       // (a shader is told only where in a beat it is, not how many there have been: a large number loses its fine part)
       now.x = self.at % 16; now.y = deep;
     },

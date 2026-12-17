@@ -13,10 +13,11 @@ import { LensPass } from './lens';
 import { growShellAside } from '../body/grow';
 import { growTissue, type Tissue } from '../body/tissue';
 import { growStrands, type Strands } from '../body/strands';
-import { growBoils, growCilia, growFungus, growMist, growNuclei, growSuckers, growVines, weave, type Extra, type FungusForm } from '../body/elements';
+import { atRest, growBoils, growCilia, growFungus, growMist, growNuclei, growSuckers, growVines, weave, type Extra, type FungusForm, type Urge } from '../body/elements';
 import { growArms, type ArmKind } from '../body/arms';
 import { SKINS, type Dress, type SkinName } from '../body/skin';
 import { LIGHT, TOUCH, redress, setMode, type Mode } from '../body/light';
+import { quiet, shown as signalled, type Signal } from '../body/signal';
 import { growFlow, type Flow, type Stuff } from '../body/flow';
 import { growCore, growFerro, growMantle, type Soft } from '../body/soft';
 import { noise3, rng } from '../body/rng';
@@ -132,8 +133,8 @@ export interface Body {
   girth: number;
   /**
    * How far it is dead, 0 to 1. The colour goes out of its soft parts from the place it touches others with, in blotches;
-   * they dry; what grows on it dies back; nothing in it loads or blooms. Its bone is left much as it was. It comes on over
-   * some seconds.
+   * they dry; what grows on it dies back; nothing in it loads or blooms. Its bone keeps its form and is bleached, as dead
+   * coral is: chalk white, with no sheen on it. It comes on over some seconds.
    */
   dead: number;
   /**
@@ -145,6 +146,18 @@ export interface Body {
   swell: number | null;
   /** how far its hairs, vines and threads are out, 0 to 1, where they answer to a reading of their own. Null: each grows by what it always grew by */
   reach: number | null;
+  /**
+   * What its hairs and arms are being made to do just now, over and above how they sway of themselves: reach out long
+   * and straight or draw in tight, point at a place in the room, wave. They take it up in under a second. Set its
+   * parts; left alone, it is at rest.
+   */
+  urge: Urge;
+  /**
+   * What it is showing in its skin just now, as a squid does: its colour spots opened dark or shut pale, bands of dark
+   * passing over it, its warning face, its sheen (see body/signal.ts). Every soft part of it shows it, hairs and arms
+   * too; its bone does not. Set its parts; left alone, it shows nothing, and looks as it always did.
+   */
+  signal: Signal;
   /** how many seconds its fullness takes to follow what it is set to: 5 unless set */
   follow: number;
   /** A shock, as hard as `power` (0..1): its soft parts start out through its bone and fall back within a second or two. An earthquake does this. */
@@ -235,6 +248,9 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
   const floor = new Map<Extra, number>(), raised = (x: Extra, level: number) => { const f = floor.get(x) ?? 0; return f + (1 - f) * level; };
   // how far each small thing would be grown were the body neither fed nor ailing
   const wants = new Map<Extra, number>();
+  const urge = atRest();
+  // what it is showing in its skin, as it is asked and as it has got to
+  const signal = quiet(), sig = signalled(group, b.center);
 
   // the bone itself, as somewhere to root things: it does not move, so it is read once
   const bonePos = shell.geometry.getAttribute('position').array as Float32Array, boneNor = shell.geometry.getAttribute('normal').array as Float32Array;
@@ -272,7 +288,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       extra = growMist((d, s, out) => form.place(d, s, 0, out), e.size, hex(e.colour), LITE ? Math.round(e.count / 2) : e.count, seed);
     } else if (e.kind === 'drape') {
       const spots = boneSpots(e.count, seed, e.size * 0.12, true);
-      if (spots.length > 0) extra = growCilia({ pos: bonePos, normals: () => boneNor }, spots, hex(e.colour), e.size, seed, { tip: e.tip ? hex(e.tip) : undefined, thick: e.thick ?? 0.03, hang: 1, heart });
+      if (spots.length > 0) extra = growCilia({ pos: bonePos, normals: () => boneNor }, spots, hex(e.colour), e.size, seed, { tip: e.tip ? hex(e.tip) : undefined, thick: e.thick ?? 0.03, hang: 1, heart, urge });
     } else if (e.kind === 'vines') {
       const pick = rng(seed), routes: THREE.Vector3[][] = [];
       const second = shell.wall.depth > 0 ? { cells: shell.wall.inner, depth: shell.wall.depth } : null;
@@ -306,11 +322,11 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
         if (e.on === 'edge') wave = spots.map((v) => soft.phase(v));
       }
       if (!skin || spots.length === 0) return null;
-      extra = e.kind === 'arms' ? growArms(skin, spots, seed, { kind: e.arm ?? 'club', colour: hex(e.colour), tip: hex(e.tip ?? e.colour), length: e.size, thick: e.thick ?? e.size * 0.08, wave, cups: LITE ? 20 : 44, heart })
+      extra = e.kind === 'arms' ? growArms(skin, spots, seed, { kind: e.arm ?? 'club', colour: hex(e.colour), tip: hex(e.tip ?? e.colour), length: e.size, thick: e.thick ?? e.size * 0.08, wave, cups: LITE ? 20 : 44, heart, urge })
         : e.kind === 'nuclei' ? growNuclei(skin, spots, hex(e.colour), e.size, seed, heart)
         : e.kind === 'fungus' ? growFungus(skin, spots, hex(e.colour), e.size, seed, e.form, heart)
         : e.kind === 'suckers' ? growSuckers(skin, spots, hex(e.colour), e.size, seed, e.tip ? hex(e.tip) : undefined, heart)
-        : growCilia(skin, spots, hex(e.colour), e.size, seed, { tip: e.tip ? hex(e.tip) : undefined, thick: e.thick, wave, band: e.band ? hex(e.band) : undefined, bead: e.bead, ringed: e.ringed, heart });
+        : growCilia(skin, spots, hex(e.colour), e.size, seed, { tip: e.tip ? hex(e.tip) : undefined, thick: e.thick, wave, band: e.band ? hex(e.band) : undefined, bead: e.bead, ringed: e.ringed, heart, urge });
     }
     if (!extra) return null;
     if (e.kind === 'fungus' && e.on === 'shell') fruiting[fruiting.length - 1].extra = extra;
@@ -352,9 +368,10 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       if (u?.uGot && !m!.userData.plain) { u.uGot.value = gotAt; u.uGotB.value = gotHow; u.uGotC.value = gotDid; u.uGotCol.value = gotCol; }
       if (u?.uDead) u.uDead.value = deadAt;
       if (u?.uPulse) { u.uPulse.value = heart.uniforms.way; u.uPulseB.value = heart.uniforms.mid; u.uPulseC.value = heart.uniforms.now; }
+      if (u?.uSig) { u.uSig.value = sig.uniforms.a; u.uSigB.value = sig.uniforms.b; u.uSigC.value = sig.uniforms.c; }
     });
     // (nor does the blood come up in it: it sways in the body's time, and keeps its own colour)
-    for (const x of onBone) x.mesh.traverse((o) => { const u = ((o as THREE.Mesh).material as THREE.Material | undefined)?.userData?.light; if (u?.uStirK) { u.uStirK.value = 0; u.uPulseK.value = 0; } });
+    for (const x of onBone) x.mesh.traverse((o) => { const u = ((o as THREE.Mesh).material as THREE.Material | undefined)?.userData?.light; if (u?.uStirK) { u.uStirK.value = 0; u.uPulseK.value = 0; u.uSigK.value = 0; } });
   };
   told();
   // its second state, where it has one: now and then it blooms, by how damp the air is, holds so, and lets go
@@ -437,7 +454,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     return us;
   };
   const self: Body = {
-    kind, flow, pulse: heart, tint: growing.colour.value, sprouting: false, growth: null, vigour: 0, ail: 0, girth: 1, dead: 0, swell: null, reach: null, follow: 5,
+    kind, flow, pulse: heart, tint: growing.colour.value, sprouting: false, growth: null, vigour: 0, ail: 0, girth: 1, dead: 0, swell: null, reach: null, urge, signal, follow: 5,
     jolt(power = 1) { if (age < 0 && gone < 0.5) { kickTo = Math.max(kickTo, 0.26 * Math.min(1, Math.max(0, power))); tissue?.press(0.6 + 0.4 * power); soft?.stroke(0.5 + 0.5 * power); heart.race(0.5 * power); } },
     renew() {
       self.vigour = self.ail = self.dead = 0; self.girth = 1; kick = kickTo = 0;
@@ -544,7 +561,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       if (gone !== was0) {
         deadAt.set(mark.x, mark.y, mark.z, gone);
         // (what is dead neither loads nor blooms, and its small things die back to stubs)
-        for (const x of extras) x.grow = Math.min(1, Math.max(0.05, (wants.get(x) ?? 1) * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.8 * gone);
+        for (const x of extras) x.grow = Math.min(1, Math.max(0.05, (wants.get(x) ?? 1) * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.92 * gone);
       }
       if (a !== ailing || v !== fed) {
         ailing += (a - ailing) * (1 - Math.exp(-dt / 2.5));
@@ -553,9 +570,11 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
         if (Math.abs(v - fed) < 0.002) fed = v;
         for (const u of lamps()) { u.uAil.value.set(mark.x, mark.y, mark.z, ailing * b.radius * 2.4); u.uVig.value = fed; }
         // what grows on it grows by how it is: back when it ails or is drained, on when it is fed
-        for (const x of extras) x.grow = Math.min(1, Math.max(0.05, (wants.get(x) ?? 1) * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.8 * gone);
+        for (const x of extras) x.grow = Math.min(1, Math.max(0.05, (wants.get(x) ?? 1) * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.92 * gone);
       }
       if (stirred.w >= 0 && (stirred.w += dt) > 8) stirred.w = -1;
+      // what it shows in its skin comes on and goes, each part at its own speed; and none of it in what is dead
+      sig.step(signal, dt, 1 - gone);
       // Its heart. It beats faster by whatever already sets the pace of the body it is in: rain for a body of chambers,
       // wind for a mantle or a ferrofluid, the moon for a core, how hard its gel is running for one of strands. It beats
       // faster and shallower where it ails; and as it dies it slows, and stops. A body with nothing soft in it has none.
@@ -608,9 +627,9 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     feed(levels) {
       if (levels.damp !== undefined) dampNow = levels.damp;
       const out = self.reach;
-      for (const g of grows) { const at = out !== null && tendrils.has(g.extra) ? undefined : levels[g.by]; if (at !== undefined) { const l = raised(g.extra, at); wants.set(g.extra, l); g.extra.grow = Math.min(1, Math.max(0.05, l * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.8 * gone); } }
+      for (const g of grows) { const at = out !== null && tendrils.has(g.extra) ? undefined : levels[g.by]; if (at !== undefined) { const l = raised(g.extra, at); wants.set(g.extra, l); g.extra.grow = Math.min(1, Math.max(0.05, l * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.92 * gone); } }
       // (its hairs, vines and threads, where they answer to a reading of their own)
-      if (out !== null) for (const x of tendrils) { const l = raised(x, out); wants.set(x, l); x.grow = Math.min(1, Math.max(0.05, l * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.8 * gone); }
+      if (out !== null) for (const x of tendrils) { const l = raised(x, out); wants.set(x, l); x.grow = Math.min(1, Math.max(0.05, l * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.92 * gone); }
       if (soft?.kind === 'mantle') {
         if (levels.damp !== undefined) soft.hold = levels.damp;
         if (levels.wind !== undefined) soft.pace = 0.5 + 1.8 * levels.wind;
@@ -679,6 +698,16 @@ export interface Stage {
   lighting: Mode;
   /** how bright the room is: 1.05 is the gallery by day */
   exposure: number;
+  /** a place in the room the lens is kept focused on, wherever it goes. Null, as it is unless set: the middle of what is looked at */
+  focus: THREE.Vector3 | null;
+  /**
+   * How shallow the lens is. 1 as the room is made: what is looked at is sharp, its far side goes soft, and what hangs in
+   * the water before and behind it is thrown out of focus into pale discs. 0: everything is sharp from front to back.
+   * More than 1 (to 2): a closer lens, with less of the room in focus.
+   */
+  soft: number;
+  /** how much further back than it is made the room can be seen into, in the room's own size: 0 as made. For a body that may go a long way back */
+  deep: number;
   dispose(): void;
 }
 
@@ -806,7 +835,8 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
   composer.addPass(new OutputPass());
 
   // what hangs in the liquid: a few pale specks that rise slowly and sway
-  const drift = { uTime: { value: 0 }, uSize: { value: 1 } };
+  // (uFocus: how far off the lens is focused, and how deep a slab of the room about that is sharp; uBokeh: how many pixels across a speck is thrown, for each part of that distance it is off by)
+  const drift = { uTime: { value: 0 }, uSize: { value: 1 }, uFocus: { value: new THREE.Vector2(4, 0.3) }, uBokeh: { value: 0 } };
   let motes: THREE.Points | null = null;
   if (o.motes) {
     const N = LITE ? 90 : 190, at = new Float32Array(N * 3), seed = new Float32Array(N);
@@ -822,22 +852,29 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
     motes = new THREE.Points(g, new THREE.ShaderMaterial({
       uniforms: drift, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: `
-        attribute float aSeed; uniform float uTime; uniform float uSize; varying float vA;
+        attribute float aSeed; uniform float uTime; uniform float uSize; uniform vec2 uFocus; uniform float uBokeh; varying float vA; varying float vSoft;
         void main() {
           vec3 p = position;
           p.y = mod(p.y + uTime * 0.012 * (0.4 + aSeed) + 1.3, 2.6) - 1.3;
           p += 0.07 * vec3(sin(uTime * 0.21 + aSeed * 31.0), sin(uTime * 0.13 + aSeed * 17.0), cos(uTime * 0.17 + aSeed * 23.0));
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = max(1.0, uSize * (0.4 + aSeed) * (1.0 + 2.2 * step(0.86, fract(aSeed * 3.7))) / -mv.z);
+          float sharp = max(1.0, uSize * (0.4 + aSeed) * (1.0 + 2.2 * step(0.86, fract(aSeed * 3.7))) / -mv.z);
+          // A speck where the lens is focused is a point. Before or behind that it is thrown out into a disc, wider the
+          // further off it is, and fainter as it is wider: the same light, spread.
+          float thrown = min(uBokeh * max(0.0, abs(-mv.z - uFocus.x) - uFocus.y) / max(0.05, -mv.z), 70.0);
+          gl_PointSize = sharp + thrown;
+          vSoft = thrown / (sharp + thrown);
           // faint at the top and bottom of their rise, so none is seen to appear
-          vA = (0.3 + 0.7 * fract(aSeed * 7.3)) * smoothstep(1.3, 0.9, abs(p.y));
+          vA = (0.3 + 0.7 * fract(aSeed * 7.3)) * smoothstep(1.3, 0.9, abs(p.y)) * pow(sharp / (sharp + thrown), 1.0);
         }`,
       fragmentShader: `
-        varying float vA;
+        varying float vA; varying float vSoft;
         void main() {
-          float a = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5));
-          gl_FragColor = vec4(vec3(0.86, 0.9, 1.0), a * a * vA * 0.2);
+          float r = length(gl_PointCoord - 0.5) * 2.0, dot = smoothstep(1.0, 0.0, r);
+          // (out of focus it is a flat disc with a soft edge, a little brighter toward its rim, as a lens throws one)
+          float disc = smoothstep(1.0, 0.6, r) * (0.85 + 0.15 * smoothstep(0.3, 0.9, r));
+          gl_FragColor = vec4(vec3(0.86, 0.9, 1.0), mix(dot * dot, disc, vSoft) * vA * 0.2);
         }`,
     }));
     motes.frustumCulled = false;
@@ -874,6 +911,7 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
   watch.observe(canvas);
   size();
 
+  const sharp = new THREE.Vector3();
   const stage: Stage = {
     scene, camera, controls, renderer, bodies, calm, paused: false, pace: 1,
     add(body) {
@@ -949,6 +987,9 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
     },
     lighting: LIGHT.mode,
     exposure: 1.05,
+    focus: null,
+    soft: 1,
+    deep: 0,
     light(mode) { stage.lighting = mode; },
     dispose() {
       renderer.setAnimationLoop(null);
@@ -1136,11 +1177,14 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
     close.enabled = !LITE && LIGHT.mode !== 'xray' && shade > 0;
     // (the lens is focused a little in front of the middle of what is looked at: so the near side of a body is sharp, its
     // middle is sharp, and its far side goes soft. It knows how far off things are only from the close shade's picture)
-    { const away = camera.position.distanceTo(controls.target), px = renderer.getPixelRatio();
-      lens.uniforms.uSoft.value = close.enabled ? shade * shade * (3 - 2 * shade) : 0;
+    { const away = stage.focus ? Math.max(camera.near * 4, -sharp.copy(stage.focus).applyMatrix4(camera.matrixWorldInverse).z) : camera.position.distanceTo(controls.target), px = renderer.getPixelRatio();
+      const soft = Math.min(2, Math.max(0, stage.soft));
+      lens.uniforms.uSoft.value = close.enabled ? shade * shade * (3 - 2 * shade) * Math.min(1, soft * 2) : 0;
       lens.uniforms.uCam.value.set(camera.near, camera.far);
-      lens.uniforms.uFocus.value.set(Math.max(camera.near * 4, away - reach * 0.6), reach * 0.55, reach * 1.6);
-      lens.uniforms.uReach.value = 6.5 * px;
+      lens.uniforms.uFocus.value.set(Math.max(camera.near * 4, away - reach * 0.6), (reach * 0.5) / Math.max(0.6, soft), (reach * 1.25) / Math.max(0.6, soft));
+      lens.uniforms.uReach.value = 9 * px * Math.min(1.5, Math.max(0.5, soft));
+      drift.uFocus.value.set(lens.uniforms.uFocus.value.x, reach * 0.4);
+      drift.uBokeh.value = 36 * px * soft;
       lens.uniforms.uTime.value = calm ? 0 : secs; }
     controls.update();
     // the key stands over the viewer's left shoulder and the rim behind the body, wherever the viewer goes
@@ -1158,7 +1202,7 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
       scene.environmentIntensity = room * (1 + 0.07 * sway * Math.sin(secs * 0.27 + 2)); }
     const d = camera.position.distanceTo(controls.target);
     dark.near = d - reach * 0.5;
-    dark.far = d + reach * 3;
+    dark.far = d + reach * (3 + Math.max(0, stage.deep));
     if (frame % 2 === 0) behind();
     composer.render();
     for (const fn of after) fn();

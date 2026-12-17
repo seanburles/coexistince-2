@@ -11,6 +11,7 @@
 
 import * as THREE from 'three';
 import { LUBDUB } from './pulse';
+import { SIGNAL_SHEEN, SIGNAL_SPOTS, SIGNAL_UNIFORMS } from './signal';
 
 export type Mode = 'room' | 'black' | 'xray';
 
@@ -94,13 +95,19 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
     uThin: { value: (mat.userData.thin as number | undefined) ?? (kind === 'bone' ? 0.14 : kind === 'flesh' ? 0.2 : 0.5) },
     uVary: { value: (mat.userData.vary as number | undefined) ?? (kind === 'bone' ? 0 : kind === 'flesh' ? 0.6 : 1) },
     // how far the body it belongs to is dead: where it was emptied from (in the body's own space) and how far that has gone,
-    // 0 to 1; and how far this material shows it. Bone shows it half as much: it goes dull and chalky, and keeps its form (see `Body.dead`)
-    uDead: { value: new THREE.Vector4(0, 0, 0, 0) }, uDeadK: { value: kind === 'bone' ? 0.5 : 1 },
+    // 0 to 1; and how far this material shows it. Bone shows it in its own way (`uDeadB`): it keeps its form and is
+    // bleached, as dead coral is: chalk white, no sheen on it, nothing of its colour left (see `Body.dead`)
+    uDead: { value: new THREE.Vector4(0, 0, 0, 0) }, uDeadK: { value: 1 }, uDeadB: { value: kind === 'bone' ? 1 : 0 },
     // The beat of the body it belongs to (see pulse.ts: every material of a body shares the first three): which way it
     // travels, where the body's middle is, and how the beat stands; and how far this material answers. Bone does not: it
     // has no blood in it.
     uPulse: { value: new THREE.Vector4(0, 0, 0, 0) }, uPulseB: { value: new THREE.Vector4(0, 0, 0, 0) }, uPulseC: { value: new THREE.Vector4(0, 0, 0, 0) },
     uPulseK: { value: kind === 'bone' ? 0 : 1 },
+    // What the body it belongs to is showing in its skin (see signal.ts: every material of a body shares the first three):
+    // how far its spots are open, its passing clouds, its warning face and its sheen; which way the clouds run, and how far
+    // its spots flicker; and how far along the clouds are. Bone has no skin, and shows none of it.
+    uSig: { value: new THREE.Vector4(0, 0, 0, 0) }, uSigB: { value: new THREE.Vector4(0, 1, 0, 0) }, uSigC: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uSigK: { value: kind === 'bone' ? 0 : kind === 'flesh' ? 1 : 0.85 },
   };
   mat.userData.light = u;
   patch(mat, 'lit', (sh) => {
@@ -111,8 +118,8 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
       .replace('#include <common>', '#include <common>\nvarying vec3 vLtObj;')
       .replace('#include <project_vertex>', '#ifdef USE_INSTANCING\nvLtObj = (instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvLtObj = transformed;\n#endif\n#include <project_vertex>');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uBlack;\nuniform float uXray;\nuniform vec4 uFl;\nuniform vec4 uXr;\nuniform vec3 uMarkGlow;\nuniform float uMarkOwn;\n' +
-        'uniform float uThin;\nuniform float uVary;\nuniform vec4 uAil;\nuniform float uAilK;\nuniform float uVig;\nuniform float uPearl;\nuniform vec4 uStir;\nuniform vec2 uStirB;\nuniform float uStirK;\nuniform vec4 uGot;\nuniform vec4 uGotB;\nuniform vec4 uGotC;\nuniform vec3 uGotCol;\nuniform float uGotK;\nuniform float uLtTime;\nuniform vec4 uDead;\nuniform float uDeadK;\nuniform vec4 uPulse;\nuniform vec4 uPulseB;\nuniform vec4 uPulseC;\nuniform float uPulseK;\n' + LUBDUB + '\n/* how far through a stroke of its heart it is here, 0 to 1 */\nfloat ltBeat = 0.0;\n' + (placed ? 'varying vec3 vLtObj;\n' : 'const vec3 vLtObj = vec3(0.0);\n') +
+      .replace('#include <common>', '#include <common>\n' + SIGNAL_UNIFORMS + 'uniform float uBlack;\nuniform float uXray;\nuniform vec4 uFl;\nuniform vec4 uXr;\nuniform vec3 uMarkGlow;\nuniform float uMarkOwn;\n' +
+        'uniform float uThin;\nuniform float uVary;\nuniform vec4 uAil;\nuniform float uAilK;\nuniform float uVig;\nuniform float uPearl;\nuniform vec4 uStir;\nuniform vec2 uStirB;\nuniform float uStirK;\nuniform vec4 uGot;\nuniform vec4 uGotB;\nuniform vec4 uGotC;\nuniform vec3 uGotCol;\nuniform float uGotK;\nuniform float uLtTime;\nuniform vec4 uDead;\nuniform float uDeadK;\nuniform float uDeadB;\nuniform vec4 uPulse;\nuniform vec4 uPulseB;\nuniform vec4 uPulseC;\nuniform float uPulseK;\n' + LUBDUB + '\n/* how far through a stroke of its heart it is here, 0 to 1 */\nfloat ltBeat = 0.0;\n' + (placed ? 'varying vec3 vLtObj;\n' : 'const vec3 vLtObj = vec3(0.0);\n') +
         '/* what is marked on it, 0 to 1: set by whatever draws its skin, read by the black light */\nfloat ltMark = 0.0;\n/* how far gone it is here, 0 to 1 */\nfloat ltAil = 0.0;\n' +
         '/* a number for the cell of its skin this point is in, where its skin has cells; and how far it is flushed just now, 0 to 1 */\nfloat ltCell = 0.0;\nfloat ltFlush = 0.0;\n' +
         '/* how far the other body\'s colour is in it here, how far that is its travelling edge, and how high a blister stands here: each 0 to 1 */\nfloat ltGot = 0.0;\nfloat ltEdge = 0.0;\nfloat ltBoil = 0.0;\n/* and how far it is glazed, clear, lit and bleached here */\nfloat ltGloss = 0.0;\nfloat ltClear = 0.0;\nfloat ltGlow = 0.0;\nfloat ltBleach = 0.0;\n/* how far it is dead here, 0 to 1 */\nfloat ltDead = 0.0;\n' +
@@ -131,7 +138,7 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
       // toward green and yellow, red toward orange. It is turned, not mixed with another, so a body of three colours is
       // still three colours; none is turned past amber, and what is amber already only lightens.
       // (it is done after the skin is drawn, so that what is marked on the skin warms with the rest)
-      .replace('#include <roughnessmap_fragment>', 'if (uPulseC.y * uPulseK > 0.0) { vec3 plP = vLtObj - uPulseB.xyz;\n' +
+      .replace('#include <roughnessmap_fragment>', (placed ? SIGNAL_SPOTS : '') + 'if (uPulseC.y * uPulseK > 0.0) { vec3 plP = vLtObj - uPulseB.xyz;\n' +
         '  ltBeat = plBeat(uPulseC.x - dot(plP, uPulse.xyz) - uPulse.w * length(plP) - uPulseB.w) * uPulseC.y * uPulseK;\n' +
         '  const vec3 plK = vec3(0.57735), plW = vec3(0.6809, 0.0498, -0.7307);\n' +
         '  float plL = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), plG = dot(diffuseColor.rgb, plK);\n' +
@@ -199,12 +206,14 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
         '  ltDead = smoothstep(0.0, 0.4, uDead.w * 3.5 - distance(vLtObj, uDead.xyz) / uGotB.w - 0.3 * ltDr - 0.3 - 0.25 * ltCell) * uDeadK;\n' +
         '  float ltDg = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));\n' +
         '  vec3 ltHusk = mix(vec3(ltDg), vec3(0.56, 0.53, 0.47), 0.45) * (0.74 + 0.16 * ltDr);\n' +
-        '  diffuseColor.rgb = mix(diffuseColor.rgb, mix(ltHusk, diffuseColor.rgb, 0.14), ltDead); }\n' +
+        // (bone is bleached instead, as dead coral is: chalk white, a little grey where it is blotched)
+        '  vec3 ltCoral = vec3(0.95, 0.93, 0.88) * (0.88 + 0.1 * ltDr);\n' +
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(ltHusk, diffuseColor.rgb, 0.14), ltCoral, uDeadB), ltDead); }\n' +
         '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(mix(roughnessFactor, 0.96, ltBleach), 0.05, max(ltGloss, ltClear)), 0.08, ltBoil), 0.93, ltDead);')
       // (glazed, it has a wet coat over it where it has a coat at all; bleached, whatever pearl was in it is gone)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' +
         '#ifdef USE_CLEARCOAT\nmaterial.clearcoat = max(material.clearcoat, ltGloss) * (1.0 - ltDead); material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.03, ltGloss);\n#endif\n' +
-        '#ifdef USE_IRIDESCENCE\nmaterial.iridescence *= 1.0 - ltBleach;\n#endif')
+        '#ifdef USE_IRIDESCENCE\nmaterial.iridescence *= (1.0 - ltBleach) * (1.0 - ltDead);\n#endif')
       // (a blister stands up from the surface: it catches the light as a bead does)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' +
         'if (ltBoil > 0.0) { vec3 ltSx = dFdx(-vViewPosition), ltSy = dFdy(-vViewPosition);\n' +
@@ -256,11 +265,11 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
       // Nacre. Thin layers, laid down one on another, send back one colour or another by how
       // steeply they are looked through: so the colour goes round the form as it turns, rose to
       // green to blue, always pale, and strongest where the surface turns away
-      .replace('#include <opaque_fragment>', 'if (uPearl > 0.0) {\n' +
+      .replace('#include <opaque_fragment>', (placed ? SIGNAL_SHEEN : '') + 'if (uPearl > 0.0) {\n' +
         '  float ltF = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));\n' +
         '  float ltT = ltF * 1.25 + 0.2 * sin(vLtObj.x * 3.1 + vLtObj.y * 2.3 + 1.0) * sin(vLtObj.z * 2.7 - vLtObj.y * 1.9) + 0.07 * sin(vLtObj.x * 11.0 + vLtObj.z * 9.0) * sin(vLtObj.y * 13.0);\n' +
         '  vec3 ltHue = 0.5 + 0.5 * cos(6.2832 * (ltT + vec3(0.02, 0.36, 0.68)));\n' +
-        '  float ltK = uPearl * (0.3 + 0.7 * smoothstep(0.05, 0.75, ltF));\n' +
+        '  float ltK = uPearl * (0.3 + 0.7 * smoothstep(0.05, 0.75, ltF)) * (1.0 - ltDead);\n' +
         '  float ltL = dot(outgoingLight, vec3(0.3, 0.55, 0.15));\n' +
         '  outgoingLight = mix(outgoingLight, outgoingLight * mix(vec3(1.0), ltHue * 1.5, 0.62) + ltHue * ltL * 0.22 * ltF, ltK);\n' +
         '}\n' +
@@ -273,8 +282,9 @@ export function lit<M extends THREE.Material>(mat: M, kind: Kind, glow?: THREE.C
         '  outgoingLight += ltC2 * uThin * (1.0 - 0.9 * uBlack) * (0.03 + pow(ltF2, 2.4) * (0.06 + vec3(0.4, 0.46, 0.6) * ltS1 * ltS1 + vec3(0.52, 0.42, 0.3) * ltS2 * ltS2)); }\n' +
         'outgoingLight *= (1.0 - 0.5 * ltAil * (1.0 - uBlack)) * (1.0 + 0.18 * uVig);\n' +
         // (dead, it is dull all through: no light comes through it, and no highlight stands on it)
+        // (bone is not dulled so: bleached, it stands as bright as chalk does)
         'if (ltDead > 0.0) { float ltDl = dot(outgoingLight, vec3(0.3, 0.55, 0.15));\n' +
-        '  outgoingLight = mix(outgoingLight, mix(vec3(min(ltDl, 0.5)) * vec3(1.0, 0.97, 0.9), outgoingLight, 0.4) * 0.84, ltDead); }\n#include <opaque_fragment>')
+        '  outgoingLight = mix(outgoingLight, mix(vec3(min(ltDl, 0.5)) * vec3(1.0, 0.97, 0.9), outgoingLight, 0.4) * 0.84, ltDead * (1.0 - uDeadB)); }\n#include <opaque_fragment>')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' +
         // (by the way the surface itself faces, not by what is drawn on it: a film has no grain)
         'if (uXray > 0.0) { float ltE = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));\n' +

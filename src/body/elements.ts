@@ -22,6 +22,34 @@ export interface Extra {
   dispose(): void;
 }
 
+/**
+ * What a body's hairs and arms are being made to do just now, over and above how they sway of themselves. They are
+ * muscle: this is taken up in under a second, where growing takes many. The body sets it; each hair and arm comes to it.
+ */
+export interface Urge {
+  /** how hard they reach: 1 as long and as straight as they go, -1 drawn in short and tight, 0 as they are at rest */
+  out: number;
+  /** how far they are pointed at `to`, 0 to 1. Those on the far side of the body from it can only lean */
+  aim: number;
+  /** the place in the room they are pointed at */
+  to: THREE.Vector3;
+  /** how far they are waved from side to side, 0 to 1 */
+  wave: number;
+}
+export const atRest = (): Urge => ({ out: 0, aim: 0, to: new THREE.Vector3(), wave: 0 });
+
+/** what an urge has come to in one set of hairs or arms: it is quicker to draw in than to reach */
+export function urged(urge: Urge | undefined) {
+  const now = { out: 0, aim: 0, wave: 0, step(dt: number) {
+    if (!urge) return;
+    const k = (secs: number) => (dt > 0 ? 1 - Math.exp(-dt / secs) : 0);
+    now.out += (Math.min(1, Math.max(-1, urge.out)) - now.out) * k(urge.out < now.out ? 0.22 : 0.5);
+    now.aim += (Math.min(1, Math.max(0, urge.aim)) - now.aim) * k(0.5);
+    now.wave += (Math.min(1, Math.max(0, urge.wave)) - now.wave) * k(0.4);
+  } };
+  return now;
+}
+
 /** grown toward what is wanted, over some seconds */
 export const toward = (now: number, want: number, dt: number) => now + (Math.max(0.05, Math.min(1, want)) - now) * (1 - Math.exp(-dt / 2.5));
 
@@ -140,6 +168,8 @@ export function growNuclei(skin: Skin, spots: number[], colour: number, size: nu
 const RINGS = 8, SIDES = 5;
 
 export interface Hairs {
+  /** what the body is making them do just now */
+  urge?: Urge;
   /** the colour at the tip, where it differs from the root */
   tip?: number;
   /** how thick, as a part of the length: fine for cilia, fat for the fingers of a mantle */
@@ -219,6 +249,8 @@ export function growCilia(skin: Skin, spots: number[], colour: number, length: n
   const was = new Float32Array(n * 3), flow = new Float32Array(n * 3), R = new THREE.Vector3(), F = new THREE.Vector3(), G = new THREE.Vector3();
   // (a thread gives to the water far more than a hair that stands, and a fat finger hardly at all)
   const gives = hang > 0 ? 6.5 : fat >= 0.09 ? 1.3 : 2.6;
+  // what the body is making them do: reach, point, wave (a thread that hangs is too slack to do much of any)
+  const urge = o.urge, will = urged(urge), T = new THREE.Vector3(), X = new THREE.Vector3(), A = new THREE.Vector3(), slack = hang > 0 ? 0.3 : 1;
   let g = 1, known = false;
   const self: Extra = {
     mesh, grow: 1,
@@ -234,9 +266,25 @@ export function growCilia(skin: Skin, spots: number[], colour: number, length: n
       G.set(0, -1, 0).transformDirection(inv).multiplyScalar(0.55);
       G.y -= 0.45;
       const take = dt > 0 ? 1 - Math.exp(-dt / 0.5) : 0;
+      will.step(dt);
+      // Reaching, a hair is longer and thinner and nearly straight; drawn in, short, fat and curled over. What is in it has nowhere else to go.
+      const out = will.out * slack, unbent = out > 0 ? 1 - 0.75 * out : 1 - 0.9 * out;
+      const aimed = will.aim * slack > 0.01 && !!urge, waved = will.wave * slack;
+      if (urge && (aimed || waved > 0.01)) {
+        T.copy(urge.to).applyMatrix4(inv);
+        // (they are waved across the way to it, and level with the room's floor)
+        X.set(0, 1, 0).transformDirection(inv).cross(A.copy(T).normalize());
+        if (X.lengthSq() < 1e-6) X.set(1, 0, 0); else X.normalize();
+      }
       for (let f = 0; f < n; f++) {
-        const v = spots[f] * 3, len = long[f] * (0.25 + 0.75 * g);
+        const v = spots[f] * 3;
         N.set(sn[v], sn[v + 1], sn[v + 2]).normalize();
+        // (how far this one stands toward the place they are pointed at, 0 with the body between them to 1; and so how
+        // far it can be pointed, and how far it reaches: it is the side of the body toward the place that reaches for it)
+        const faces = aimed ? Math.min(1, Math.max(0, 0.5 + 0.7 * A.set(T.x - sp[v], T.y - sp[v + 1], T.z - sp[v + 2]).normalize().dot(N))) : 1;
+        const can = aimed ? will.aim * slack * (0.15 + 0.85 * faces) : 0;
+        const stretch = out > 0 ? 1 + 1.1 * out * (1 - will.aim * slack * (1 - faces)) : 1 + 0.5 * out, thin = 1 / Math.sqrt(stretch);
+        const len = long[f] * (0.25 + 0.75 * g) * stretch;
         // it bends in one plane: from straight out toward the side it leans to
         S.copy(lean[f]).addScaledVector(N, -lean[f].dot(N)).normalize();
         let swept = 0;
@@ -270,8 +318,11 @@ export function growCilia(skin: Skin, spots: number[], colour: number, length: n
         for (let i = 0; i < rings; i++) {
           const t = i / (rings - 1), at = sway - t * 2.4;
           // (it goes over quicker than it comes back, as a cilium does: a stroke, and a slower recovery)
-          const bend = (curl[f] + 0.55 * (Math.sin(at) + (heart ? 0.2 * Math.sin(2 * at + 0.9) : 0)) + 1.3 * swept) * t;
+          const bend = ((curl[f] + 0.55 * (Math.sin(at) + (heart ? 0.2 * Math.sin(2 * at + 0.9) : 0))) * unbent + 1.3 * swept) * t;
           D.copy(N).multiplyScalar(Math.cos(bend)).addScaledVector(S, Math.sin(bend));
+          // pointed: it leaves as it is rooted and is turned to the place along its length; and waved, across the way to it
+          if (can > 0) D.lerp(A.set(T.x - P.x, T.y - P.y, T.z - P.z).normalize(), can * Math.min(1, t * 1.6) * 0.85);
+          if (waved > 0.01) D.addScaledVector(X, waved * 0.7 * t * Math.sin(secs * 6.2 + phase[f] * 0.25 - t * 1.8));
           // a hanging thread leaves as it is rooted and is straight down by its end, swinging a little
           if (hang > 0) { D.multiplyScalar(1 - hang * Math.min(1, t * 2.2)).addScaledVector(G, hang * Math.min(1, t * 2.2)); D.x += 0.1 * hang * t * Math.sin(heart ? sway * 0.64 : secs * 0.7 + phase[f]); }
           // and it trails in the water going past it, more toward its end
@@ -280,9 +331,9 @@ export function growCilia(skin: Skin, spots: number[], colour: number, length: n
           D.normalize();
           if (i > 0) P.addScaledVector(D, step);
           E.crossVectors(D, W);
-          let r = len * fat * Math.pow(1 - t, taper) + len * 0.005;
+          let r = (len * fat * Math.pow(1 - t, taper) + len * 0.005) * thin / stretch;
           // a bead: the finger keeps its width, swells just short of its end, and closes
-          if (bead) r = len * fat * ((0.5 + 0.5 * (1 - t)) + 0.85 * Math.exp(-(((t - 0.88) / 0.075) ** 2))) * (i === rings - 1 ? 0.2 : 1);
+          if (bead) r = (len / stretch) * fat * thin * ((0.5 + 0.5 * (1 - t)) + 0.85 * Math.exp(-(((t - 0.88) / 0.075) ** 2))) * (i === rings - 1 ? 0.2 : 1);
           if (ringed && i > 0 && i < rings - 2) r *= i % 2 ? 1.2 : 0.86;
           for (let j = 0; j < SIDES; j++) {
             const a = (j / SIDES) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), o = ((f * rings + i) * SIDES + j) * 3;

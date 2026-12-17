@@ -25,6 +25,7 @@ const shown = (e: Entry): { r: string; at?: string } => {
       <p class="meta">Specimens</p>
       <h1>Bodies of the work</h1>
       <p class="lede">Each is a rigid skeleton with a soft body inside it, and each answers to something in the world as it is this hour. Choose any two, and see what happens when they meet in the Exhibition.</p>
+      <p class="face"><a class="second" href={`/specimens/${all.find((e) => e.data.inner !== 'none')!.id}/visitor`}>Or meet one face to face, and see what it makes of you</a></p>
     </header>
     <div class="gallery" id="gallery">
       {all.map((e) => (
@@ -36,7 +37,10 @@ const shown = (e: Entry): { r: string; at?: string } => {
             <p class="soft">{e.data.action}</p>
           </a>
           {e.data.inner !== 'none' && (
-            <button class="choose" type="button" data-choose={e.id} data-name={e.data.name} aria-pressed="false"><i aria-hidden="true"></i><span>Choose to meet</span></button>
+            <p class="under">
+              <button class="choose" type="button" data-choose={e.id} data-name={e.data.name} aria-pressed="false"><i aria-hidden="true"></i><span>Choose to meet</span></button>
+              <a class="choose" href={`/specimens/${e.id}/visitor`} title={`${e.data.name}, alone in its room, answering you`}>Face to face</a>
+            </p>
           )}
         </article>
       ))}
@@ -66,6 +70,10 @@ const shown = (e: Entry): { r: string; at?: string } => {
   .gallery .meta span { color: var(--paper); }
 
   /* choosing: a quiet pill under each, which fills when it is one of the two */
+  .face { margin: -0.4rem 0 0; }
+  .face .second { padding: 0.5rem 0; }
+  .under { margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .gallery a.choose { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0 1.05rem; text-decoration: none; }
   .choose { display: inline-flex; align-items: center; gap: 0.6rem; height: 38px; padding: 0 1.05rem 0 0.85rem; border: 1px solid var(--edge); border-radius: 999px; background: none; color: var(--soft); font: inherit; font-size: 0.84rem; cursor: pointer; transition: border-color 0.25s, color 0.25s, background 0.25s; }
   .choose i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid currentColor; transition: background 0.25s, border-color 0.25s, box-shadow 0.25s; }
   .choose:hover { border-color: var(--peach); color: var(--paper); }

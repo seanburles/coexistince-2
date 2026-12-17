@@ -35,7 +35,7 @@ into the working folder for you to commit. Nothing needs setting up to try it.
 | Where | What |
 |---|---|
 | `src/body/` | How a body is grown: the shell (sites on a sphere, a Voronoi lattice, a distance field, a mesh), the bone finish, tissue, strands, the soft inner bodies, and the smaller things that grow on them |
-| `src/stage/` | The room: lights and camera, one body on a stage, the encounter between two, and the bridge they build when they join |
+| `src/stage/` | The room: lights and camera, one body on a stage, the encounter between two, the outline of each one's bone that keeps them out of one another (`hull.ts`), and the bridge they build when they join |
 | `src/model/creature.ts` | The rules that turn a place's readings into a body, each with its reason in words, and the chance that settles what the readings leave open (`?seed=` has the same body again; 0 is the plain one) |
 | `src/model/individual.ts` | A named specimen grown for a visitor is one of its kind, and not the same one twice |
 | `src/signals/` | The sources, read on the server, and the invented levels made from them |
@@ -48,10 +48,14 @@ into the working folder for you to commit. Nothing needs setting up to try it.
 | `src/server/` | The dashboard's server side: who may come in (`auth.ts`), where bodies are kept (`store.ts`), the rules for a saved body and the writing of a specimen's file (`animals.ts`), and how a file reaches the repository (`publish.ts`, `github.ts`) |
 | `src/middleware.ts` | The door: everything under `/dashboard` and `/api/dashboard` needs a signed-in maker |
 | `src/signals/bind.ts`, `src/stage/bound.ts` | A body answering to a reading while it is shown: the rule, and the public pages' use of it |
+| `src/sound/` | The room's sound: which microphones are open in the world (`mics.ts`), playing one live and listening to it (`room.ts`), a sound as twelve bands of pitch (`bands.ts`), and a sound as the time it keeps and the note it holds (`tune.ts`) |
+| `src/stage/attune.ts` | What sound does to a body's health: a beat its heart falls in step with, a note that goes with its own, and noise that wears it down |
+| `src/body/signal.ts` | Colour that changes while you watch, as a squid's does: three sizes of colour spot and a sheen under them, and what is done with them (darkening, blanching, passing clouds, a warning face, flicker). Every soft material draws it, through `lit` |
+| `src/visitor/`, `src/stage/visitor.ts` | The visitor in front of the screen, read by a camera on their own device and kept as a few numbers (`state.ts`); and what a body does about them (see The visitor, below) |
 | `src/export/stl.ts` | The skeleton as a file for a printer, and the check that it is one closed piece |
 | `src/content/` | The named bodies and the About text, as files |
 | `src/data/places.json` | The twenty places, with a year of climate and their ground. Written by the scripts |
-| `scripts/` | `climate.mjs` (the year, from the Open-Meteo archive) then `land.mjs` (tree cover and greenness from NASA MODIS, height from the Copernicus model). Run by hand when places change. `maker.mjs` names a maker who may sign in |
+| `scripts/` | `climate.mjs` (the year, from the Open-Meteo archive) then `land.mjs` (tree cover and greenness from NASA MODIS, height from the Copernicus model). Run by hand when places change. `maker.mjs` names a maker who may sign in. `visitor.mjs` runs by itself before `dev` and `build` |
 
 Every public page carries a title, a description and a picture for wherever its link is shared (`src/layouts/Site.astro`): `public/og.jpg` for most, and a specimen's own still for its page. The addresses in those tags need the site's own address, which is `site` in `astro.config.mjs`: `SITE_URL` if it is set, or else the address Vercel gives the project. The mark in the browser tab is `public/favicon.svg` (with `favicon.ico` and `apple-touch-icon.png` drawn from it).
 
@@ -184,6 +188,12 @@ its longest side as long as asked. Beside it the page says whether it is one pie
 how large and how much material, and warns where its ribs would be under a millimetre thick.
 A body whose skeleton is not one closed piece cannot be published.
 
+Every skeleton is made with clear space round it. Its skin is drawn over a field of distances
+(`rasterise` in `src/body/shell.ts`), and where bone reached the edge of that field the skin was
+cut off there and left open: a hole in the print. The field is now sized by how wide each piece of
+bone is, and checks itself when it is made: if any bone lies on its outer layer it is made again
+with more air round it. So no body, of any build, is handed on with its skin cut off.
+
 ## What a body does
 
 The bodies are held to the six priorities of Montse's Visual DNA atlas. In the code:
@@ -219,13 +229,174 @@ While a body is still a balloon, the skeleton it is about to grow is already mar
 
 The nine later specimens (`src/content/specimens/lamiria.md` to `clipea.md`) are bodies the Creator made, one of each of its nine later builds, written down as specimens so that they can be met in the Exhibition. Their names are working names, each from the Latin for its rule, and are one line to change. Each answers to a reading of its own, read in the same two places as the first five's: the week's rain, the height of the sun (worked out from the hour, in `src/signals/sun.ts`), the water in the soil, cloud, wind, gusts, temperature, the length of the day, and the height of the tide. `drive()` in `src/signals/drive.ts` turns each into the body's own variable, and the archived hours in `src/signals/replays.ts` carry the real figures for them.
 
-One body can kill another (`draining` in `src/stage/rule.ts`). It is decided by the hour, as everything else is: where the one that takes is all but empty and the other has next to nothing to spare, or where a hunter's reach is nearly full out on a body that is nearly wholly slack, what is taken is not what can be spared. Left to themselves it comes to that about one such meeting in three; an archived hour that is played on purpose plays as the rule has it (try `/exhibition?pair=orilia-auliria&replay=dry-moon`, or `pair=lamiria-oniscia` for one that is nobody's intention). The body that is emptied dies (`Body.dead`): its colour goes out of it from where it was held, what is inside it dries and shrinks to half (`Body.girth`), what grows on it dies back, and what is left hangs, turns over, and goes down out of the light. Its bone never changes size. The other goes home swollen, stained through with the dead one's colour, and does not do it again for a quarter of an hour. Where the dead one lived, another of its kind begins from a bead.
+One body can kill another (`draining` in `src/stage/rule.ts`). It is decided by the hour, as everything else is: where the one that takes is all but empty and the other has next to nothing to spare, or where a hunter's reach is nearly full out on a body that is nearly wholly slack, what is taken is not what can be spared. Left to themselves it comes to that about one such meeting in three; an archived hour that is played on purpose plays as the rule has it (try `/exhibition?pair=orilia-auliria&replay=dry-moon`, or `pair=lamiria-oniscia` for one that is nobody's intention). The body that is emptied dies (`Body.dead`): its colour goes out of it from where it was held, what is inside it dries and shrinks to a third (`Body.girth`), and what grows on it dies back. Its bone never changes size or form: it is bleached, as dead coral is, chalk white with no sheen on it (`uDeadB` in `src/body/light.ts`). What is left stays where it died for two and a half minutes, turning very slowly, and gives nothing more; then it goes down out of the light. The other goes home swollen, stained through with the dead one's colour, and does not do it again for a quarter of an hour. Where the dead one lived, another of its kind begins from a bead.
+
+A body can also be worn down to that, over many meetings (`Encounter.life` in `src/stage/encounter.ts`). Each has so much to live on. What it gives costs it, and more where it was taken and not offered; what it takes in that it was short of makes it up again, and so, slowly, does being left alone (forty minutes for the whole of it). Two that give to one another keep one another going. Where it goes all one way, the one that only gives runs down: below three fifths it grows thin inside its bone, its colour poorer, what grows on it drawing back. And the meeting that asks more of it than it has left is a draining: the last is taken all the same, and it dies. The Exhibition says how much each has left to live on, and says so when a death came of this. How much each of these things counts is the work's own guess; with them, a body that is hunted lasts roughly ten to fifteen minutes, and one that gives willingly and is given nothing back, perhaps forty.
 
 Museum mode (`/exhibition?…&museum`, or the button) is a guided tour and explainer (the tour is in `src/pages/exhibition.astro`). It follows what the two bodies are doing and, for each thing worth seeing, turns to the light that shows it, says in a card what is happening and why with two or three figures, slows the room a little (`Stage.pace`) and brings the view in on the part that matters. While something passes between them it is the X-ray, so the particles are seen inside; afterwards the black light, which shows what was left in the one that took it; at rest it goes round the readings, the black light and the X-ray in turn. Leaving museum mode puts back the light, the pace and the view it found.
 
 The bodies are drawn to read as a photograph of something small and alive, not as a drawing of one. Four things do most of it. The room they reflect (`src/body/studio.ts`) is lit as a specimen is photographed: a broken soft lamp overhead, two bright strips behind for the edges, a few small hard lamps for the points of light on anything wet; the stage keeps it turned to the viewer and lets it sway, so those lights travel. Light from the lamps behind comes through whatever is thin, and no living part is one flat colour (`lit` in `src/body/light.ts`: `userData.thin`, `userData.vary`). Bone is deepest in colour where it began and palest at the edge it grew last, banded the way it grew, flushed with one other colour, damp in patches; and not every skeleton is bone-like: four finishes are wet (`slime`, `opal`, `gristle`, `roe` in `src/body/bone.ts`), which some bodies of a place wear by chance where its year allows. And it is all seen through a lens (`src/stage/lens.ts`): the far side of a body is a little out of focus, the corners fall off, and there is a fine grain. The levels are kept low on purpose: a white skeleton must never burn out, or its structure is lost (the glow pass lets in only true highlights).
 
-Nothing moves without something seen to move it (`src/stage/swim.ts`, `src/stage/encounter.ts`). A body swims by its soft parts: with each stroke, water leaves through the cells of its wall, its ports and its open ends, where the life inside can push it, and never from the bone. It turns in strokes too, and at each stroke water goes out sideways from an opening on either flank. When two meet, one that reaches with a strand, an arm, tendrils or a drop of gel first takes hold of the other's flank and brings it round, then lets go and reaches for the place it wants; a swarm cannot hold anything, and a hunter does not wait, so those two turn themselves.
+Nothing moves without something seen to move it (`src/stage/swim.ts`, `src/stage/encounter.ts`). A body swims by its soft parts: with each stroke, water leaves through the cells of its wall, its ports and its open ends, where the life inside can push it, and never from the bone. A push sends the body the way it is about to go, so the water leaves from where the body is, by the openings that face away from that, and goes that way (not by how the body happens to be drifting, and not from the place it is making for). It turns in strokes too, and at each stroke water goes out sideways from an opening on either flank. When two meet, one that reaches with a strand, an arm, tendrils or a drop of gel first takes hold of the other's flank and brings it round, then lets go and reaches for the place it wants; a swarm cannot hold anything, and a hunter does not wait, so those two turn themselves.
+
+Neither is ever inside the other (`src/stage/hull.ts`). Bone is hard. How far each one's bone stands out from its middle, in any direction, is found once from the bone itself; and however each is turned, the places they make for are kept as far apart as what each stands out toward the other, with a little water between. Where their own strokes bring them together all the same, they bump: each is put back clear, loses the speed it had toward the other, and what is soft in it pales and draws in where they met (`Body.stir`). It is the outline that is kept clear, so a horn of one is not let into the open mouth of the other: they meet a little early there, and never late. Hairs, arms and whatever one holds out to the other are soft, and may lie across it.
+
+## The visitor
+
+A body can answer whoever stands in front of it. There are two pages for it:
+
+- **Face to face**, `/specimens/<name>/visitor`: the public one. One animal alone in its room, one
+  button to turn the camera and the microphone on, another to turn the room's sound on, and a short
+  list of things to try, each of which lights while it is seen (or heard) to be done. With the
+  camera off the pointer is a hand. It is reached from each specimen's page
+  ("Meet it face to face"), from the pill under each card on the Specimens page, and from the line
+  under that page's heading.
+- **The visitor bench**, `/lab/visitor` (not linked from the public site, not indexed): the same
+  room with every dial, sliders that stand in for a visitor, what the camera found drawn over its
+  picture, and what the animal is making of it. `?arms=tentacle` (or `tendril`, `club`) gives the
+  animal arms it has not got, to try how arms answer.
+
+- **What is read.** Three models (MediaPipe's face, hand and whole-body landmarks) are run over the
+  camera's picture, in two workers, on the visitor's own device. The models (`public/visitor/*.task`)
+  and what runs them are served by this site, so turning the camera on asks nothing of anyone else. No
+  picture is kept or sent, nobody is told apart from anybody else, and no feeling is guessed at.
+  The microphone is asked for with the camera and listened to in the same way: only how loud the
+  room is, is worked out (in all, and in twelve bands of pitch), two hundred times a second, and
+  what came in is gone. No sound is kept or sent and no word is made out. Where no microphone is
+  given, the camera is used alone, and the page says why it would not come and what to do about it
+  (the computer is not letting the browser have it; it is blocked for the site; none was found);
+  where one is open and gives nothing at all, the page says that. Beside the picture are the
+  microphone's name, a line that moves with what it hears (the mark on it is the room's own hush),
+  and, where there is more than one, a list to choose from; the choice is remembered on that
+  device. A microphone that is some program's and not a real one (a loop from the computer's own
+  sound, a headset's that is not on) carries nothing from the room: given one of those while a real
+  one is there, the real one is taken instead.
+  It is asked for as it is, with nothing that tidies a voice for a telephone call: that tidying
+  takes a clap out as noise and turns a quiet voice up into a loud one. And nothing is measured
+  against a fixed loudness, which one microphone gives and another does not, but against the
+  room's own hush: a soft sound stands some decibels above it and goes on; a clap leaps far above
+  it in a few thousandths of a second and has died back within a twentieth, which a voice does not
+  (in a room that rings it is looked at again a fifth of a second on; and one loud enough to be cut
+  off at the top by the microphone is taken as it is). The bench says what it made of the last
+  thing that leapt up, and why.
+- **What is kept** (`src/visitor/state.ts`): somebody is there; how far off (by how far apart their
+  eyes are in the picture while their face is found, and by their shoulders and back when it is not,
+  which follows them across a room or with their back turned; the camera is taken to see 62 degrees
+  across, so it is an estimate); how fast they are coming; where they are; how much they are moving
+  and how long they have kept still; whether they are looking at the screen; a smile, a frown, an
+  open mouth, raised brows, shut eyes; how they hold themselves (arms up, arms out, back turned);
+  and up to two hands (where, how near, how fast, how open, and whether it is being waved: held
+  open and gone from side to side and back, at no great speed); and what is heard of them: how
+  loud, a sudden sound (a clap), and a soft sound that goes on (talking quietly). A depth camera in a gallery, or
+  anything else, can fill the same few numbers in, and a made model with motors in it can be sent them.
+- **What a body does** (`src/stage/visitor.ts`). It answers with the whole of itself, in the room,
+  swimming by its own strokes: a bold one comes up to the glass as the visitor comes near, a shy
+  one goes back into the dark and comes out again for somebody who keeps still or looks away.
+  Its hairs and arms are muscle, and it answers with those too (`Body.urge`): they reach out long
+  and straight, lean or point at a place, wave, and draw in tight, within a second.
+  - *Coming at it fast, or anything sudden* startles every body: its hairs snap in, its heart races
+    and it darts back into the dark. The bold are soon over it. Sudden is taken two ways: a hand
+    that is found going faster than `THROWN`, and how much of the picture has just changed
+    (`Visitor.burst`, from the picture itself, since a hand going fast is a blur and is not found).
+  - *A head tipped over*: it tips over the same way, and comes back up with them.
+  - *Turning right round* (a back turned, and then not): it turns right round too, once.
+  - *A fist*: it draws itself in tight for as long as the fist is held, and springs out as it opens.
+  - *A wave*: it waves back. It turns to the hand, the hairs and arms on that side of it go out
+    toward the hand and are waved, and it comes a little nearer.
+  - *A smile* makes it curious: its colours deepen, it comes well up to the glass, turns the place it
+    meets others with to the visitor, weaves from side to side to look, and puts its hairs out.
+  - *A frown* puts it on its guard: it draws its soft body and its hairs in and goes a long way
+    back (`Minded.drawn` goes past -1, to -2; the room's dark is let stand deeper for it, `stage.deep`).
+  - *Raised brows*: its hairs and arms go out as long and straight as they go, and its heart quickens.
+  - A hand moving over it stirs it there; an open mouth presses its soft body out through its bone
+    once; arms thrown up or out send a shy one back and bring a bold one to see.
+  - *A clap, or any sudden sound* startles it as a hand thrown about does. *Talking to it softly*
+    brings it a little nearer, with its hairs leant toward the visitor.
+- **Its inside answers too**, each kind in its own way (`Minded.fill` in `src/stage/visitor.ts`).
+  Whatever draws it out (raised brows, a smile, a wave, a soft voice, a sound swelling in the room)
+  fills it: a body of chambers is loaded until its bladders fill their shell and stand out through
+  its pores; a ferrofluid stands taller and sharper; a mantle's folds deepen and its lip flares; a
+  core swells; a body of strands sends its gel out to their tips. Whatever puts it down (a fright,
+  a frown, a fist) empties it again.
+- **A ferrofluid is played whatever is sounding** (`Soft.bands` in `src/body/soft.ts`,
+  `src/sound/bands.ts`): the room's sound where it has one, and else the visitor's own voice. The
+  sound is split into twelve bands of pitch and each spine stands by one of them, the low notes at
+  its foot and the high at its crown, up at once and back in a fifth of a second, as the bars of a
+  sound desk stand; and each spine is lit in its band's colour, red at the lowest round to blue.
+- **Its skin changes colour while you watch, as a squid's does** (`src/body/signal.ts`, drawn in
+  `lit`, so every soft part carries it: hairs, tendrils, tentacles and arms too; bone does not). It
+  is built as theirs is. Three sizes of colour spot, yellow, red and brown, each a sac of pigment
+  that muscle draws out into a disc in a fifth of a second: all opened, it is dark; all shut, it is
+  blanched. Under them a sheen made by clear plates and no pigment, which goes from gold through
+  green to blue as it is roused, over seconds, and bluer as the surface turns away. And what
+  cuttlefish do with them: bands of dark that travel over the body ("passing clouds"); a warning
+  face, blanched, with large dark spots ringed in pale; a flicker, each spot in its own time. A
+  fright blanches it and puts the warning face on; a frown or a fist darkens it; a smile brings the
+  sheen and slow bands; raised brows a flicker; a wave sends bands running toward the hand; a shy
+  body goes pale under a steady look from close by, and its colour comes back as they look away.
+  Which change goes with which thing is the work's own choice: the organs are the animal's. In the
+  Exhibition the two bodies show each other the same things (`src/stage/encounter.ts`): the one
+  that comes sends bands toward the other and reaches for it with its arms; a hunter comes dark,
+  and what it hunts goes pale and draws in; both flicker as they touch; the giver pales, and the
+  taker's sheen comes up where what it takes is good for it, or its warning face where it is not.
+- **The room's sound** (`src/sound/`). The room can be given the sound of a real place: a microphone
+  somebody has left open somewhere in the world, heard live, chosen from those that are sending now
+  (the Locus Sonus sound map; its keepers ask to be named wherever it is used, and the page names
+  them). Nothing is made here to stand in for a real sound, and the animal makes none: it answers
+  what it hears. Its hairs and arms stand out as the sound swells and settle as it dies away, and
+  at anything sudden (a bird, a splash) it pricks up and its heart quickens. No two microphones are
+  sent at the same loudness, so each is brought slowly to about the same, and nothing else is done
+  to it. The list of open microphones is asked for by this site's server (`/api/mics.json`), so a
+  visitor's browser goes to nobody else until they choose one; then it is connected to the server
+  that carries that microphone for as long as it plays, and the page says so. Nothing sounds until
+  the visitor asks for it.
+- **Sound and health** (`src/stage/attune.ts`, `src/sound/tune.ts`). What a body hears does it good
+  or harm: the room's sound where that is playing, and otherwise the visitor's microphone. Two
+  things are made out of the sound, on the device, and nothing else is kept of it: the time it
+  keeps, and the note it holds. There are three parts to what they do.
+  - *Time.* A sound that keeps time (a steady clapping, a drum, surf) is one whose sudden sounds
+    fall on themselves again a fixed part of a second on. A heart falls in step with a beat near its
+    own pace, or near a small whole number of beats to one of its own; it will go up to a sixth
+    faster or slower to do it (`Pulse.led`, `Pulse.behind` in `src/body/pulse.ts`). Then it beats on
+    the beat, its hairs dip at every beat, and the body does well: its colours deepen, its sheen
+    comes up, what grows on it grows. And claps that keep time are expected: after the first few it
+    no longer starts at them.
+  - *Noise.* Hard sudden sounds that keep no time and go on for ten seconds or so (banging,
+    shouting) are a strain: its heart races, it pales and draws in, and after most of a minute it
+    ails (`Body.ail`), and is some minutes getting over it. Hard is by how far a sound stands above
+    the hush of the place, so talking is not that; and one bang is a fright, not a strain. It is
+    made only of the visitor's own microphone.
+  - *Note.* Each body has a note of its own: the cycle of what it answers to, doubled up octave on
+    octave until it can be heard. The day comes to 194.18 cycles a second, the year to 136.10, the
+    moon's month to 210.42, the tide to 187.61 (`CYCLES`, `noteOf`). A held note in the sound that
+    is the same as that in any octave, or a fifth, a fourth or a third from it, goes with it and
+    does it good, and it fills; one a semitone or a tritone from it grates, and is a strain.
+  Either can be had without the other (`Attuned.by`; the bench has a chooser, and sliders that
+  stand in for a sound, so all of it can be tried with no microphone). The face-to-face page says
+  in a line what the sound is doing to the animal and what its note is, and lights "clap in time"
+  and "hum its note" when they are done. How true it is: that things which beat fall in step with
+  a beat near their own is so of living things, and that loud irregular noise harms animals in
+  water is measured; that keeping time does a body good is the work's own. The note is a
+  convention of artists and not biology (Hans Cousto's octaves of the day, year and month, 1978),
+  and which intervals go together is music's. For a body that answers to something with no cycle
+  of its own, the cycle is the work's choice: the day for wind, gusts, humidity, cloud and
+  temperature, the year for rain and water in the soil, and for earthquakes the Earth's own slowest
+  ring after one (about 54 minutes, which comes to 162.17).
+- **How bold it is** is its nerve, -1 to 1 (`nerveOf` in `src/stage/visitor.ts`), and no one thing
+  settles it: a leaning from its kind of inner body (a first guess); one from how it is built
+  (armour and spines for boldness, an open end and open ports for shyness); a hunter is bolder; its
+  maker's temper, where it has one, weighs most; and a throw of chance for each body, from its own
+  seed. The bench says what went into each.
+
+The bench is linked from the dashboard's bar. `scripts/visitor.mjs` copies what runs the models out of the `@mediapipe/tasks-vision` package
+into `public/visitor/wasm/` (not committed) before every `dev` and `build`.
+
+## The lens
+
+Every room is seen through a lens (`src/stage/lens.ts`). What is looked at is sharp; its far side
+goes soft; and the specks that hang in the water before and behind it are thrown out of focus into
+pale discs. `stage.soft` sets how shallow it is (0 sharp throughout, 1 as made, up to 2), and
+`stage.focus` keeps it on a place that moves. The bench has a slider for it.
 
 ## Data
 
@@ -238,6 +409,7 @@ Every source is free and needs no key. Only a place's latitude and longitude are
 | USGS | Earthquakes, world-wide and within 300 km of each place |
 | NASA MODIS (ORNL DAAC) and the Copernicus height model | Tree cover, greenness and relief about each place |
 | Natural Earth, 1:110m land (public domain) | The outline of the land on the Creator's map (`src/data/land.json`), drawn in the Equal Earth projection |
+| Locus Sonus sound map (`locusonus.org/soundmap`) | Which open microphones are sending now, and their live sound, for the face-to-face page. Asked for only when a visitor turns the sound on; nothing is sent to it |
 | Calculated | The moon |
 
 A gauge's reading is shown as observed, a model's value as modelled, the moon as calculated.
@@ -247,7 +419,10 @@ shown as simulated.
 ## Not here yet
 
 - Reordering the specimens from the dashboard (a new one stands last; `order` in its file is one line to change).
-- Temperament in the room: bold and shy so far decide hunting and what harms a body, not yet how it moves.
+- Temperament in the room: bold and shy decide hunting, what harms a body, and how it takes a visitor on the visitor bench; not yet how it moves in the Exhibition.
+- Sound is a first trial. The terms on which another site may play the Locus Sonus microphones could not be read (its page of terms came back empty), so its keepers should be asked before this is shown in public. Which sounds the animals answer, and how, is not settled: they follow how loud the sound is, in all and band by band, and nothing else about it. The clap and the soft voice have been tried with made sounds only (a burst of noise with a ringing tail, a voice-like tone in syllables), not yet with a real microphone in a real room; nor with the room's sound coming out of loudspeakers beside it, where the microphone is no longer asked to take the page's own sound out. Sound and health is built, in both forms, and is a first trial as well: every number in it is the work's own guess (how regular counts as keeping time, how far a heart will give, how hard and how long noise must be, how close a note must be, how much each does), and so is which cycle stands for wind, rain, cloud, soil and earthquakes. It has been tried with made sounds only (claps keeping time and not, a voice-like run of syllables soft and loud, held tones), not with a real microphone, and not with the room's live sound at all. A visitor is given no note to sing to: the page says how far off they are, and nothing is played. There is no live source yet for natural radio (the old NASA feed is gone), and none is imitated.
+- Colour change is a first trial too. Which change goes with which thing a visitor does, or with which part of a meeting, is the work's own guess and has not been agreed. The gel arms, drops and strands that pass between two bodies in the Exhibition do not carry it yet. It has been looked at on a few animals, not all.
+- The visitor in the Exhibition: only the face-to-face page and the bench answer a visitor; the Exhibition does not yet. Breathing is not read (a webcam cannot be trusted with it). How fast a hand counts as thrown, and what counts as a wave, are set by reckoning and have not been tried with many people.
 - A body's own size in the Exhibition (`scale` is written in its file and not yet used there).
 - River gauges. A river's flow is the river model's figure (GloFAS, by way of Open-Meteo) for a five-kilometre cell, at the stations for a named river and at the places for whichever river is nearest. No reading yet comes from a gauge standing in a river.
 - Moving about the map. Pins that lie on each other (Forest Park and the Willamette) are offered by name beside the one that was chosen, and every place is listed under the map.

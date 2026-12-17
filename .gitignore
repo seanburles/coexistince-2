@@ -31,3 +31,6 @@ studies/
 
 # what the dashboard keeps on a developer's machine: bodies being made, not yet published
 .data/
+
+# what runs the visitor models: copied from the package before each build (see scripts/visitor.mjs)
+public/visitor/wasm/

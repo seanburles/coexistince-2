@@ -1,0 +1,209 @@
+---
+// The visitor bench. A working page for trying how a body answers whoever stands in front of it: by a camera, or by
+// hand where there is none. Not part of the public site.
+import { getCollection } from 'astro:content';
+
+const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order).map((e) => ({
+  id: e.id, name: e.data.name, inner: e.data.inner, recipe: e.data.recipe, look: e.data.look, reading: e.data.reading,
+  // what its nerve is worked out from, besides the body itself: whether it hunts, and its maker's temper for it
+  hunts: e.data.hunts, bold: e.data.design?.temper.bold ?? null,
+}));
+// what is read of the visitor: its name here, what it means, and where it runs from and to
+const reads = [
+  ['present', 'there', 'somebody is in front of it', 0, 1],
+  ['near', 'near', 'far across the room … right up to the screen', 0, 1],
+  ['x', 'across', 'their left … their right', -1, 1],
+  ['y', 'height', 'low … high', -1, 1],
+  ['moving', 'moving', 'still … moving about', 0, 1],
+  ['burst', 'sudden', 'how much of the picture has just changed: above 0.55 gives it a start', 0, 1],
+  ['watching', 'watching', 'looking away or eyes shut … looking at it', 0, 1],
+  ['smile', 'smile', '', 0, 1],
+  ['frown', 'frown', '', 0, 1],
+  ['open', 'mouth open', '', 0, 1],
+  ['brows', 'brows up', '', 0, 1],
+  ['tilt', 'head tipped', 'to their left … to their right', -1, 1],
+] as const;
+const stance = [
+  ['arms', 'arms up', 'hanging … above their head'], ['wide', 'arms out', 'at their sides … spread wide'], ['turned', 'back turned', 'facing it … their back to it'],
+] as const;
+const hand = [
+  ['hx', 'across', -1, 1], ['hy', 'height', -1, 1], ['hnear', 'near', 0, 1], ['hspeed', 'speed', 0, 1], ['hopen', 'open', 0, 1], ['hwave', 'waving', 0, 1],
+] as const;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Visitor bench · COEXISTENCE</title>
+    <style>
+      :root { color-scheme: dark; --ink: #e9e3d6; --dim: #8f968f; --line: #2a3432; --ground: #151d1c; --mark: #c4694a; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: #000; color: var(--ink); }
+      body { font: 12px/1.4 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: 0.04em; display: grid; grid-template-columns: 1fr 320px; }
+      .room { position: relative; height: 100vh; overflow: hidden; }
+      canvas#bench { width: 100%; height: 100%; display: block; }
+      aside { background: var(--ground); border-left: 1px solid var(--line); padding: 18px 16px 40px; overflow-y: auto; height: 100vh; }
+      h1, h2 { font: inherit; text-transform: uppercase; margin: 0; }
+      h1 { color: var(--mark); margin-bottom: 14px; }
+      h2 { color: var(--ink); margin: 20px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+      p { margin: 6px 0; color: var(--dim); }
+      label { display: grid; grid-template-columns: 92px 1fr 38px; align-items: center; gap: 8px; padding: 3px 0; text-transform: uppercase; color: var(--dim); }
+      label.wide { grid-template-columns: 92px 1fr; }
+      label output { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+      input, select, button { font: inherit; color: var(--ink); background: #0c1211; border: 1px solid var(--line); padding: 5px 6px; width: 100%; min-width: 0; }
+      input:focus-visible, select:focus-visible, button:focus-visible { outline: 1px solid var(--mark); }
+      input[type='range'] { padding: 0; accent-color: var(--mark); }
+      input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--mark); }
+      input:disabled { opacity: 0.85; }
+      button { text-transform: uppercase; cursor: pointer; }
+      button:hover { border-color: var(--dim); }
+      button[aria-pressed='true'] { border-color: var(--mark); color: var(--mark); }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+      .seen { position: relative; aspect-ratio: 4 / 3; background: #0c1211; border: 1px solid var(--line); margin: 8px 0; overflow: hidden; }
+      .seen video, .seen canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+      .seen p { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 0 18px; margin: 0; }
+      .seen.on p { display: none; }
+      .mind { display: grid; gap: 4px; }
+      .mind div { display: grid; grid-template-columns: 92px 1fr 38px; gap: 8px; align-items: center; text-transform: uppercase; color: var(--dim); }
+      .mind i { display: block; height: 2px; background: var(--line); position: relative; }
+      .mind i b { position: absolute; top: -1px; height: 4px; background: var(--mark); }
+      .mind span { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+      .hand { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 1px solid var(--ink); border-radius: 50%; opacity: 0.55; pointer-events: none; }
+      #note { position: absolute; left: 18px; bottom: 16px; color: var(--dim); text-transform: uppercase; margin: 0; }
+      @media (max-width: 760px) {
+        body { grid-template-columns: 1fr; height: auto; }
+        .room { height: 56vh; }
+        aside { height: auto; border-left: 0; border-top: 1px solid var(--line); }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="room">
+      <canvas id="bench" aria-label="The animal, in its room. It comes toward the glass or goes back from it by what the visitor does."></canvas>
+      <div class="hand" id="hand-0" hidden></div>
+      <div class="hand" id="hand-1" hidden></div>
+      <p id="note">growing…</p>
+    </div>
+    <aside>
+      <h1>Visitor bench</h1>
+      <label class="wide">animal
+        <select id="who">{all.map((a) => <option value={a.id}>{a.name}</option>)}</select>
+      </label>
+      <label title="How bold it is with a visitor: -1 keeps as far off as it can, 1 comes right up to the glass">nerve
+        <input id="nerve" type="range" min="-1" max="1" step="0.05" /><output id="nerve-o"></output>
+      </label>
+      <p id="why"></p>
+      <label title="How shallow the lens is: 0 everything sharp, 1 as the room is made, 2 a closer and softer lens">lens
+        <input id="soft" type="range" min="0" max="2" step="0.05" value="1" /><output id="soft-o"></output>
+      </label>
+
+      <h2>The camera</h2>
+      <div class="seen" id="seen">
+        <video id="video" muted playsinline></video>
+        <canvas id="points" width="320" height="240"></canvas>
+        <p id="says">The camera is off. The sliders below stand in for a visitor.</p>
+      </div>
+      <div class="row">
+        <button id="camera" aria-pressed="false">turn camera on</button>
+        <button id="lunge" title="As somebody coming at the screen fast">come at it</button>
+      </div>
+      <p>The picture and the microphone are read on this device and thrown away. Nothing is kept or sent.</p>
+      <p id="rates"></p>
+
+      <h2>The visitor</h2>
+      {reads.map(([id, name, title, min, max]) => (
+        <label title={title || undefined}>{name}<input id={`v-${id}`} type="range" min={min} max={max} step="0.01" value={id === 'watching' ? 1 : 0} /><output id={`o-${id}`}></output></label>
+      ))}
+      <p id="metres"></p>
+
+      <h2>Their body</h2>
+      {stance.map(([id, name, title]) => (
+        <label title={title}>{name}<input id={`v-${id}`} type="range" min="0" max="1" step="0.01" value="0" /><output id={`o-${id}`}></output></label>
+      ))}
+
+      <h2>A hand</h2>
+      <label class="wide">held up<span><input id="v-hand" type="checkbox" /></span></label>
+      {hand.map(([id, name, min, max]) => (
+        <label>{name}<input id={`v-${id}`} type="range" min={min} max={max} step="0.01" value={id === 'hopen' ? 1 : id === 'hnear' ? 0.5 : 0} /><output id={`o-${id}`}></output></label>
+      ))}
+
+      <h2>What is heard of them</h2>
+      <label title="A clap, a shout: above 0.5 it starts">sudden sound<input id="v-sburst" type="range" min="0" max="1" step="0.01" value="0" /><output id="o-sburst"></output></label>
+      <label title="Talking quietly to it, or humming">soft sound<input id="v-ssoft" type="range" min="0" max="1" step="0.01" value="0" /><output id="o-ssoft"></output></label>
+      <label title="How regular the sound is: 0 it keeps no time, 1 it is as even as a clock. A steady clapping reads about 0.8">keeps time<input id="v-skeeps" type="range" min="0" max="1" step="0.01" value="0" /><output id="o-skeeps"></output></label>
+      <label title="How many beats a second it keeps, where it keeps time">beats a sec<input id="v-stempo" type="range" min="0.25" max="4" step="0.01" value="2" /><output id="o-stempo"></output></label>
+      <label title="A note is held in it, and how clear it is: a hum, a whistle, a string">held note<input id="v-sclear" type="range" min="0" max="1" step="0.01" value="0" /><output id="o-sclear"></output></label>
+      <label title="How far that note is from the animal's own, in hundredths of a semitone, with whole octaves taken out. 0 is its own; 100 a semitone; 500 a fourth or a fifth; 600 a tritone">off its note<input id="v-scents" type="range" min="-600" max="600" step="1" value="0" /><output id="o-scents"></output></label>
+      <label title="Hard sudden sounds, one after another: banging, shouting. It is a strain unless it keeps time">hard noise<input id="v-snoise" type="range" min="0" max="1" step="0.01" value="0" /><output id="o-snoise"></output></label>
+      <label class="wide" title="Which microphone listens. One that is some program's and not a real one is passed over, unless it is chosen here.">microphone
+        <select id="mics" disabled><option value="">the camera is off</option></select>
+      </label>
+      <p id="mic">With the camera on, these are read from the microphone.</p>
+      <p id="struck"></p>
+
+      <h2>The room's sound</h2>
+      <div class="row">
+        <button id="sound" aria-pressed="false">turn sound on</button>
+        <select id="air" aria-label="A live microphone">
+          <option value="">choose a microphone…</option>
+        </select>
+      </div>
+      <div class="mind">
+        <div>air<i><b id="m-air"></b></i><span id="t-air"></span></div>
+        <div>just now<i><b id="m-struck"></b></i><span id="t-struck"></span></div>
+        <div>swelling<i><b id="m-rise"></b></i><span id="t-rise"></span></div>
+        <div>all of it<i><b id="m-loud"></b></i><span id="t-loud"></span></div>
+      </div>
+      <p id="hears"></p>
+      <p>The room's air is a microphone left open somewhere in the world, live. The animal makes no sound. Its hairs stand out as the air swells, and it pricks up when "just now" passes 0.45.</p>
+
+      <h2>What sound does to it</h2>
+      <label class="wide" title="Which of the two is counted">counted
+        <select id="by">
+          <option value="both">the time it keeps, and its note</option>
+          <option value="time">only the time it keeps</option>
+          <option value="note">only its note</option>
+          <option value="neither">neither</option>
+        </select>
+      </label>
+      <div class="mind">
+        <div>in step<i><b id="m-instep"></b></i><span id="t-instep"></span></div>
+        <div>goes with<i><b id="m-chord"></b></i><span id="t-chord"></span></div>
+        <div>in tune<i><b id="m-intune"></b></i><span id="t-intune"></span></div>
+        <div>strain<i><b id="m-strain"></b></i><span id="t-strain"></span></div>
+        <div>worn<i><b id="m-worn"></b></i><span id="t-worn"></span></div>
+        <div>well<i><b id="m-well"></b></i><span id="t-well"></span></div>
+        <div>heart<i><b id="m-heart"></b></i><span id="t-heart"></span></div>
+      </div>
+      <p id="own-note"></p>
+      <p id="tuned"></p>
+      <p>It hears the room's sound where that is on, and otherwise the microphone (or, with the camera off, the five sliders above). In step: its heart beats on the sound's beat. Goes with: how well the held note goes with its own, from grating (left) to the same note (right). Strain: loud noise that keeps no time, or a note that grates. Worn: a strain that has gone on; it ails by it. Well: what all of that comes to, from suffering (left) to doing well (right). Heart: its beat, as it beats.</p>
+
+      <h2>The animal</h2>
+      <div class="mind">
+        <div>drawn<i><b id="m-drawn"></b></i><span id="t-drawn"></span></div>
+        <div>trust<i><b id="m-trust"></b></i><span id="t-trust"></span></div>
+        <div>fright<i><b id="m-fright"></b></i><span id="t-fright"></span></div>
+        <div>curious<i><b id="m-curious"></b></i><span id="t-curious"></span></div>
+        <div>reach<i><b id="m-reach"></b></i><span id="t-reach"></span></div>
+        <div>turning<i><b id="m-turning"></b></i><span id="t-turning"></span></div>
+        <div>inside<i><b id="m-fill"></b></i><span id="t-fill"></span></div>
+        <div>spots<i><b id="m-dark"></b></i><span id="t-dark"></span></div>
+        <div>bands<i><b id="m-cloud"></b></i><span id="t-cloud"></span></div>
+        <div>warning<i><b id="m-warn"></b></i><span id="t-warn"></span></div>
+        <div>sheen<i><b id="m-sheen"></b></i><span id="t-sheen"></span></div>
+        <div>flicker<i><b id="m-flicker"></b></i><span id="t-flicker"></span></div>
+      </div>
+      <p>Drawn: toward the glass (right) or back into the dark (left); a frown or a fright takes it past -1, to -2. Trust: what a shy one comes to have in somebody who keeps still or looks away. Curious: a smile. Reach: its hairs and arms out for them (right) or drawn in (left).</p>
+      <p>Inside: how far its inner body is filled out for them (right) or emptied and drawn in (left). Chambers load and stand out through their pores; a ferrofluid stands taller; a mantle's lip flares; strands send their gel to their tips. The last five are its skin, which changes as a squid's does, hairs and arms included. Spots: opened dark (right) or shut and blanched (left). Bands: dark passing over it toward whoever it answers. Warning: blanched, with large dark spots ringed in pale. Sheen: gold a little roused, blue fully. Flicker: each spot in its own time.</p>
+      <p>It starts at "sudden" above 0.55 (how much of the picture just changed), or a hand found going faster than 0.7, unless the hand is plainly waving. A slow wave reads about 0.3.</p>
+      <p>Turning: take "back turned" up past 0.6 and down again within three seconds, as somebody turning right round, and it turns right round too. A hand held up with "open" near 0 is a fist: it draws in, and springs out as the hand opens.</p>
+    </aside>
+    <script type="application/json" id="all" set:html={JSON.stringify(all).replace(/</g, '\\u003c')}></script>
+    <script>
+      import '../../lab/visitor.ts';
+    </script>
+  </body>
+</html>

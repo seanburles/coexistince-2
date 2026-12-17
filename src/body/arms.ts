@@ -16,7 +16,7 @@
 
 import * as THREE from 'three';
 import type { Skin } from './tissue';
-import { cup, lateAt, toward, type Extra } from './elements';
+import { cup, lateAt, toward, urged, type Extra, type Urge } from './elements';
 import { rng } from './rng';
 import { LIGHT, lit, patch, TOUCH } from './light';
 import type { Pulse } from './pulse';
@@ -37,6 +37,8 @@ export interface Arms {
   cups?: number;
   /** the heart of the body they are on */
   heart?: Pulse;
+  /** what the body is making them do just now: reach, point, wave */
+  urge?: Urge;
 }
 
 // how each kind is built: rings along it and sides round it; how far it gives to the water going past; how much light it gives
@@ -160,6 +162,8 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
   // one arm, ring by ring, as it stands this frame: where its middle is, the two ways across it, and how wide it is. Its cups are set by these
   const mid = new Float32Array(rings * 3), across = new Float32Array(rings * 3), under = new Float32Array(rings * 3), girth = new Float32Array(rings);
   const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), sc = new THREE.Vector3(), m = new THREE.Matrix4();
+  // what the body is making them do, as they have come to it
+  const urge = o.urge, will = urged(urge), T = new THREE.Vector3(), X = new THREE.Vector3(), Aim = new THREE.Vector3();
   let g = 1, known = false, next = 0;
   const self: Extra = {
     mesh: group, grow: 1,
@@ -174,12 +178,26 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
       // the floor of the room, as this body has it just now: a tendril sinks toward it a little along its length
       G.set(0, -1, 0).transformDirection(inv);
       const take = dt > 0 ? 1 - Math.exp(-dt / 0.5) : 0;
+      will.step(dt);
+      // Reaching, an arm is longer, thinner and uncurled; drawn in, short, fat and coiled up tight
+      const out = will.out, unbent = out > 0 ? 1 - 0.8 * out : 1 - 0.7 * out;
+      const aimed = will.aim > 0.01 && !!urge, waved = will.wave;
+      if (urge && (aimed || waved > 0.01)) {
+        T.copy(urge.to).applyMatrix4(inv);
+        X.set(0, 1, 0).transformDirection(inv).cross(Aim.copy(T).normalize());
+        if (X.lengthSq() < 1e-6) X.set(1, 0, 0); else X.normalize();
+      }
       next = 0;
       for (let f = 0; f < n; f++) {
         const v = spots[f] * 3;
-        // (drawn in it is short, and fatter for it; and it comes out of nothing, never all at once)
-        const len = long[f] * (0.1 + 0.9 * g), root = fat[f] * (1.3 - 0.3 * g) * Math.min(1, g * 20);
         N.set(sn[v], sn[v + 1], sn[v + 2]).normalize();
+        // (how far this one stands toward the place they are pointed at, 0 with the body between them to 1; and so how
+        // far it can be pointed, and how far it reaches: it is the side of the body toward the place that reaches for it)
+        const faces = aimed ? Math.min(1, Math.max(0, 0.5 + 0.7 * Aim.set(T.x - sp[v], T.y - sp[v + 1], T.z - sp[v + 2]).normalize().dot(N))) : 1;
+        const can = aimed ? will.aim * (0.3 + 0.7 * faces) : 0;
+        const stretch = out > 0 ? 1 + 0.6 * out * (1 - 0.8 * will.aim * (1 - faces)) : 1 + 0.55 * out;
+        // (drawn in it is short, and fatter for it; and it comes out of nothing, never all at once)
+        const len = long[f] * (0.1 + 0.9 * g) * stretch, root = (fat[f] * (1.3 - 0.3 * g) * Math.min(1, g * 20)) / Math.sqrt(stretch);
         // it bends in one plane first: from straight out toward the side it leans to
         S.copy(lean[f]).addScaledVector(N, -lean[f].dot(N)).normalize();
         let swept = 0;
@@ -214,19 +232,22 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
         for (let i = 0; i < rings; i++) {
           const t = i / (rings - 1);
           let bend: number, side = 0;
-          if (kind === 'club') bend = (curl[f] + 0.55 * Math.sin(beat - t * 2.4) + 1.3 * swept) * t;
+          if (kind === 'club') bend = ((curl[f] + 0.55 * Math.sin(beat - t * 2.4)) * unbent + 1.3 * swept) * t;
           else if (kind === 'tentacle') {
             // It leaves the body nearly straight, and its end is curled in on itself: tighter drawn in, looser reaching
             // out. It works slowly, and a wave passes down it
-            bend = curl[f] * 0.5 * t + coil[f] * (1.25 - 0.4 * g + 0.2 * Math.sin(beat * 0.4)) * Math.pow(t, 2.3) + 0.26 * Math.sin(beat * 0.7 - t * 3.2) * t + 1.1 * swept * t;
+            bend = (curl[f] * 0.5 * t + coil[f] * (1.25 - 0.4 * g + 0.2 * Math.sin(beat * 0.4)) * Math.pow(t, 2.3)) * unbent + 0.26 * Math.sin(beat * 0.7 - t * 3.2) * t + 1.1 * swept * t;
             side = 0.2 * Math.sin(beat * 0.33 + phase[f] - t * 2.1) * t;
           } else {
             // a tendril has no stiffness to speak of: slow waves pass down it, two ways at once
-            bend = curl[f] * 0.45 * t + 0.6 * Math.sin(beat * 0.5 - t * 5.5) * (0.2 + 0.8 * t) + 1.3 * swept * t;
+            bend = (curl[f] * 0.45 * t + 0.6 * Math.sin(beat * 0.5 - t * 5.5) * (0.2 + 0.8 * t)) * (0.35 + 0.65 * unbent) + 1.3 * swept * t;
             side = 0.5 * Math.sin(beat * 0.37 + phase[f] * 1.3 - t * 4.3) * t;
           }
           D.copy(N).multiplyScalar(Math.cos(bend)).addScaledVector(S, Math.sin(bend)).addScaledVector(W, side);
-          if (kind === 'tendril') { const h = 0.3 * Math.min(1, t * 1.5); D.multiplyScalar(1 - h).addScaledVector(G, h); }
+          if (kind === 'tendril') { const h = 0.3 * Math.min(1, t * 1.5) * (1 - 0.8 * can); D.multiplyScalar(1 - h).addScaledVector(G, h); }
+          // pointed: it leaves as it is rooted and is turned to the place along its length; and waved, across the way to it
+          if (can > 0) D.lerp(Aim.set(T.x - P.x, T.y - P.y, T.z - P.z).normalize(), can * Math.min(1, t * 1.5) * 0.9);
+          if (waved > 0.01) D.addScaledVector(X, waved * 0.75 * t * Math.sin(secs * 5.6 + phase[f] * 0.2 - t * 2.2));
           // and it trails in the water going past it, more toward its end
           D.addScaledVector(F, Math.min(1, t * 1.6));
           if (D.lengthSq() < 1e-6) D.copy(N);
