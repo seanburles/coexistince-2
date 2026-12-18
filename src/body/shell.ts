@@ -71,6 +71,14 @@ export interface Form {
   swirl?: number;
   /** it holds what the ball it was made from held, whatever it is drawn into. (A body with limbs, beads, a waist or a swollen side always does; one made by hand does from the first, so that its first limb or bead changes nothing else)  */
   even?: boolean;
+  /**
+   * Another body to stand in for the ball: how far its wall stands from its middle, every way from it (so it must be
+   * a body whose whole wall can be seen from its middle). `r` is `w` by `h` figures, laid out as a chart of the world
+   * is: across, the way round its long axis, from -π to π by atan2(z, x), the last column coming round to the first;
+   * down, from its far end (+y) to its near one, the first row and the last being the two ends themselves. About 1 on
+   * the whole. Everything else of the form is laid over it, as it is over the ball; left out, it is the ball.
+   */
+  cast?: { w: number; h: number; r: Float32Array };
 }
 
 export interface Recipe {
@@ -171,6 +179,12 @@ export interface Recipe {
    * no sail, port or strut. Left out, it is made as bodies always were, one run of chances through all of it.
    */
   steady?: boolean;
+  /**
+   * Openings cut clean through the wall once it is laid, whatever it is built of: each a rounded hollow, given by its
+   * middle and its three half-widths in the body's own space. Inside one there is no bone. What a cut leaves joined to
+   * nothing is dropped with the other crumbs.
+   */
+  carve?: { at: [number, number, number]; r: [number, number, number] }[];
   form: Form;
   /** how finely the field is sampled along the body's longest side */
   res: number;
@@ -277,12 +291,21 @@ export function former(form: Form, seed: number) {
   const sharp = form.armSharp ?? 6;
   // the side it is swollen on, where it is lopsided: somewhere round its middle
   const heavy = (() => { const pick = rng(seed + 613), a = pick() * 6.283; return new THREE.Vector3(Math.cos(a), 0.5 * (pick() - 0.5), Math.sin(a)).normalize(); })();
+  // another body standing in for the ball (see `Form.cast`): how far its wall stands, this way from its middle
+  const cast = form.cast, chart = cast ? (d: THREE.Vector3) => {
+    const { w, h, r } = cast;
+    const u = (Math.atan2(d.z, d.x) / 6.283185307 + 0.5) * w, v = (Math.acos(Math.max(-1, Math.min(1, d.y))) / Math.PI) * (h - 1);
+    const x0 = Math.floor(u), fx = u - x0, y0 = Math.min(h - 2, Math.floor(v)), fy = v - y0;
+    const a = ((x0 % w) + w) % w, b = (a + 1) % w, i = y0 * w, j = i + w;
+    return (r[i + a] * (1 - fx) + r[i + b] * fx) * (1 - fy) + (r[j + a] * (1 - fx) + r[j + b] * fx) * fy;
+  } : null;
   const plain = (d: THREE.Vector3) => {
     const az = Math.atan2(d.z, d.x);
     const band = Math.pow(Math.max(0, 1 - d.y * d.y), 0.6);
     const uneven = 0.72 + 0.28 * noise3(Math.cos(az) * 1.3 + 7, Math.sin(az) * 1.3 + 7, 0.5, seed);
     const lobe = form.lobes > 0 ? Math.cos(form.lobes * az + phase + d.y * wind) * band * uneven : 0;
     let r = 1 + form.fold * lobe + form.bump * noise3(d.x * 1.6 + 11, d.y * 1.6 + 11, d.z * 1.6 + 11, seed + 1);
+    if (chart) r *= chart(d);
     if (form.waist) { const t = (d.y - (form.waistAt ?? 0)) / 0.36; r *= 1 - form.waist * Math.exp(-t * t); }
     if (form.dimple) r *= 1 - form.dimple * Math.pow(Math.abs(d.y), 2.5);
     if (form.drum) { const e = 2 + 4 * form.drum; r *= Math.pow(Math.pow(Math.max(0, 1 - d.y * d.y), e / 2) + Math.pow(Math.abs(d.y), e), -1 / e); }
@@ -298,7 +321,7 @@ export function former(form: Form, seed: number) {
   };
   // (a body drawn into limbs or beads holds about as much as the ball it was made from, and never reaches out of the room)
   let fit = 1;
-  if (form.even || form.waist || form.bead || form.dimple || form.lop || limbs.length) {
+  if (form.even || form.waist || form.bead || form.dimple || form.lop || limbs.length || chart) {
     const d = new THREE.Vector3();
     let cube = 0, most = 0;
     for (let i = 0; i < 500; i++) {
@@ -1601,6 +1624,24 @@ function rasterise(all: Line[], R: Recipe, spare = 0): Field {
   }
 
   for (let i = 0; i < S.length; i++) S[i] = S[i] > 0 ? Math.min(far, -blend * Math.log(S[i])) : far;
+  // Openings (see `Recipe.carve`). Inside one the field is made air, by as much as the point is inside it; so its
+  // edge is cut as round as the hollow is, and the skin still closes over what is left.
+  for (const c of R.carve ?? []) {
+    const [cx, cy, cz] = c.at, [rx, ry, rz] = c.r, least = Math.min(rx, ry, rz);
+    const ix0 = Math.max(0, Math.floor((cx - rx - ox) / h) - 1), ix1 = Math.min(nx - 1, Math.ceil((cx + rx - ox) / h) + 1);
+    const iy0 = Math.max(0, Math.floor((cy - ry - oy) / h) - 1), iy1 = Math.min(ny - 1, Math.ceil((cy + ry - oy) / h) + 1);
+    const iz0 = Math.max(0, Math.floor((cz - rz - oz) / h) - 1), iz1 = Math.min(nz - 1, Math.ceil((cz + rz - oz) / h) + 1);
+    for (let z = iz0; z <= iz1; z++) {
+      const qz = (oz + z * h - cz) / rz;
+      for (let y = iy0; y <= iy1; y++) {
+        const qy = (oy + y * h - cy) / ry;
+        for (let x = ix0, g = ix0 + y * nx + z * sxy; x <= ix1; x++, g++) {
+          const qx = (ox + x * h - cx) / rx, inside = (1 - Math.sqrt(qx * qx + qy * qy + qz * qz)) * least;
+          if (inside > S[g]) S[g] = Math.min(far, inside);
+        }
+      }
+    }
+  }
   // And it is made sure of: if there is bone anywhere on the outside of the field after all (many pieces lying over
   // one another swell a little past any one of them), the field is made again with more air round it. No body is
   // ever handed on with its skin cut off at the edge.
