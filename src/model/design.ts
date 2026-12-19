@@ -10,7 +10,8 @@
 
 import type { ArmKind } from '../body/arms';
 import type { FinishName } from '../body/bone';
-import type { Inner } from '../stage/stage';
+import type { By, Inner } from '../stage/stage';
+import type { AttrId, GrowthKey } from './layers';
 
 /** How much of each character the skeleton is given, 0 to 1. At 0 it is as its place and chance made it; more is more of the one thing, by degrees. */
 export interface Push {
@@ -49,7 +50,42 @@ export interface Nudge {
   open: number;
   /** how heavy its ribs are */
   thick: number;
+  /** how tall it stands against its width, and how broad against its height */
+  height?: number;
+  width?: number;
+  /** fewer spines or more than its reading left it; straighter or more turned; its colours dustier or fuller */
+  spines?: number;
+  lean?: number;
+  depth?: number;
 }
+
+/** The surface of its skeleton, by hand: each from -1 to 1 about what its finish is. At 0 the finish is left as it is. */
+export interface Surface {
+  /** matte to polished, evenly all over */
+  polish: number;
+  /** solid to clear */
+  clear: number;
+  /** clean to slimed: beads of slime standing on it */
+  slime: number;
+  /** dry to wet: wet in patches and at its edges */
+  wet: number;
+  /** ivory to coloured */
+  colour: number;
+}
+
+/**
+ * A reading given to one attribute of the body (see layers.ts): which reading, and its weight, -1 to 1. With a weight
+ * of nothing, or `from` left empty, no reading moves the attribute at all. An attribute with no tie is moved by its
+ * place's own rule.
+ */
+export interface Tie { attr: AttrId; from: string; much: number }
+
+/**
+ * One kind of thing that grows on it, by hand: taken away altogether; fewer or more of it and shorter or longer, each
+ * from -1 to 1 and neither moving the other; and what it grows by while it is shown ('always': it is always full grown).
+ * (How many hairs, vines and threads there are is `Grow.hairs`, `Grow.vines` and `Grow.threads`, from before this.)
+ */
+export interface Growth { off?: boolean; many?: number; long?: number; by?: By | 'always' }
 
 /** What reaches out from its soft body, by hand: each from -1 (none of what its place gave) through 0 (as given) to 1 (far more). Arms are added only: 0 to 1. */
 export interface Grow {
@@ -91,6 +127,12 @@ export interface Hand {
   arm?: ArmKind | null;
   /** its shape and its wall, by name, with no throw for either. Left out: as its place threw */
   pick?: { shape?: string; wall?: string };
+  /** readings given to its attributes by hand, in place of its place's own rules */
+  ties?: Tie[];
+  surface?: Partial<Surface>;
+  /** the hue its bone takes, degrees round the wheel; null or left out, the colour its finish takes */
+  boneHue?: number | null;
+  growths?: Partial<Record<GrowthKey, Growth>>;
 }
 
 export interface Design extends Hand {
@@ -104,6 +146,9 @@ export interface Design extends Hand {
   bone: FinishName | null;
   hue: number | null;
   temper: Temper;
+  ties: Tie[];
+  surface: Surface;
+  growths: Partial<Record<GrowthKey, Growth>>;
   /** what its body swells and shrinks by, and what its hairs, vines and threads reach out by. Null: nothing */
   mass: Bind | null;
   reach: Bind | null;
@@ -133,7 +178,7 @@ export const NUDGES: { key: keyof Nudge; name: string; less: string; more: strin
   { key: 'size', name: 'Size', less: 'Smaller', more: 'Larger' },
   { key: 'folds', name: 'Folds', less: 'Smooth', more: 'Folded' },
   { key: 'open', name: 'Openness', less: 'Closed', more: 'Open' },
-  { key: 'thick', name: 'Ribs', less: 'Fine', more: 'Heavy' },
+  { key: 'thick', name: 'Thickness', less: 'Fine ribs', more: 'Heavy ribs' },
 ];
 
 /** The shapes and walls that may be named, with a word for each. A kind of inner body has only some of them: see `Creature.shapes`. */
@@ -145,7 +190,8 @@ export const SHAPES: Record<string, string> = {
 export const WALLS: Record<string, string> = { net: 'Net', urchin: 'Needles', hooped: 'Hoops', slatted: 'Slats', plated: 'Plates', scaled: 'Scales', banded: 'Bands', winged: 'Sails', bladed: 'Blades' };
 
 const PUSH0: Push = { shell: 0, twist: 0, long: 0, flat: 0, bulbs: 0, limbs: 0, spiky: 0, thorny: 0, lacy: 0, armour: 0, finned: 0 };
-const NUDGE0: Nudge = { size: 0, folds: 0, open: 0, thick: 0 };
+const NUDGE0: Nudge = { size: 0, folds: 0, open: 0, thick: 0, height: 0, width: 0, spines: 0, lean: 0, depth: 0 };
+export const SURFACE0: Surface = { polish: 0, clear: 0, slime: 0, wet: 0, colour: 0 };
 const GROW0: Grow = { hairs: 0, vines: 0, threads: 0, arms: 0, armLong: 0, armThick: 0 };
 /** What its place may have given it, of which a maker asks for more or fewer. */
 export const GROWS: { key: 'hairs' | 'vines' | 'threads'; name: string; less: string; more: string; one: string; many: string }[] = [
@@ -169,6 +215,8 @@ export const ARM_OF: Record<Inner, ArmKind> = { chambers: 'tentacle', strands: '
 /** A design read from where it was kept, with whatever it was kept without (it may be older than a push) at nothing. */
 export const whole = (d: Design): Design => ({
   ...d, push: { ...PUSH0, ...d.push }, nudge: { ...NUDGE0, ...d.nudge }, grow: { ...GROW0, ...d.grow },
+  // (a body kept before readings could be given to its attributes has none given, no surface moved, and all that grew on it)
+  ties: d.ties ?? [], surface: { ...SURFACE0, ...d.surface }, growths: d.growths ?? {},
   // (a body kept before arms had kinds had clubs, whatever its life: it keeps them)
   arm: d.arm === undefined ? ((d.grow?.arms ?? 0) > 0 ? 'club' : null) : d.arm,
 });
@@ -180,9 +228,12 @@ export const plain = (place: string, turn: number): Design => ({
   grow: { ...GROW0 },
   inner: null, bone: null, hue: null, arm: null,
   temper: { bold: 0, hardy: 0 },
+  ties: [], surface: { ...SURFACE0 }, growths: {},
   mass: null, reach: null,
 });
 
 /** true where the maker has asked anything of the body's making at all */
 export const asked = (h: Hand | null | undefined): boolean =>
-  !!h && (Object.values(h.push ?? {}).some((v) => (v ?? 0) > 0) || Object.values(h.nudge ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || !!h.inner || !!h.bone || typeof h.hue === 'number' || Object.values(h.grow ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || !!h.pick?.shape || !!h.pick?.wall);
+  !!h && (Object.values(h.push ?? {}).some((v) => (v ?? 0) > 0) || Object.values(h.nudge ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || !!h.inner || !!h.bone || typeof h.hue === 'number' || Object.values(h.grow ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || !!h.pick?.shape || !!h.pick?.wall
+    || (h.ties?.length ?? 0) > 0 || Object.values(h.surface ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || typeof h.boneHue === 'number'
+    || Object.values(h.growths ?? {}).some((g) => !!g && (g.off || Math.abs(g.many ?? 0) > 0.02 || Math.abs(g.long ?? 0) > 0.02 || !!g.by)));

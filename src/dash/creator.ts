@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import { createStage, growBody, type Body, type Inner, type Levels, type Look, type Stage } from '../stage/stage';
 import { creature, hueName, levelsAt, type Creature, type Place, type Weather } from '../model/creature';
-import { plain, whole, ARM_OF, ARMS, GROWS, SHAPES, WALLS, type Bind, type Design, type Grow, type Nudge, type Push } from '../model/design';
+import { plain, whole, ARM_OF, ARMS, GROWS, SHAPES, WALLS, type Bind, type Design, type Grow, type Growth, type Nudge, type Push, type Surface } from '../model/design';
+import { ATTRS, CLOCKS, GROWS_BY, GROWTHS, LAYERS, SOURCES, source, stands as standsAt, usual, type Attr, type AttrId, type GrowthKey, type GrowthKind } from '../model/layers';
 import type { ArmKind } from '../body/arms';
 import { FINISHES } from '../body/bone';
 import { toLch } from '../body/colour';
@@ -329,6 +330,222 @@ function write(every = false) {
   for (const el of all<HTMLInputElement | HTMLTextAreaElement>('[data-word]')) el.value = words[el.dataset.word as WordKey];
 }
 
+// --- layers: what moves what. Every attribute of the body, the reading that moves it and how far (see model/layers.ts);
+// and each kind of thing that grows on it. The rows are built once and painted from what is asked ---
+// (what the page's own styles are keyed by, so that what is built here is styled as the rest of it is)
+const CID = [...$('layers').attributes].find((a) => a.name.startsWith('data-astro-cid-'))?.name;
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '', attrs: Record<string, string> = {}): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (CID) e.setAttribute(CID, '');
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+/** a weight that goes either way from its middle: its name, how far it is moved, its rail, and what its two ends are */
+function slider(name: string, less: string, more: string, label: string) {
+  const box = el('label', 'slide two'), row = el('span', 'row'), out = el('output'), ends = el('span', 'ends');
+  const input = el('input', '', '', { type: 'range', min: '-1', max: '1', step: '0.02', value: '0', 'data-design': '', 'aria-label': label });
+  const lo = el('span', '', less), hi = el('span', '', more);
+  row.append(el('b', '', name), out); ends.append(lo, hi);
+  box.append(row, input, ends);
+  return { box, input, out, lo, hi };
+}
+type Slider = ReturnType<typeof slider>;
+/** close to the middle is the middle: a figure is either moved or left alone */
+const near0 = (v: number) => (Math.abs(v) < 0.05 ? 0 : v);
+const signed = (v: number) => `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`;
+const pc = (x: number) => `${Math.round(x * 100)}%`;
+function setTwo(s: Slider, v: number, zero: string, less?: string, more?: string) {
+  s.input.value = String(v);
+  s.input.style.setProperty('--lo', `${50 + Math.min(0, v) * 50}%`); s.input.style.setProperty('--hi', `${50 + Math.max(0, v) * 50}%`);
+  s.out.textContent = Math.abs(v) < 0.03 ? zero : less && more ? `${v < 0 ? less : more} · ${Math.abs(v).toFixed(2)}` : signed(v);
+  s.out.classList.toggle('on', Math.abs(v) >= 0.03);
+}
+/** its place's own rule for an attribute, on the body as it is built now */
+const ownRule = (id: AttrId) => made?.drives.find((d) => d.attr === id)?.own ?? null;
+/** what moves an attribute now: the reading a maker gave it, or its place's own rule */
+function moves(id: AttrId): { from: string; much: number; mine: boolean } {
+  const t = design.ties.find((x) => x.attr === id);
+  if (t) return { from: source(t.from) ? t.from : '', much: source(t.from) ? t.much : 0, mine: true };
+  const own = ownRule(id);
+  return { from: own?.from ?? '', much: own?.much ?? 0, mine: false };
+}
+/** give an attribute a reading and a weight. Given its place's own rule again, it is the rule's once more */
+function tie(id: AttrId, from: string, much: number) {
+  const own = ownRule(id), same = own ? own.from === from && Math.abs(own.much - much) < 0.011 : from === '';
+  design.ties = design.ties.filter((t) => t.attr !== id);
+  if (!same) design.ties.push({ attr: id, from, much: from ? clamp(much, -1, 1) : 0 });
+}
+const byHand = (a: Attr) => (!a.hand ? 0 : a.layer === 'surface' ? design.surface[a.hand as keyof Surface] ?? 0 : design.nudge[a.hand as keyof Nudge] ?? 0);
+
+interface Row { attr: Attr; box: HTMLDetailsElement; from: HTMLElement; bar: HTMLElement; dot: HTMLElement; gives: HTMLElement; says: HTMLElement; pick: HTMLSelectElement; much: Slider; hand?: Slider; free: HTMLButtonElement; hue?: { box: HTMLElement; input: HTMLInputElement; out: HTMLElement; free: HTMLButtonElement } }
+const rows: Row[] = [];
+for (const layer of LAYERS) {
+  const sec = el('section', 'layer');
+  sec.append(el('h3', '', layer.name), el('p', '', layer.says));
+  for (const a of ATTRS.filter((x) => x.layer === layer.id)) {
+    const box = el('details', 'drive'), sum = el('summary'), from = el('span', 'from'), bar = el('span', 'bar'), dot = el('i', 'with'), ends = el('span', 'ends2'), gives = el('span', 'gives'), inside = el('div', 'inside'), says = el('p', 'says');
+    box.dataset.attr = a.id;
+    bar.append(el('i', 'span'), el('i', 'at'), dot);
+    ends.append(el('span', '', a.less), el('span', '', a.more));
+    sum.append(el('b', '', a.name), from, bar, ends, gives);
+    const picked = el('label'), pick = el('select', 'field', '', { 'data-design': '', 'aria-label': `${a.name}: the reading that moves it` });
+    pick.append(new Option('No reading', ''));
+    for (const c of CLOCKS) { const g = el('optgroup'); g.label = c; for (const r of SOURCES.filter((x) => x.clock === c)) g.append(new Option(r.name, r.id)); pick.append(g); }
+    picked.append(el('span', 'lab', 'Moved by'), pick);
+    const much = slider('Weight', 'Falls as the reading rises', 'Rises with the reading', `${a.name}: the weight of its reading`);
+    const hand = a.hand ? slider('By hand', a.less, a.more, `${a.name}: moved by hand`) : undefined;
+    const free = el('button', 'btn quiet', 'Back to its place’s rule', { type: 'button', 'data-design': '' });
+    inside.append(el('p', 'says', `${a.says}.`), says, picked, much.box);
+    if (hand) inside.append(hand.box);
+    const row: Row = { attr: a, box, from, bar, dot, gives, says, pick, much, hand, free };
+    // the colour of its bone: which colour, beside how much of it
+    if (a.id === 'colour') {
+      const hb = el('label', 'slide hue'), hr = el('span', 'row'), out = el('output'), input = el('input', '', '', { type: 'range', min: '0', max: '360', step: '1', value: '0', 'data-design': '', 'aria-label': 'The colour its skeleton takes' });
+      const back = el('button', 'btn quiet', 'As its finish takes', { type: 'button', 'data-design': '' });
+      hr.append(el('b', '', 'Which colour'), out); hb.append(hr, input);
+      inside.append(hb, back);
+      row.hue = { box: hb, input, out, free: back };
+      input.addEventListener('input', () => {
+        design.boneHue = Number(input.value);
+        // (a finish that takes little colour would not show it: its colour is raised with the first choice of one)
+        if (FINISHES[shown?.look.bone ?? 'raw'].stain < 0.4 && design.surface.colour < 0.3) design.surface.colour = 0.6;
+        paint();
+      });
+      input.addEventListener('change', () => remake());
+      back.addEventListener('click', () => { design.boneHue = null; remake(); });
+    }
+    if (a.id === 'hue') inside.append(el('p', 'hint', 'To set its hue outright, whatever any reading says, use Inner animal, Its colour.'));
+    inside.append(free);
+    box.append(sum, inside);
+    sec.append(box);
+    rows.push(row);
+    pick.addEventListener('change', () => {
+      const now = moves(a.id), own = ownRule(a.id), to = pick.value;
+      tie(a.id, to, !to ? 0 : own && own.from === to ? own.much : now.much !== 0 ? now.much : 1);
+      paint(); remake();
+    });
+    much.input.addEventListener('input', () => { const now = moves(a.id); if (now.from) tie(a.id, now.from, near0(Number(much.input.value))); paint(); });
+    much.input.addEventListener('change', () => remake());
+    hand?.input.addEventListener('input', () => {
+      const v = near0(Number(hand.input.value));
+      if (a.layer === 'surface') design.surface[a.hand as keyof Surface] = v; else design.nudge[a.hand as keyof Nudge] = v;
+      paint();
+    });
+    hand?.input.addEventListener('change', () => remake());
+    free.addEventListener('click', () => { design.ties = design.ties.filter((t) => t.attr !== a.id); paint(); remake(); });
+  }
+  $('layers').append(sec);
+}
+
+/** the three whose number has always been a weight of its own (see `Grow` in design.ts): the same weight is moved here */
+const OLD: Partial<Record<GrowthKey, 'hairs' | 'vines' | 'threads'>> = { hairs: 'hairs', vines: 'vines', threads: 'threads' };
+interface GrowRow { kind: GrowthKind; box: HTMLDetailsElement; from: HTMLElement; gives: HTMLElement; says: HTMLElement; off: HTMLButtonElement; many: Slider; long: Slider; by: HTMLSelectElement; byBox: HTMLElement }
+const growRows: GrowRow[] = [];
+/** ask something of one kind of growth; what is asked of it is dropped again when nothing is left of the asking */
+function askGrowth(key: GrowthKey, patch: Growth) {
+  const g: Growth = { ...(design.growths[key] ?? {}), ...patch };
+  if (!g.off) delete g.off; if (!g.many) delete g.many; if (!g.long) delete g.long; if (!g.by) delete g.by;
+  const rest = { ...design.growths }; delete rest[key];
+  design.growths = Object.keys(g).length ? { ...rest, [key]: g } : rest;
+}
+for (const kind of GROWTHS) {
+  const box = el('details', 'drive grows'), sum = el('summary'), from = el('span', 'from'), gives = el('span', 'gives'), inside = el('div', 'inside'), says = el('p', 'says');
+  box.dataset.growth = kind.key;
+  sum.append(el('b', '', kind.name), from, gives);
+  const off = el('button', 'btn', '', { type: 'button', 'data-design': '' });
+  const many = slider('How many', 'Fewer', 'More', `${kind.name}: how many`), long = slider(kind.long?.name ?? 'How long', kind.long?.less ?? 'Short', kind.long?.more ?? 'Long', `${kind.name}: ${(kind.long?.name ?? 'how long').toLowerCase()}`);
+  const byBox = el('label'), by = el('select', 'field', '', { 'data-design': '', 'aria-label': `${kind.name}: what they grow by` });
+  by.append(new Option('As its place gives', ''), new Option('Always full grown', 'always'), ...GROWS_BY.map((b) => new Option(b.name, b.id)));
+  byBox.append(el('span', 'lab', 'Grows by'), by);
+  inside.append(el('p', 'says', `${kind.says}.`), says, off, many.box, long.box, byBox);
+  box.append(sum, inside);
+  $('growths').append(box);
+  growRows.push({ kind, box, from, gives, says, off, many, long, by, byBox });
+  off.addEventListener('click', () => { askGrowth(kind.key, { off: !design.growths[kind.key]?.off }); paint(); remake(); });
+  many.input.addEventListener('input', () => { const v = near0(Number(many.input.value)), old = OLD[kind.key]; if (old) design.grow[old] = v; else askGrowth(kind.key, { many: v }); paint(); });
+  many.input.addEventListener('change', () => remake());
+  long.input.addEventListener('input', () => { askGrowth(kind.key, { long: near0(Number(long.input.value)) }); paint(); });
+  long.input.addEventListener('change', () => remake());
+  by.addEventListener('change', () => { askGrowth(kind.key, { by: (by.value || undefined) as Growth['by'] }); paint(); remake(); });
+}
+
+let readSig = '';
+function paintLayers() {
+  const at = placeOf(design.place), frozen = !!design.frozen, W = weather ?? usual(at);
+  $('layersfrozen').hidden = !frozen; $('layers').hidden = frozen; $('growthgroup').hidden = frozen;
+  const bone = shown?.look.bone;
+  $('layersays').textContent = !shown || frozen ? '' : `The year and the ground of ${at.name} decide what kind of animal this is: a body of ${LIFE[shown.inner]}${made?.says ? `, ${made.says.split(/[:,]/)[0]}` : ''}${bone && bone !== 'raw' ? `, its skeleton ${FINISHES[bone].label.toLowerCase()}` : ''}. The Why tab gives the figure behind each of those.`;
+  // what can be read at its place: named in every row's list, and listed whole under Place
+  const sig = `${at.id}|${readAt}|${weather ? 1 : 0}`;
+  if (sig !== readSig) {
+    readSig = sig;
+    for (const r of rows) for (const o of r.pick.options) { const s = source(o.value); if (!s) continue; const fig = s.figure(at, W); o.textContent = fig === null ? `${s.name} · not read here` : `${s.name} · ${fig}`; o.disabled = fig === null; }
+    const had = SOURCES.filter((s) => s.level(at, W) !== null);
+    $('readcount').textContent = `${had.length} of ${SOURCES.length}`;
+    $('readlist').replaceChildren(...CLOCKS.flatMap((c) => [el('h4', '', c), ...SOURCES.filter((s) => s.clock === c).map((s) => {
+      const level = s.level(at, W), row = el('div', level === null ? 'rd lacks' : 'rd'), mark = el('i');
+      if (level !== null) mark.style.setProperty('--at', pc(level));
+      row.title = `${s.how}. ${cap(s.low)} to ${s.high}.`;
+      row.append(el('span', '', s.name), el('b', '', s.figure(at, W) ?? 'not read here'), mark);
+      return row;
+    })]));
+  }
+  $('nolive').hidden = frozen || !!weather;
+  $('nolive').textContent = `The weather of ${at.name} could not be read just now. This body is made from its year alone, and its year’s usual figures stand in for every reading, so its layers cannot follow the day. Read its weather again below, or choose another place.`;
+  for (const r of rows) {
+    const a = r.attr, d = made?.drives.find((x) => x.attr === a.id), now = moves(a.id), src = source(now.from), level = src ? src.level(at, W) : null;
+    const pos = standsAt(level, now.much), by = byHand(a), deaf = frozen ? undefined : d?.deaf;
+    r.box.classList.toggle('mine', now.mine || Math.abs(by) >= 0.03); r.box.classList.toggle('deaf', !!deaf);
+    r.from.textContent = deaf ? 'Nothing here to move' : src ? `${src.name} · ${signed(now.much)}${now.mine ? ' · by hand' : ''}` : Math.abs(by) >= 0.03 ? 'By hand only' : 'No reading';
+    const wide = src && level !== null && !deaf ? Math.abs(now.much) : 0;
+    r.bar.style.setProperty('--lo', `${(0.5 - wide / 2) * 100}%`); r.bar.style.setProperty('--wide', `${wide * 100}%`);
+    r.bar.style.setProperty('--at', `${pos * 100}%`); r.bar.style.setProperty('--with', `${clamp(pos + 0.5 * by) * 100}%`);
+    r.dot.hidden = Math.abs(by) < 0.03;
+    r.gives.textContent = d?.gives ?? '';
+    r.pick.value = now.from;
+    setTwo(r.much, now.much, 'none');
+    r.much.box.classList.toggle('deaf', !src); r.much.input.disabled = frozen || !src;
+    if (r.hand) setTwo(r.hand, by, 'as its reading leaves it', a.less.toLowerCase(), a.more.toLowerCase());
+    r.free.hidden = !now.mine;
+    r.says.classList.toggle('warn', !!deaf);
+    r.says.textContent = deaf ? deaf
+      : !src ? (a.layer === 'surface' ? 'No reading moves it: it is as its finish is, unless you move it by hand. Give it a reading and it follows that.' : `No reading moves it${d?.own ? ': its place’s rule was taken away by hand' : ''}. It stands at the middle of its span${Math.abs(by) >= 0.03 ? ', and is moved from there by hand' : ''}.`)
+      : level === null ? `${at.name} has no ${src.name.toLowerCase()} to read, so this stands at the middle of its span. Give it another reading.`
+      : `${cap(src.the)} is ${src.figure(at, W)}: ${pc(level)} of the way from ${src.low} to ${src.high}. ${src.how}. ${now.much === 0 ? 'Its weight is nothing, so it does not move this.' : `As it rises, this goes toward ${(now.much > 0 ? a.more : a.less).toLowerCase()}, over ${pc(Math.abs(now.much))} of its span.`}${now.much !== 0 && Math.abs(2 * level - 1) < 0.12 ? ' Just now the reading stands near its middle, so more or less weight changes little.' : ''} ${now.mine ? `Given by hand.${d?.own ? ` Its place’s own rule is ${source(d.own.from)?.name.toLowerCase() ?? 'none'}, ${signed(d.own.much)}.` : ''}` : 'This is its place’s own rule.'}${src.clock === 'Its place' ? ' It does not change from day to day: it sets this once, for the place.' : ''}${weather ? '' : ' (Its weather could not be read: its year’s usual figures stand in.)'}`;
+    if (r.hue) {
+      const mine = typeof design.boneHue === 'number';
+      r.hue.input.value = String(Math.round(mine ? design.boneHue! : 0));
+      r.hue.box.classList.toggle('free', !mine);
+      r.hue.out.textContent = mine ? `${hueName(design.boneHue!)} · ${Math.round(design.boneHue!)}°` : 'as its finish takes'; r.hue.out.classList.toggle('on', mine);
+      r.hue.free.hidden = !mine;
+    }
+  }
+  for (const r of growRows) {
+    const k = r.kind, g = made?.growths.find((x) => x.key === k.key), ask = design.growths[k.key] ?? {}, old = OLD[k.key];
+    const has = !!g && g.now > 0, gave = !!g && g.given > 0, off = !!ask.off, many = old ? design.grow[old] ?? 0 : ask.many ?? 0, can = gave || !!k.add;
+    r.box.classList.toggle('lacks', !has && !off);
+    r.box.classList.toggle('mine', off || Math.abs(many) >= 0.03 || Math.abs(ask.long ?? 0) >= 0.03 || !!ask.by);
+    r.from.textContent = off ? 'Taken away' : has ? `${g!.now} ${g!.now === 1 ? k.one : k.many}` : 'None';
+    r.from.classList.toggle('gone', off);
+    const grownBy = g?.by ? (g.by === 'always' ? 'Always full grown' : `Growing by ${GROWS_BY.find((b) => b.id === g.by)?.the ?? g.by}${levels[g.by] !== undefined ? `, which stands at ${pc(levels[g.by]!)} now` : ''}`) : '';
+    r.gives.textContent = has ? grownBy : '';
+    r.says.textContent = `${g?.why ?? ''}${off ? ` Taken away by hand: ${at.name} gave it ${g?.given || 'none'}.` : gave && has && g!.now !== g!.given ? ` ${at.name} gave it ${g!.given}.` : !gave && has ? ' These were given by hand.' : !gave && k.add ? ' Move How many to the right to give it some all the same.' : ''}`.trim();
+    r.off.hidden = !(gave || has || off);
+    r.off.textContent = off ? `Put its ${k.name.toLowerCase()} back` : `Take its ${k.name.toLowerCase()} away`;
+    setTwo(r.many, many, gave ? 'as given' : 'none given', 'fewer', 'more');
+    if (many <= -0.99) r.many.out.textContent = 'none';
+    r.many.box.hidden = !can; r.many.box.classList.toggle('deaf', off); r.many.input.disabled = frozen || off;
+    r.many.lo.textContent = gave ? 'Fewer' : 'None'; r.many.hi.textContent = gave ? 'More' : 'Give it some';
+    setTwo(r.long, ask.long ?? 0, 'as given', (k.long?.less ?? 'short').toLowerCase(), (k.long?.more ?? 'long').toLowerCase());
+    r.long.box.hidden = !has && !off; r.long.box.classList.toggle('deaf', off); r.long.input.disabled = frozen || off;
+    r.by.options[0].textContent = `As its place gives${g?.gave ? ` · ${g.gave === 'always' ? 'always full grown' : GROWS_BY.find((b) => b.id === g.gave)?.name.toLowerCase() ?? g.gave}` : ''}`;
+    r.by.value = ask.by ?? '';
+    r.byBox.hidden = !has && !off; r.by.disabled = frozen || off;
+  }
+}
+
 // --- the controls show what is asked ---
 function paint() {
   const at = placeOf(design.place), frozen = !!design.frozen;
@@ -441,6 +658,7 @@ function paint() {
     return li;
   }));
   if (frozen) $('reasons').replaceChildren(Object.assign(document.createElement('li'), { className: 'gives', textContent: 'This body was made before the dashboard, and how it was decided was not kept with it.' }));
+  paintLayers();
   status();
 }
 
@@ -474,7 +692,7 @@ async function show(how: 'design' | 'kept', sprout: boolean) {
   const mine = ++asked, at = placeOf(design.place);
   host.classList.remove('grown');
   if (play) stop();
-  const hand = { push: design.push, nudge: design.nudge, grow: design.grow, inner: design.inner, bone: design.bone, hue: design.hue, pick: design.pick, arm: design.arm };
+  const hand = { push: design.push, nudge: design.nudge, grow: design.grow, inner: design.inner, bone: design.bone, hue: design.hue, pick: design.pick, arm: design.arm, ties: design.ties, surface: design.surface, boneHue: design.boneHue, growths: design.growths };
   if (design.frozen) made = null;
   else {
     made = creature(at, design.turn, weather, hand);
@@ -494,7 +712,10 @@ async function show(how: 'design' | 'kept', sprout: boolean) {
   body.group.scale.setScalar(shown.scale / 1.16);
   stage.add(body);
   if (sprout && !stage.calm && !query.has('still')) body.sprout();
-  stage.fit(1.2);
+  // (the stage fits a body by its own size, before it is stood larger or smaller here. Up to its full size a body is shown as
+  // much larger as it is; past that it goes on looking larger, by less and less, and the camera stands back by the rest, so
+  // that the largest body a weight can make is still all in the picture)
+  { const g = shown.scale / 1.16; stage.fit(1.2 * (g <= 1 ? 1 : g / (1 + 0.13 * (1 - Math.exp(-(g - 1) / 0.2))))); }
   // (it is turned to its best side once; after that the maker's own view is kept)
   if (!faced) {
     faced = true;

@@ -37,6 +37,8 @@ export interface Look {
   /** what its skeleton is made of, and the colour that takes; left out, it is plain ivory as it grew */
   bone?: FinishName;
   boneTint?: string;
+  /** that finish moved by hand or by a reading: matte or polished, solid or clear, clean or slimed, dry or wet, ivory or coloured (see `finished` in src/body/bone.ts) */
+  surface?: Moved;
   /** what its tissue is made of (see SKINS in src/body/skin.ts); left out, its kind of inner body has one of its own */
   skin?: SkinName;
   /** the colour of what is marked on its tissue: its vessels, the rings of its spots, the specks in it. They glow in it under black light */
@@ -65,6 +67,8 @@ export interface Element {
   arm?: ArmKind;
   /** how far out it is at the least, 0 to 1, however its reading stands: what a maker gave it by hand is never drawn back to nothing */
   least?: number;
+  /** and how far out at the most, where a maker keeps it short */
+  most?: number;
   /** on a fungus: the kind of fruiting body. Left out, caps on stalks */
   form?: FungusForm;
   /** on a hair: a band of this colour below its tip, a bead at its tip, rings along it */
@@ -78,7 +82,7 @@ const hex = (c: string) => new THREE.Color(c).getHex();
 /** the skin each kind of inner body wears when it is given none, and the colour it is when it is given none */
 export const OWN_SKIN: Record<Inner, SkinName | null> = { chambers: 'muscle', strands: 'jelly', mantle: 'spotted', core: 'veined', ferro: null, none: null };
 const OWN_COLOUR: Record<Inner, number> = { chambers: 0xc8553a, strands: 0xb9d2da, mantle: 0x7a4fc0, core: 0x3d2f8f, ferro: 0x4a5a8c, none: 0xffffff };
-import { boneMaterial, seeThrough, shadowOf, type FinishName } from '../body/bone';
+import { boneMaterial, finished, seeThrough, shadowOf, type FinishName, type Moved } from '../body/bone';
 import { growSpores, type Spores } from './spores';
 import { growEmbryo, type Embryo, type Growing } from '../body/embryo';
 import { studioEnvironment } from '../body/studio';
@@ -208,7 +212,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
   if (LITE && recipe.res > 176) recipe = { ...recipe, res: 176 };
   const shell = await growShellAside(recipe);
   const group = new THREE.Group();
-  const bone = new THREE.Mesh(shell.geometry, boneMaterial(look.bone ?? 'raw', { tint: look.boneTint, pick: recipe.seed, closed: closed(recipe) }));
+  const bone = new THREE.Mesh(shell.geometry, boneMaterial(finished(look.bone ?? 'raw', look.surface), { tint: look.boneTint, pick: recipe.seed, closed: closed(recipe) }));
   // (a skeleton that can be seen through is drawn last, over what is inside it)
   let clear = seeThrough(bone);
   bone.castShadow = bone.receiveShadow = true;
@@ -245,7 +249,8 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
   const b = shell.geometry.boundingSphere!;
   const extras: Extra[] = [], grows: { extra: Extra; by: By }[] = [], onBone = new Set<Extra>(), airy = new Set<Extra>(), tendrils = new Set<Extra>();
   // (what has a least it is out by: a level of nothing is that least, and a level of 1 is all of it)
-  const floor = new Map<Extra, number>(), raised = (x: Extra, level: number) => { const f = floor.get(x) ?? 0; return f + (1 - f) * level; };
+  const floor = new Map<Extra, number>(), ceiling = new Map<Extra, number>();
+  const raised = (x: Extra, level: number) => { const f = floor.get(x) ?? 0, most = Math.max(f, ceiling.get(x) ?? 1); return f + (most - f) * level; };
   // how far each small thing would be grown were the body neither fed nor ailing
   const wants = new Map<Extra, number>();
   const urge = atRest();
@@ -330,10 +335,11 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     }
     if (!extra) return null;
     if (e.kind === 'fungus' && e.on === 'shell') fruiting[fruiting.length - 1].extra = extra;
-    wants.set(extra, e.kind === 'mist' ? extra.grow : 1);
+    wants.set(extra, e.kind === 'mist' ? extra.grow : e.most !== undefined ? Math.min(1, Math.max(0, e.most)) : 1);
     if (e.by) grows.push({ extra, by: e.by });
     if (e.kind === 'cilia' || e.kind === 'vines' || e.kind === 'drape' || e.kind === 'arms') tendrils.add(extra);
     if (e.least) floor.set(extra, Math.min(1, Math.max(0, e.least)));
+    if (e.most !== undefined) ceiling.set(extra, Math.min(1, Math.max(0, e.most)));
     if (e.on === 'shell' || e.on === 'air') onBone.add(extra);
     // what hangs in the air about a clear skeleton is drawn after it, so the skeleton still stands in front of what is behind it
     if (e.on === 'air') { airy.add(extra); if (clear) extra.mesh.renderOrder = 12; }

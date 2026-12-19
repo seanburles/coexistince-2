@@ -23,7 +23,7 @@ const families = Object.entries(FAMILIES).map(([key, name]) => ({ name, all: Obj
 const kinds = [['', 'As its place gives'], ['chambers', 'Chambers'], ['strands', 'Strands'], ['mantle', 'Mantle'], ['core', 'Core'], ['ferro', 'Ferrofluid']];
 const stuffs = [['water', 'Moisture'], ['food', 'Nutrients'], ['charge', 'Charge'], ['spores', 'Spores']];
 const reaches = [['strand', 'One strand'], ['vines', 'Filaments that curl round ribs'], ['drop', 'A drop that closes over'], ['swarm', 'A cloud of swimmers']];
-const tabs = [['place', 'Place'], ['skeleton', 'Skeleton'], ['inner', 'Inner animal'], ['live', 'Live data'], ['words', 'Words'], ['why', 'Why']];
+const tabs = [['place', 'Place'], ['layers', 'Layers'], ['skeleton', 'Skeleton'], ['inner', 'Inner animal'], ['live', 'Live data'], ['words', 'Words'], ['why', 'Why']];
 const wordFields = [
   ['signal', 'What it answers to, in a word or two', 1], ['action', 'The one thing it does', 2], ['innerName', 'Its inner body, in a word or two', 1],
   ['exoskeleton', 'Its skeleton', 4], ['innerBody', 'Its inner body', 4], ['response', 'How it answers', 4], ['encounter', 'How it meets another', 3],
@@ -61,18 +61,42 @@ const wordFields = [
           <h2 id="placename">A place</h2>
           <p class="soft">A body begins with a place. Its year and its ground decide what kind of body it is; its weather decides how large it stands and what colour it is. You push and move it from there.</p>
           <div class="places" role="group" aria-label="Places">
-            {places.map((p) => <button data-place={p.id} data-design aria-pressed="false" title={`${p.kind} · ${p.region}`}>{p.name}</button>)}
+            {places.map((p) => <button data-place={p.id} data-design aria-pressed="false" title={`${p.kind} · ${p.region} · ${Math.abs(p.lat).toFixed(1)}° ${p.lat < 0 ? 'S' : 'N'}`}>{p.name}</button>)}
           </div>
+          <p class="meta quiet note">Every place here has live weather: the hour, the last days and the last month are read for it as you open it. Its latitude is a reading too, and can be given a weight under Layers.</p>
+          <p class="notice" id="nolive" hidden></p>
           <div class="card">
             <p class="lab">The weather it is made from</p>
             <p id="madefrom" class="soft"></p>
             <dl class="hour" id="hour"></dl>
             <button class="btn" id="reread" data-design>Read its weather again</button>
           </div>
+          <details class="card readings">
+            <summary><span class="lab">What can be read here now</span><span id="readcount" class="soft"></span></summary>
+            <p class="soft">Each reading is shown as it stands between its least and its most. Any of them can be given to a layer of the body under Layers.</p>
+            <div id="readlist"></div>
+          </details>
           <div class="card">
             <p class="lab">Chance</p>
             <p class="soft">A place does not make one body. This is body no. <b id="turn"></b> of the ones it could make. Throw again for another: what you have set stays, and is laid over the new one.</p>
           </div>
+        </section>
+
+        <section class="pane" id="p-layers" role="tabpanel" aria-labelledby="t-layers" hidden>
+          <div class="group">
+            <h3>What moves what</h3>
+            <p class="soft" id="layersays"></p>
+            <p class="soft">Within that, each attribute below is moved by one reading. Open one to see the reading, how it is taken and how far it can carry the attribute; give it another reading, more or less weight, or none; and move it by hand from wherever its reading leaves it.</p>
+            <p class="key2"><span><i class="k-span"></i>How far its reading can carry it</span><span><i class="k-at"></i>Where the reading puts it now</span><span><i class="k-with"></i>Where it stands, moved by hand</span></p>
+          </div>
+          <p class="notice" id="layersfrozen" hidden>This body was made before the dashboard, and what moved it was not kept with it. Grow a new skeleton here (under Skeleton) and every layer can be worked.</p>
+          <div id="layers"></div>
+          <div class="group" id="growthgroup">
+            <h3>What grows on it</h3>
+            <p class="soft">Moss, mushrooms, vines, hairs and the rest come from its place, its season and its week. Each can be taken away altogether, thinned or thickened, kept short or let long, and given another reading to grow by.</p>
+            <div id="growths"></div>
+          </div>
+          <p class="meta quiet note">Every reading is real, and says what it is. How far a reading carries an attribute is the work’s own rule, not a measurement: with a weight of 1, from one end of the attribute’s span to the other as the reading goes from its least to its most.</p>
         </section>
 
         <section class="pane" id="p-skeleton" role="tabpanel" aria-labelledby="t-skeleton" hidden>
@@ -419,6 +443,59 @@ const wordFields = [
   .keep #status.on { color: var(--peach); }
 
   .onmap { justify-self: start; }
+
+  /* what can be read at its place, and the layers of the body: each attribute, the reading that moves it and how far */
+  .readings summary, :global(.drive) > :global(summary) { cursor: pointer; list-style: none; }
+  .readings summary::-webkit-details-marker { display: none; }
+  .readings { justify-items: stretch; }
+  .readings summary { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  .readings summary .lab { margin: 0; }
+  .readings[open] summary { margin-bottom: 0.3rem; }
+  #readlist { display: grid; gap: 0.15rem; }
+  #readlist :global(h4) { font: 0.62rem/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--peach); margin: 0.9rem 0 0.2rem; font-weight: 400; }
+  #readlist :global(.rd) { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; gap: 0.7rem; align-items: center; font-size: 0.86rem; padding: 0.18rem 0; }
+  #readlist :global(.rd span) { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #readlist :global(.rd b) { font-weight: 400; color: var(--paper); font-variant-numeric: tabular-nums; }
+  #readlist :global(.rd i) { height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--peach) var(--at, 0%), #ffffff26 var(--at, 0%)); }
+  #readlist :global(.rd.lacks span), #readlist :global(.rd.lacks b) { color: var(--dim); }
+  #readlist :global(.rd.lacks i) { background: none; border-top: 1px dashed #ffffff30; height: 0; }
+  .key2 { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; margin: 0; font-size: 0.78rem; color: var(--dim); }
+  .key2 span { display: inline-flex; align-items: center; gap: 0.45rem; }
+  .key2 i { display: inline-block; }
+  .key2 .k-span { width: 22px; height: 5px; border-radius: 5px; background: #ffc8a455; }
+  .key2 .k-at { width: 2px; height: 13px; background: var(--paper); }
+  .key2 .k-with { width: 9px; height: 9px; border-radius: 50%; background: #9fd8a8; }
+  #layers, #growths { display: grid; gap: 0; }
+  #layers :global(.layer) { display: grid; gap: 0; padding-top: 1.4rem; border-top: 1px solid var(--line); margin-top: 1.5rem; }
+  #layers :global(.layer:first-child) { margin-top: 0; }
+  #layers :global(.layer > h3) { font-size: 1.5rem; }
+  #layers :global(.layer > p) { color: var(--soft); font-size: 0.86rem; margin: 0.5rem 0 0.6rem; }
+  :global(.drive) { border-top: 1px solid var(--line); }
+  :global(.drive:first-of-type) { border-top: 0; }
+  :global(.drive) > :global(summary) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem 0.8rem; padding: 0.75rem 0 0.7rem; align-items: baseline; }
+  :global(.drive) > :global(summary)::-webkit-details-marker { display: none; }
+  :global(.drive summary b) { font-weight: 500; font-size: 0.98rem; }
+  :global(.drive summary b)::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 0.55rem; border-right: 1.4px solid var(--dim); border-bottom: 1.4px solid var(--dim); rotate: -45deg; translate: 0 -2px; transition: rotate 0.15s; }
+  :global(.drive[open] summary b)::before { rotate: 45deg; }
+  :global(.drive summary .from) { font: 0.68rem var(--mono); letter-spacing: 0.06em; color: var(--soft); text-align: right; }
+  :global(.drive.mine summary .from) { color: #9fd8a8; }
+  :global(.drive.deaf summary .from) { color: #f0deb0; }
+  :global(.drive .bar) { grid-column: 1 / -1; position: relative; display: block; height: 5px; border-radius: 5px; background: #ffffff14; margin: 0.25rem 0 0.1rem; }
+  :global(.drive .bar i) { position: absolute; top: 0; display: block; }
+  :global(.drive .bar .span) { height: 5px; border-radius: 5px; background: #ffc8a455; left: var(--lo, 50%); width: var(--wide, 0%); }
+  :global(.drive .bar .at) { width: 2px; height: 13px; top: -4px; margin-left: -1px; background: var(--paper); left: var(--at, 50%); }
+  :global(.drive .bar .with) { width: 9px; height: 9px; top: -2px; margin-left: -4.5px; border-radius: 50%; background: #9fd8a8; box-shadow: 0 0 0 2px #0f1012; left: var(--with, 50%); }
+  :global(.drive:not([open]) .ends2) { display: none; }
+  :global(.drive .ends2) { grid-column: 1 / -1; display: flex; justify-content: space-between; font: 0.6rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+  :global(.drive .gives) { grid-column: 1 / -1; font-size: 0.84rem; color: var(--soft); }
+  :global(.drive .inside) { display: grid; gap: 0.9rem; padding: 0.3rem 0 1.3rem 0; }
+  :global(.drive .inside .says) { font-size: 0.88rem; color: var(--soft); margin: 0; }
+  :global(.drive .inside .says.warn) { color: #f0deb0; }
+  :global(.drive .inside .btn) { justify-self: start; }
+  :global(.drive .slide.deaf input) { opacity: 0.4; }
+  :global(.drive .pick) { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+  :global(.drive.grows summary .from.gone) { color: #f0deb0; }
+  :global(.drive.grows.lacks summary b) { color: var(--soft); font-weight: 400; }
 
   @media (max-width: 900px) {
     #maker { grid-template-columns: 1fr; height: auto; }

@@ -40,15 +40,17 @@ async function land(p) {
 
   // cover: the share under trees, under other growth, and bare. A cell marked 200 is open water. A cell
   // marked 253 was never filled in (the product has gaps far north): it is not known, and is not called sea
-  const sub = (await ask(`${MODIS}/MOD44B/subset?latitude=${p.lat}&longitude=${p.lon}&startDate=${cover.modis_date}&endDate=${cover.modis_date}&kmAboveBelow=1&kmLeftRight=1`)).subset;
+  // (the satellite products stop short of Antarctica: asked for a place there, the service refuses. Its cover is then
+  // not known, and is written as not known; its height, its relief and its sea are still had from the height model)
+  const sub = await ask(`${MODIS}/MOD44B/subset?latitude=${p.lat}&longitude=${p.lon}&startDate=${cover.modis_date}&endDate=${cover.modis_date}&kmAboveBelow=1&kmLeftRight=1`, 2).then((d) => d.subset, () => null);
   const band = (name) => sub.find((s) => s.band === name).data;
-  const tree = band('Percent_Tree_Cover'), dry = tree.map((_, i) => i).filter((i) => tree[i] <= 100);
+  const tree = sub ? band('Percent_Tree_Cover') : [], dry = tree.map((_, i) => i).filter((i) => tree[i] <= 100);
   const of = (name) => (dry.length ? round(mean(dry.map((i) => band(name)[i]))) : null);
-  const wet = tree.filter((v) => v === 200).length / tree.length;
+  const wet = tree.length ? tree.filter((v) => v === 200).length / tree.length : 0;
 
   // greenness through the year
   const green = [];
-  for (let k = 0; k < all.length; k += 10) {
+  for (let k = 0; sub && k < all.length; k += 10) {
     const part = all.slice(k, k + 10);
     const d = await ask(`${MODIS}/MOD13Q1/subset?latitude=${p.lat}&longitude=${p.lon}&band=250m_16_days_NDVI&startDate=${part[0].modis_date}&endDate=${part.at(-1).modis_date}&kmAboveBelow=1&kmLeftRight=1`);
     for (const s of d.subset) {
@@ -82,6 +84,7 @@ await Promise.all([0, 1, 2].map(async () => {
     }
   }
 }));
-world.land = { source: 'NASA MOD44B and MOD13Q1 (ORNL DAAC), Copernicus DEM (Open-Meteo)', link: 'https://modis.ornl.gov/', cover: cover.calendar_date, green: `${all[0].calendar_date} to ${all.at(-1).calendar_date}` };
+// (asked about some places only, the dates on file stand: they are the dates of the others' ground)
+if (only.length === 0 || !world.land) world.land = { source: 'NASA MOD44B and MOD13Q1 (ORNL DAAC), Copernicus DEM (Open-Meteo)', link: 'https://modis.ornl.gov/', cover: cover.calendar_date, green: `${all[0].calendar_date} to ${all.at(-1).calendar_date}` };
 writeFileSync(file, JSON.stringify(world, null, 2) + '\n');
 console.log(`wrote land for ${world.places.filter((p) => p.land).length} of ${world.places.length} places`);

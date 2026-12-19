@@ -21,6 +21,7 @@ export function weatherOf(s: Signals | null): Weather | null {
     visibility: g.visibility ? g.visibility.value : 30, lowCloud: g.lowCloud ? g.lowCloud.value : 0,
     humidityDays: g.humidityDays.value, windDays: g.windDays.value, rainMonth: g.rainMonth.value, temperatureMonth: g.temperatureMonth.value,
     waves: g.waves?.value ?? null, seaTrend: g.seaTrend?.value ?? null, smoke: g.smoke?.value ?? null, dust: g.dust?.value ?? null,
+    gust: g.gust?.value ?? null, cloud: g.cloud?.value ?? null, uv: g.uv?.value ?? null, seaTemperature: g.seaTemperature?.value ?? null,
     river: g.river?.trace?.length ? (() => { const t = g.river.trace!.map((p) => p[1]), lo = Math.min(...t), hi = Math.max(...t); return hi < 0.05 ? 0 : hi - lo < 1e-6 ? 0.5 : (g.river.value - lo) / (hi - lo); })() : null,
   };
 }

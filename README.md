@@ -40,10 +40,11 @@ into the working folder for you to commit. Nothing needs setting up to try it.
 | `src/model/individual.ts` | A named specimen grown for a visitor is one of its kind, and not the same one twice |
 | `src/signals/` | The sources, read on the server, and the invented levels made from them |
 | `src/pages/api/` | `signals.json` (the exhibition's readings) and `place/[id].json` (the readings at one place or station) |
-| `src/model/design.ts`, `schema.ts` | What a maker asks for in the Creator (pushes, nudges, temperament, what it answers to), and the one shape every saved body and specimen is checked against |
+| `src/model/design.ts`, `schema.ts` | What a maker asks for in the Creator (pushes, nudges, readings given to its layers, temperament, what it answers to), and the one shape every saved body and specimen is checked against |
+| `src/model/layers.ts` | What moves what: every reading a place gives, as a level from nothing to all of it; the attributes of a body by layer, each with its place's own rule; and the kinds of thing that grow on it |
 | `src/dash/creator.ts` | The Creator's page: the stage, the weights, the live readings, saving and publishing |
 | `src/dash/atlas.ts` | The map a reading is chosen on |
-| `src/signals/spots.ts`, `src/data/stations.json` | Everywhere a reading can be taken at: the twenty places and the stations, and where each falls on the map |
+| `src/signals/spots.ts`, `src/data/stations.json` | Everywhere a reading can be taken at: the twenty-one places and the stations, and where each falls on the map |
 | `src/data/land.json` | The outline of the world's land for that map, as one path |
 | `src/server/` | The dashboard's server side: who may come in (`auth.ts`), where bodies are kept (`store.ts`), the rules for a saved body and the writing of a specimen's file (`animals.ts`), and how a file reaches the repository (`publish.ts`, `github.ts`) |
 | `src/middleware.ts` | The door: everything under `/dashboard` and `/api/dashboard` needs a signed-in maker |
@@ -54,8 +55,8 @@ into the working folder for you to commit. Nothing needs setting up to try it.
 | `src/visitor/`, `src/stage/visitor.ts` | The visitor in front of the screen, read by a camera on their own device and kept as a few numbers (`state.ts`); and what a body does about them (see The visitor, below) |
 | `src/export/stl.ts` | The skeleton as a file for a printer, and the check that it is one closed piece |
 | `src/content/` | The named bodies and the About text, as files |
-| `src/data/places.json` | The twenty places, with a year of climate and their ground. Written by the scripts |
-| `scripts/` | `climate.mjs` (the year, from the Open-Meteo archive) then `land.mjs` (tree cover and greenness from NASA MODIS, height from the Copernicus model). Run by hand when places change. `maker.mjs` names a maker who may sign in. `visitor.mjs` runs by itself before `dev` and `build` |
+| `src/data/places.json` | The twenty-one places, with a year of climate and their ground. Written by the scripts |
+| `scripts/` | `climate.mjs` (the year, from the Open-Meteo archive) then `land.mjs` (tree cover and greenness from NASA MODIS, height from the Copernicus model). Run by hand when places change; either takes the ids of the places to read (`node scripts/climate.mjs mcmurdo`) and leaves the rest as they are on file. `maker.mjs` names a maker who may sign in. `visitor.mjs` runs by itself before `dev` and `build` |
 
 Every public page carries a title, a description and a picture for wherever its link is shared (`src/layouts/Site.astro`): `public/og.jpg` for most, and a specimen's own still for its page. The addresses in those tags need the site's own address, which is `site` in `astro.config.mjs`: `SITE_URL` if it is set, or else the address Vercel gives the project. The mark in the browser tab is `public/favicon.svg` (with `favicon.ico` and `apple-touch-icon.png` drawn from it).
 
@@ -102,7 +103,7 @@ was thrown, and each moves the geometry by degrees with no threshold anywhere:
 | Lacy, Armoured | Opens the wall, closes it |
 | Finned | Lengthens its blades, or stands sails on a net |
 
-Four *nudges* (size, folds, openness, ribs) move what the place gave either way. A weight that
+Four *nudges* (size, folds, openness, thickness) move what the place gave either way. A weight that
 has nothing to act on (spines on a body of scales) says so beside its slider and stands back. A
 body made by hand is `steady` (`Recipe.steady` in `src/body/shell.ts`): every choice of chance in
 its wall is drawn from its own run of numbers and every junction has its own lot, so more of one
@@ -138,6 +139,73 @@ wall: on a body drawn out with Long they can still come out with gaps, which the
 reports. Bodies of strands and mantles keep a net and their own shapes: a
 shell, armour or fins need chambers, a core or ferrofluid.
 
+**Layers: what moves what.** A body is made in layers: its skeleton, the surface of that
+skeleton, the animal inside, and what grows on it. The year and the ground of its place decide
+what kind of body it is. Within that, each *attribute* of a layer is moved by one *reading*, and
+the Layers tab shows every one of them: the reading, its figure, how that figure is taken as a
+level from nothing to all of it, how far it can carry the attribute, and what it comes to on
+this body. Any row can be given another reading, more or less *weight* (−1 to 1), or none; and
+most can be moved *by hand* from wherever their reading leaves them.
+
+| Layer | Attributes | Its place's own rule |
+|---|---|---|
+| Its skeleton | Height, width, thickness, spines, turn and lean | Height and lean by the wind of two days; thickness and spines by the rain of thirty days; width by nothing |
+| The surface of its skeleton | Polish, translucency, sliminess, wetness, colour (and which colour) | None. Each is the finish as it is, until it is given a reading or moved by hand |
+| The animal inside | Size, hue, depth of colour | Size by the rain of thirty days, hue by their mean temperature, depth by the humidity of two days |
+
+There is one rule for all of them (`stands` in `src/model/layers.ts`). An attribute stands at
+the middle of its span when its reading is at its middle or its weight is nothing, and is
+carried toward one end as the reading rises, by as much of the span as the weight says. A
+place's own rule is that same rule with a weight of its own (thickness: the month's rain at
+−0.5). With nothing asked the old lines of `creature()` run untouched, so the body is exactly
+what it was before there was a Layers tab; and a rule written out as a reading and a weight
+gives the same body. Twenty-seven readings can be given (`SOURCES`): sixteen of this hour, five
+of the last days, and six that belong to the place and do not change from day to day. *Latitude*
+is one of those: the equator is nothing, a pole all of it, north or south alike. A reading the
+place has not got (the sea, inland; a river, in Antarctica) is greyed, and the Place tab lists
+all of them as they stand. Every place has live weather; where it cannot be read, the Place tab
+says so and the year's usual figures stand in.
+
+What is in the bone (the skeleton's attributes) is settled when the body is made, from the
+weather it was made from, since bone does not move afterwards. The surface moves the finish by
+degrees (`finished` in `src/body/bone.ts`) and bone is never let go dark, whatever colour it is
+given. Where a body has nothing for a reading to move, its row says why: a wall of plates,
+scales or bands has a thickness of its own that no month moves (a reading given by hand moves
+it), and a wound body is not turned by any wind. A surface weight with nothing to take away
+says so too (no slime to clean off a finish that has none).
+
+Each surface weight has to show across the room on ribs a few pixels wide, where a change in
+the glaze alone is lost. So each does one thing more that is seen from there. *Polished*, the
+glaze is left a little soft so that a broad highlight runs along each rib, it holds more of the
+lamps and the room, and its colour deepens; *matte*, it is chalked over. *Slimed*, it has a
+film that glistens and holds the light at its edges, with the beads to be seen close to. *Wet*,
+it is darker, deeper in colour and glazed, in patches that spread from the edge it grew last.
+*Coloured*, the colour it takes has more colour in it the further it is moved (its finish's
+own, or the pale colour across the wheel from its life where the finish's is all but ivory;
+a colour within sixty degrees of ivory's own would show as little as a cream does, and is
+moved out to sixty from it), and its row names it. The first three are done in the bone's shader (`shine` and `film` in a
+`Finish`, set only by `finished`). One thing found on the way and left alone: in this version
+of three.js the room's reflection in a material is set for the whole scene, so the
+`envMapIntensity` that `boneMaterial` gives each finish does nothing.
+
+By hand, two of the animal's and the skeleton's attributes go past what any place gives, so
+that there is something to move in a place already at one end: depth of colour (washed nearly
+to grey, or deeper than the dampest place's), and turn and lean (further is added, not
+multiplied, so a body from a still place can be turned as well). The Creator shows a body
+stood larger than full size a little larger and stands the camera back by the rest, so the
+largest body a weight can make is still all in the picture.
+
+Taller and broader by hand never make a skeleton thicker. Where a body is stood larger because
+the room has no more place to draw it out in, its ribs are thinned by as much, so they are as
+thick as they were and its cells stay open (a coiled tube given more height used to close its
+holes). A flat coil's turns lie as close as its tube allows, so less height has nothing to act
+on there, and its row says so. On an urchin the Spines row counts its needles.
+
+*What grows on it* lists hairs, polyps, vines, moss, mushrooms, cups, icicles and nuclei: how
+many there are, why its place gave them or gave none, and what they grow by. Each can be taken
+away altogether, thinned or thickened, kept short or let long, and given another reading to grow
+by. Vines, moss and mushrooms can be given to a body whose place grew none.
+
 **The season and the week.** Nothing grows on a body because of its place alone. Outside the
 tropics, where the year swings by more than 7 °C, a place has seasons, taken from the day its
 weather was read on and the side of the equator it is on. Moss hangs from a body by how wet the
@@ -151,11 +219,11 @@ season it was made in.
 **What it answers to.** Its body and its tendrils (hairs, vines, hanging threads) can each be
 bound to a reading of their own: tide, waves, sustained wind, gusts, rain, river flow, water in
 the soil, temperature, humidity, the moon, or earthquakes anywhere. A reading may be taken at
-any of the twenty places or at one of forty-two *stations* (`src/data/stations.json`), each
+any of the twenty-one places or at one of forty-two *stations* (`src/data/stations.json`), each
 chosen for the one thing it is known for: the tide in the Bay of Fundy, the swell at Nazaré, the
 wind at Cape Horn, the Amazon at Óbidos. *Choose on the map* opens the world with all of them on
 it; choosing one asks what can be read there now, and choosing a reading binds it. A station is
-only somewhere to listen: a body can be made from the twenty places alone, since only they have
+only somewhere to listen: a body can be made from the twenty-one places alone, since only they have
 a year and a ground on file. A river station stands on the cell of the river model its river
 runs through, found by looking at the cells round the town (the cell beside it is a side
 stream), so it can be a few kilometres from the town it is named for. The rule is in `src/signals/bind.ts`: the reading's own mean over what led up to now
@@ -407,7 +475,7 @@ Every source is free and needs no key. Only a place's latitude and longitude are
 | Open-Meteo forecast, archive, marine, air quality and flood services | Weather this hour and for the last thirty days, the year's climate, waves and sea level, dust and fine particles, river flow |
 | NOAA CO-OPS station 9435380 | The tide at South Beach, Oregon |
 | USGS | Earthquakes, world-wide and within 300 km of each place |
-| NASA MODIS (ORNL DAAC) and the Copernicus height model | Tree cover, greenness and relief about each place |
+| NASA MODIS (ORNL DAAC) and the Copernicus height model | Tree cover, greenness and relief about each place. The MODIS land products do not reach Antarctica: at McMurdo Sound the cover is left as not known and the greenness as none, and its height, relief and sea are from the height model |
 | Natural Earth, 1:110m land (public domain) | The outline of the land on the Creator's map (`src/data/land.json`), drawn in the Equal Earth projection |
 | Locus Sonus sound map (`locusonus.org/soundmap`) | Which open microphones are sending now, and their live sound, for the face-to-face page. Asked for only when a visitor turns the sound on; nothing is sent to it |
 | Calculated | The moon |
@@ -424,6 +492,8 @@ shown as simulated.
 - Colour change is a first trial too. Which change goes with which thing a visitor does, or with which part of a meeting, is the work's own guess and has not been agreed. The gel arms, drops and strands that pass between two bodies in the Exhibition do not carry it yet. It has been looked at on a few animals, not all.
 - The visitor in the Exhibition: only the face-to-face page and the bench answer a visitor; the Exhibition does not yet. Breathing is not read (a webcam cannot be trusted with it). How fast a hand counts as thrown, and what counts as a wave, are set by reckoning and have not been tried with many people.
 - A body's own size in the Exhibition (`scale` is written in its file and not yet used there).
+- What latitude should move. It is a reading like any other and can be given to any attribute with a weight; no attribute is moved by it until a maker says so.
+- Ferns. Nothing on a body is a fern yet: its leafy growth is vines, moss and fungi.
 - River gauges. A river's flow is the river model's figure (GloFAS, by way of Open-Meteo) for a five-kilometre cell, at the stations for a named river and at the places for whichever river is nearest. No reading yet comes from a gauge standing in a river.
 - Moving about the map. Pins that lie on each other (Forest Park and the Willamette) are offered by name beside the one that was chosen, and every place is listed under the map.
 - A season that turns. A specimen keeps the season it was made in; it does not yet go from summer to autumn while it is shown.

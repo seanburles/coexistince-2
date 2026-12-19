@@ -83,7 +83,9 @@ float bnGill = 0.0;
 /* how old it is here: 1 where it began, 0 at the edge it grew last */
 float bnAge = 1.0;
 /* slime standing on it in beads: how high, 0 to 1 */
-float bnDew = 0.0;`;
+float bnDew = 0.0;
+/* how wet it is here, 0 to 1 */
+float bnWet = 0.0;`;
 
 /**
  * A finish: what the bone is made of. They are the first project's glazes, laid over the one
@@ -122,6 +124,47 @@ export interface Finish {
   fade?: number;
   /** slime standing on it in beads */
   dew?: number;
+  /** how wet it is: wet in patches that spread as it rises, glazed and darker where it is wet (no finish is, of itself: see `finished`) */
+  wet?: number;
+  /** past what its glaze gives (no finish has this of itself: see `finished`). Above 0 it is polished: it holds more of the room and is a little deeper in colour. Below 0 it is dulled: chalked over, with little of the room in it */
+  shine?: number;
+  /** a film of slime all over it, under its beads (no finish has this of itself: see `finished`): it glistens, its edges hold the light, and it is a little milky */
+  film?: number;
+}
+
+/** What a finish may be moved by, each from -1 to 1 (see `Surface` in model/design.ts). At 0 it is left as it is. */
+export interface Moved { polish?: number; clear?: number; slime?: number; wet?: number; colour?: number }
+
+/**
+ * A finish moved a part of the way by hand or by a reading: matte or polished, solid or clear, clean or slimed, dry or
+ * wet, ivory or coloured. Each is its own and moves no other; at nothing it is the finish itself, by name.
+ */
+export function finished(finish: FinishName | Finish, by?: Moved | null): FinishName | Finish {
+  if (!by || !Object.values(by).some((v) => Math.abs(v ?? 0) > 0.004)) return finish;
+  const f: Finish = { ...(typeof finish === 'string' ? FINISHES[finish] : finish) };
+  const to = (x: number, end: number, t: number) => x + (end - x) * Math.min(1, Math.max(0, t));
+  const polish = by.polish ?? 0, clear = by.clear ?? 0, slime = by.slime ?? 0, wet = by.wet ?? 0, colour = by.colour ?? 0;
+  // polished: its glaze thickens and smooths, and its grain is filled. Matte: no glaze, a rough face, and no play of colour
+  // (a glaze alone is not seen across a room on ribs this fine, and a mirror-smooth one least of all: the lamps in it are
+  // narrower than the rib is drawn. So its glaze is left a little soft, for a broad highlight along each rib; it holds more
+  // of the lamps and the room; and it deepens. Dulled, it is chalked. See `shine`)
+  if (polish > 0) { f.rough = to(f.rough, 0.16, polish); f.coat = to(f.coat, 1, polish); f.coatRough = to(f.coatRough, 0.09, polish); f.detail = to(f.detail, f.detail * 0.25, polish); f.shine = polish; }
+  else if (polish < 0) { f.rough = to(f.rough, 1, -polish); f.coat = to(f.coat, 0, -polish); f.coatRough = to(f.coatRough, 0.6, -polish); f.nacre = to(f.nacre, 0, -0.85 * polish); f.shine = polish; }
+  // clear: seen into where it faces the eye, and light from behind gets through it. Solid: neither
+  if (clear > 0) { f.clear = to(f.clear, 0.86, clear); f.thin = to(f.thin ?? 0, 0.8, clear); }
+  else if (clear < 0) { f.clear = to(f.clear, 0, -clear); f.thin = to(f.thin ?? 0, 0, -clear); }
+  // slimed: beads of slime stand on it, and it is smooth under them. Clean: whatever slime its finish has is gone
+  // (the beads are too small to see across a room: so there is a film of it over everything as well: see `film`)
+  if (slime > 0) { f.dew = to(f.dew ?? 0, 1, slime); f.coat = to(f.coat, 1, 0.8 * slime); f.coatRough = to(f.coatRough, 0.07, 0.8 * slime); f.film = slime; }
+  else if (slime < 0) f.dew = to(f.dew ?? 0, 0, -slime);
+  // wet: wet in patches, wettest at the edge it grew last. Dry: even from end to end, with no damp in it
+  // (where it is wet it is glazed by the water on it: so it must have a glaze, however thin, for that to thicken)
+  if (wet > 0) { f.wet = to(f.wet ?? 0, 1, wet); f.fade = to(f.fade ?? 0.45, 1, 0.25 * wet); f.coat = Math.max(f.coat, 0.02); }
+  else if (wet < 0) { f.wet = to(f.wet ?? 0, 0, -wet); f.fade = to(f.fade ?? 0.45, 0, -wet); }
+  // coloured: it takes more of its colour (the one it is given: see `tint`). Ivory: it takes none
+  if (colour > 0) { f.stain = to(f.stain, 1, colour); if (!f.tint) f.tint = ['#ffffff']; }
+  else if (colour < 0) f.stain = to(f.stain, 0, -colour);
+  return f;
 }
 
 const IVORY = 0xf3efe6;
@@ -196,7 +239,7 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
     uDetail: { value: DETAIL * (0.22 + 0.85 * f.detail) }, uStain: { value: f.pores }, uRidge: { value: f.ridge },
     uPat: { value: new THREE.Vector4(f.net ?? 0, f.netScale ?? 1, f.dots ?? 0, f.lines ?? 0) },
     uPatCol: { value: new THREE.Color(f.mark ?? '#ffffff') }, uGill: { value: f.gill ?? 0 }, uCore: { value: 1 - f.clear },
-    uFade: { value: f.fade ?? 0.45 }, uDew: { value: f.dew ?? 0 },
+    uFade: { value: f.fade ?? 0.45 }, uDew: { value: f.dew ?? 0 }, uWet: { value: f.wet ?? 0 }, uShine: { value: f.shine ?? 0 }, uFilm: { value: f.film ?? 0 },
     uBlush: { value: new THREE.Color(BLUSHES[Math.abs(Math.floor((o.pick ?? 0) * 7 + 3)) % BLUSHES.length]) },
     // how far it is grown: 0 nothing, 1.2 all of it (see `growth` in shell.ts)
     uGrow: { value: 2 },
@@ -220,7 +263,7 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
       .replace('#include <common>', '#include <common>\nattribute float aAO;\nvarying float vAO;\nvarying float vHard;\nvarying float vFresh;\nvarying float vUnder;\nvarying float vBorn;\nvarying vec3 vObj;\n' + GROW_PARS)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvAO = aAO;\nvBorn = aBorn;\nvUnder = -normal.y;\nvObj = position * ${GRAIN.toFixed(1)};\n{ ${GROW_VERT} vHard = bnH; vFresh = 1.0 - smoothstep(aBorn + 0.1, aBorn + 0.6, uGrow); }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uDetail;\nuniform float uStain;\nuniform float uRidge;\nuniform vec4 uPat;\nuniform vec3 uPatCol;\nuniform float uGill;\nuniform float uCore;\nuniform float uFade;\nuniform float uDew;\nuniform vec3 uBlush;\nuniform vec3 uSoftCol;\nvarying float vBorn;\nvarying float vAO;\nvarying float vGrown;\nvarying float vHard;\nvarying float vFresh;\nvarying float vUnder;\nvarying vec3 vObj;' + NOISE + CELLS)
+      .replace('#include <common>', '#include <common>\nuniform float uDetail;\nuniform float uStain;\nuniform float uRidge;\nuniform vec4 uPat;\nuniform vec3 uPatCol;\nuniform float uGill;\nuniform float uCore;\nuniform float uFade;\nuniform float uDew;\nuniform float uWet;\nuniform float uShine;\nuniform float uFilm;\nuniform vec3 uBlush;\nuniform vec3 uSoftCol;\nvarying float vBorn;\nvarying float vAO;\nvarying float vGrown;\nvarying float vHard;\nvarying float vFresh;\nvarying float vUnder;\nvarying vec3 vObj;' + NOISE + CELLS)
       // (what the growing has not reached is not there at all)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vGrown < 0.004) discard;')
       // it mottles, and it stains warm and dark down in its pores
@@ -271,13 +314,23 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
         '  float r = 0.14 + 0.34 * bnNoise(q * 0.6 + 2.0);\n' +
         '  bnDew = smoothstep(0.0, 1.0, 1.0 - c.x / r) * uDew * (1.0 - smoothstep(0.2, 0.5, fw));\n' +
         '  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.1 + 0.03, bnDew); }\n' +
+        // wet: in patches that spread as it gets wetter, and first at the edge it grew last. Where it is wet it is darker and deeper in colour, as wet bone is
+        'if (uWet > 0.0) { bnWet = smoothstep(0.74 - 0.56 * uWet, 0.9 - 0.56 * uWet, bnNoise(vObj * 0.1 + 21.0) + 0.3 * (1.0 - bnAge)) * min(1.0, uWet * 3.0);\n' +
+        '  diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.0 + 0.6 * bnWet)) * (1.0 - 0.14 * bnWet); }\n' +
+        // a film of slime over all of it: a little milky, with a little of the slime's own colour in it
+        'if (uFilm > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.88, 1.0, 0.74) + vec3(0.04, 0.07, 0.0), 0.85 * uFilm);\n' +
+        // polished, it is a little deeper in colour, as a stone is when it is wetted; dulled, it is chalked over
+        'if (uShine > 0.0) diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.0 + 0.3 * uShine)); else if (uShine < 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.96, 0.93), -0.55 * uShine);\n' +
         // soft, it is not the colour of its skin but that colour gone milky, as gristle is: whitest where it has only just
         // risen, a little of the skin's colour coming into it behind the tip. Nothing is drawn through it yet
         'if (vHard < 1.0) { diffuseColor.rgb = mix(mix(uSoftCol, vec3(0.93, 0.9, 0.87), 0.55 + 0.37 * vFresh), diffuseColor.rgb, vHard); bnMark *= vHard; }')
       // (it is damp in patches, and wettest at the edge it grew last; a bead of slime is as smooth as water)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' +
         'roughnessFactor *= mix(0.6, 1.22, bnNoise(vObj * 0.3 + 5.0)) * mix(1.0, 0.72, uFade * (1.0 - bnAge));\n' +
-        'roughnessFactor = mix(0.24, clamp(mix(roughnessFactor, 0.03, bnDew), 0.03, 1.0), vHard);')
+        'roughnessFactor = mix(0.24, clamp(mix(mix(mix(roughnessFactor, 0.14, 0.85 * uFilm), 0.12, 0.92 * bnWet), 0.03, bnDew), 0.03, 1.0), vHard);')
+      // (where it is wet the water on it is a glaze, whatever its own: but nothing dead is wet. See `lit` for `ltDead`)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' +
+        '#ifdef USE_CLEARCOAT\n{ float bnGl = bnWet * (1.0 - ltDead); material.clearcoat = max(material.clearcoat, bnGl); material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.1, bnGl); }\n#endif')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mix(uSoftCol, vec3(1.0, 0.97, 0.93), 0.6) * (0.03 + 0.09 * vFresh) * (1.0 - vHard);')
       // the pits and grain tilt the surface (measured a pixel to either side); so do coils, gills, and whatever is drawn through it
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' +
@@ -292,7 +345,12 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
       // what the pores and hollows hide from the room stays in shadow
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' +
         'reflectedLight.indirectDiffuse *= vAO; reflectedLight.indirectSpecular *= vAO * vAO;\n' +
-        'reflectedLight.directDiffuse *= mix(1.0, vAO, 0.55); reflectedLight.directSpecular *= mix(1.0, vAO, 0.7);')
+        'reflectedLight.directDiffuse *= mix(1.0, vAO, 0.55); reflectedLight.directSpecular *= mix(1.0, vAO, 0.7);\n' +
+        // (polished, it holds more of the lamps and the room, in its glaze and under it; dulled, less; slimed, it glistens)
+        // (of the lamps themselves, less than of the room: a lamp doubled in a glaze burns out to white)
+        '{ float bnRoom = (uShine > 0.0 ? 1.0 + 1.8 * uShine : 1.0 + 0.8 * uShine) * (1.0 + 1.4 * uFilm), bnLamp = (uShine > 0.0 ? 1.0 + 1.2 * uShine : 1.0 + 0.8 * uShine) * (1.0 + 1.0 * uFilm);\n' +
+        '  reflectedLight.indirectSpecular *= bnRoom; reflectedLight.directSpecular *= bnLamp;\n' +
+        '#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= bnRoom; clearcoatSpecularDirect *= bnLamp;\n#endif\n}')
       // glass: clear where it faces the eye, solid where it turns edge-on, and whatever is drawn through it stays solid
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' +
         '{ float edge = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));\n' +
@@ -305,6 +363,8 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
         // (a highlight, not merely a lit face: lit, a pale skeleton is brighter than paper all over, and a clear one would never be seen into)
         '  solid = max(solid, smoothstep(1.1, 2.6, lum));\n' +
         '  gl_FragColor.rgb += (diffuseColor.rgb * (0.07 + pow(edge, 2.5) * 0.3) * (1.0 - uCore) + vec3(0.85, 0.93, 1.0) * pow(edge, 2.5) * 0.4 * ltClear) * (1.0 - uXray);\n' +
+        // (a film of slime is thickest to the eye where the bone turns away: its edges hold what light is on them)
+        '  gl_FragColor.rgb *= 1.0 + 1.7 * uFilm * pow(edge, 1.6) * (1.0 - uXray);\n' +
         '  gl_FragColor.a *= mix(solid, 1.0, uXray); }');
   });
   // (what is drawn through it glows under black light, in a colour that sets off the violet of the bone)

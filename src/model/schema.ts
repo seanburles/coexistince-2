@@ -44,6 +44,8 @@ export const element = z.object({
   /** on arms: which kind they are; and how far out a thing is at the least, however its reading stands */
   arm: z.enum(['tendril', 'tentacle', 'club']).optional(),
   least: z.number().min(0).max(1).optional(),
+  /** and how far out it is at the most, where a maker keeps it short */
+  most: z.number().min(0).max(1).optional(),
   /** on a fungus: the kind of fruiting body */
   form: z.enum(['cap', 'parasol', 'bell', 'funnel', 'shelf', 'coral']).optional(),
   /** on a hair: a band of this colour below its tip, a bead at its tip, rings along it */
@@ -55,6 +57,7 @@ export const element = z.object({
 });
 export const stuff = z.enum(['water', 'food', 'charge', 'spores']);
 
+const around0 = () => z.number().min(-1).max(1).default(0);
 export const bone = z.enum(['raw', 'porcelain', 'coiled', 'pearl', 'chitin', 'glazed', 'gilled', 'reef', 'dotted', 'glass', 'lace', 'web', 'blown', 'foam', 'slime', 'opal', 'gristle', 'roe']);
 
 /** The colours of the inner body, and the smaller things that live on it. */
@@ -68,6 +71,8 @@ export const look = z.object({
   blob: z.string().optional(),
   bone: bone.optional(),
   boneTint: z.string().optional(),
+  /** its finish moved by hand or by a reading: each from -1 to 1 about what the finish is (see `finished` in src/body/bone.ts) */
+  surface: z.object({ polish: around0(), clear: around0(), slime: around0(), wet: around0(), colour: around0() }).optional(),
   /** what its tissue is made of (see SKINS in src/body/skin.ts), and the colour of what is marked on it */
   skin: z.enum(['plain', 'cells', 'muscle', 'veined', 'jelly', 'network', 'spotted', 'banded']).optional(),
   marks: z.string().optional(),
@@ -81,6 +86,8 @@ export const reaches = z.enum(['strand', 'vines', 'drop', 'swarm']);
 // --- what the Creator dashboard adds: how a body was asked for, and the body as a maker keeps it ---
 
 const unit = z.number().min(0).max(1), around = z.number().min(-1).max(1);
+/** one kind of thing that grows on a body, by hand (see `Growth` in design.ts) */
+const growth = z.object({ off: z.boolean().optional(), many: around.optional(), long: around.optional(), by: z.enum(['wet', 'damp', 'moon', 'tide', 'warm', 'light', 'wind', 'mist', 'swell', 'haze', 'flow', 'always']).optional() });
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/);
 /** a measure at a place: what something on the body answers to as it is shown */
 export const bind = z.object({ place: id, measure: z.string().regex(/^[a-zA-Z]{1,24}$/) });
@@ -91,7 +98,12 @@ export const design = z.object({
   turn: z.number().int().min(0).max(1e9),
   // (a body kept before a push was offered has none of it)
   push: z.object({ spiky: unit, lacy: unit, shell: unit, armour: unit, finned: unit, flat: unit, long: unit, twist: unit.default(0), bulbs: unit.default(0), limbs: unit.default(0), thorny: unit.default(0) }),
-  nudge: z.object({ size: around, folds: around, open: around, thick: around, length: around.optional(), twist: around.optional() }),
+  nudge: z.object({ size: around, folds: around, open: around, thick: around, length: around.optional(), twist: around.optional(), height: around.optional(), width: around.optional(), spines: around.optional(), lean: around.optional(), depth: around.optional() }),
+  // readings given to its attributes, the surface of its skeleton, and what grows on it (see layers.ts): a body kept before these has none
+  ties: z.array(z.object({ attr: z.enum(['height', 'width', 'thickness', 'spines', 'lean', 'polish', 'clear', 'slime', 'wet', 'colour', 'size', 'hue', 'depth']), from: z.string().regex(/^[a-zA-Z]{0,24}$/), much: around })).max(13).default([]),
+  surface: z.object({ polish: around, clear: around, slime: around, wet: around, colour: around }).default({ polish: 0, clear: 0, slime: 0, wet: 0, colour: 0 }),
+  boneHue: z.number().min(0).max(360).nullable().optional(),
+  growths: z.object({ hairs: growth.optional(), polyps: growth.optional(), vines: growth.optional(), threads: growth.optional(), fungi: growth.optional(), cups: growth.optional(), ice: growth.optional(), stores: growth.optional() }).default({}),
   grow: z.object({ hairs: around, vines: around, threads: around, arms: unit, armLong: around.default(0), armThick: around.default(0) }).default({ hairs: 0, vines: 0, threads: 0, arms: 0, armLong: 0, armThick: 0 }),
   /** which kind its arms are; null or left out, the kind its life grows */
   arm: z.enum(['tendril', 'tentacle', 'club']).nullable().optional(),

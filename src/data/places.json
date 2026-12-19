@@ -2413,6 +2413,40 @@
         "longestDay": 17.3,
         "shortestDay": 7.2
       }
+    },
+    {
+      "id": "mcmurdo",
+      "name": "McMurdo Sound",
+      "region": "Ross Island, Antarctica",
+      "kind": "Polar coast",
+      "lat": -77.85,
+      "lon": 166.67,
+      "climate": {
+        "rain": 122,
+        "wetDays": 42,
+        "snow": 87,
+        "temperature": -20.8,
+        "warmest": -6.6,
+        "coldest": -31.3,
+        "humidity": 70,
+        "wind": 24.1,
+        "longestDay": 24,
+        "shortestDay": 0
+      },
+      "land": {
+        "height": 18,
+        "relief": 233,
+        "sea": 0.51,
+        "tree": null,
+        "growth": null,
+        "bare": null,
+        "green": 0,
+        "greenest": 0,
+        "leanest": 0,
+        "greenNow": 0,
+        "greenAt": null,
+        "trace": []
+      }
     }
   ]
 }

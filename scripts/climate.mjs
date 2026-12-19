@@ -1,5 +1,6 @@
 // The places, and a year of each one's weather. Run by hand when the year should be renewed:
 //   node scripts/climate.mjs
+// (or, for some places only, the others keeping the year they have: node scripts/climate.mjs mcmurdo)
 // It asks Open-Meteo's archive (a reanalysis: a model's account of the weather that was, not
 // a gauge standing in the place) for the last twelve whole months, and writes what it learns
 // to src/data/places.json. The site is built from that file; nothing is asked at build time.
@@ -31,7 +32,10 @@ const PLACES = [
   ['longyearbyen', 'Longyearbyen', 'Svalbard', 78.22, 15.65, 'High Arctic'],
   ['reykjavik', 'Reykjavík', 'Iceland', 64.15, -21.94, 'Subarctic coast'],
   ['ushuaia', 'Ushuaia', 'Tierra del Fuego', -54.8, -68.3, 'Subpolar coast'],
+  ['mcmurdo', 'McMurdo Sound', 'Ross Island, Antarctica', -77.85, 166.67, 'Polar coast'],
 ];
+// (with names given, only those places are asked about: the rest keep the year that is on file)
+const only = process.argv.slice(2);
 
 const now = new Date();
 const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0));
@@ -42,6 +46,8 @@ const round = (x, n = 1) => Math.round(x * 10 ** n) / 10 ** n;
 
 const out = [];
 for (const [id, name, region, lat, lon, kind] of PLACES) {
+  const had = before.places.find((o) => o.id === id);
+  if (only.length > 0 && !only.includes(id) && had?.climate) { out.push({ ...had, name, region, kind, lat, lon }); continue; }
   const url =
     `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${day(start)}&end_date=${day(end)}` +
     '&daily=temperature_2m_mean,precipitation_sum,snowfall_sum,wind_speed_10m_max,daylight_duration,relative_humidity_2m_mean&timezone=GMT';
@@ -80,6 +86,6 @@ for (const [id, name, region, lat, lon, kind] of PLACES) {
 
 writeFileSync(
   new URL('../src/data/places.json', import.meta.url),
-  JSON.stringify({ source: 'Open-Meteo archive (ERA5 reanalysis)', link: 'https://open-meteo.com/en/docs/historical-weather-api', from: day(start), to: day(end), land: before.land, places: out }, null, 2) + '\n',
+  JSON.stringify({ source: 'Open-Meteo archive (ERA5 reanalysis)', link: 'https://open-meteo.com/en/docs/historical-weather-api', from: only.length > 0 && before.from ? before.from : day(start), to: only.length > 0 && before.to ? before.to : day(end), land: before.land, places: out }, null, 2) + '\n',
 );
 console.log(`wrote ${out.length} places, ${day(start)} to ${day(end)}`);

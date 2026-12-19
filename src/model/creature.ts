@@ -34,9 +34,10 @@
 import { closed, type Form, type Recipe } from '../body/shell';
 import { rng } from '../body/rng';
 import { scheme, css, lch, toLch } from '../body/colour';
-import { FINISHES, type FinishName } from '../body/bone';
+import { FINISHES, type Finish, type FinishName } from '../body/bone';
 import type { By, Element, Inner, Look } from '../stage/stage';
-import { ARM_OF, ARMS, PUSHES, type Grow, type Hand, type Push } from './design';
+import { ARM_OF, ARMS, PUSHES, type Grow, type Hand, type Push, type Surface } from './design';
+import { ATTRS, GROWTHS, growthOf, ruleOf, source, stands, usual as usualOf, type AttrId, type Drive, type GrowthKey } from './layers';
 import type { ArmKind } from '../body/arms';
 
 export interface Climate {
@@ -89,6 +90,8 @@ export interface Weather {
   river?: number | null;
   /** the day of the year it was read on, 1 to 366 */
   day?: number | null;
+  /** gusts, km/h; the cloud over it, %; the UV index; the sea's own temperature, °C. A body made before these were read has none */
+  gust?: number | null; cloud?: number | null; uv?: number | null; seaTemperature?: number | null;
 }
 
 export type Span = 'This hour' | 'Last two days' | 'Last thirty days' | 'Its ground' | 'Its year' | 'By chance' | 'By hand';
@@ -133,6 +136,22 @@ export interface Creature {
   reach: Record<'hairs' | 'vines' | 'threads' | 'arms', { given: number; now: number }>;
   /** the kind its arms are, or would be were it given any */
   arm: ArmKind;
+  /** what moves each attribute of it, by how much, and what that comes to: one for every attribute in layers.ts */
+  drives: Drive[];
+  /** each kind of thing that grows on it, or could */
+  growths: Grown[];
+}
+
+/** One kind of thing that grows on a body: how many its place gave and it has now, and what it grows by. */
+export interface Grown {
+  key: GrowthKey;
+  given: number; now: number;
+  /** the reading it grows by, as its place gave it and as it is now ('always': it is always full grown). Null: it has none of this */
+  gave: By | 'always' | null; by: By | 'always' | null;
+  /** taken away by hand */
+  off: boolean;
+  /** why its place gave it this, or gave it none */
+  why: string;
 }
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -172,6 +191,16 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   const oneOf = <T,>(all: T[]): T | null => (all.length === 0 ? null : !free || all.length === 1 || rand() < 0.55 ? all[0] : all[1 + Math.floor(rand() * (all.length - 1))]);
 
   const windy = clamp((wind - 4) / 22), damp = clamp((humid - 20) / 72);
+  // --- what a maker gave a reading to (see layers.ts). An attribute that was given one stands where that reading puts
+  // it in its span; one that was given none is moved by its place's own rule, by the same lines as it always was ---
+  const W: Weather = w ?? usualOf(place), ties = hand?.ties ?? [];
+  /** where an attribute stands in its span, 0 to 1, by the reading a maker gave it; null where it was given none */
+  const at = (id: AttrId): number | null => {
+    const t = ties.find((x) => x.attr === id);
+    if (!t) return null;
+    const from = source(t.from);
+    return stands(from ? from.level(place, W) : null, from ? clamp(t.much, -1, 1) : 0);
+  };
   const L = place.land;
   // (seventy parts in a hundred under trees is closed forest; 1,800 m of rise and fall in 13 km is high mountain)
   const canopy = L ? clamp((L.tree ?? 0) / 70) : 0, rugged = L ? clamp(L.relief / 1800) : 0, sea = L ? clamp(L.sea) : 0, bare = L ? clamp(((L.bare ?? 0) - 30) / 60) : 0;
@@ -317,33 +346,40 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   // (the month's rain, taken as if it fell all year: 60 mm a year is none, 3,600 mm is all, each doubling counting the same)
   const share = rainMonth / Math.max(4, usual);
   const wetNow = clamp(Math.log(Math.max(1, rainMonth * 12) / 60) / Math.log(60));
-  const scale = about(0.66 + 0.5 * wetNow, 0.07) * (1 + 0.32 * n('size'));
+  let scale = about(0.66 + 0.5 * (at('size') ?? wetNow), 0.07) * (1 + 0.32 * n('size'));
   const ports = inner === 'chambers' ? Math.max(1, Math.round(1 + 3 * wetNow) + (odds(0.35) ? (rand() < 0.5 ? -1 : 1) : 0)) : 0;
   const dry = 1 - wetNow;
-  const rib = about(0.019 + 0.011 * dry, 0.14);
-  const spikes = clamp(((inner === 'core' ? 0.12 : 0.03) + 0.26 * Math.pow(dry, 1.5) + 0.08 * snowy) * (free ? within(0.3, 1.5) : 1), 0, 0.4);
-  const reach = about(0.3 + 0.17 * dry, 0.3);
+  // (given a reading, its ribs run from finer than any month makes them to heavier: the rule's own span lies in the middle of that)
+  const thickAt = at('thickness'), spiny = at('spines') ?? dry;
+  const rib = about(thickAt === null ? 0.019 + 0.011 * dry : 0.0135 + 0.022 * thickAt, 0.14);
+  const spikes = clamp(((inner === 'core' ? 0.12 : 0.03) + 0.26 * Math.pow(spiny, 1.5) + 0.08 * snowy) * (free ? within(0.3, 1.5) : 1), 0, 0.4);
+  const reach = about(0.3 + 0.17 * spiny, 0.3);
+  const own_ = (id: AttrId) => at(id) === null, elsewhere = (what: string) => ` (${what} given another reading by hand: see Layers.)`;
   reasons.push({
     span: recent, measure: live ? 'Rain' : 'Rain in a usual month', figure: `${n0(rainMonth)} mm`,
-    gives: `${live ? `${share < 0.5 ? 'A lean month' : share > 1.5 ? 'A lush month' : 'A usual month'}, ${share.toFixed(1)} of what a month here brings. ` : ''}The body stands ${scale.toFixed(2)} of the full size${ports ? ` with ${ports} port${ports > 1 ? 's' : ''}` : ''}. ${dry > 0.5 ? `Its ribs are thick, and ${(spikes * 100).toFixed(0)}% of its junctions are drawn out into spines.` : `Its ribs are fine, and only ${(spikes * 100).toFixed(0)}% of its junctions carry spines.`}`,
+    gives: `${live ? `${share < 0.5 ? 'A lean month' : share > 1.5 ? 'A lush month' : 'A usual month'}, ${share.toFixed(1)} of what a month here brings. ` : ''}${own_('size') ? `The body stands ${scale.toFixed(2)} of the full size${ports ? ` with ${ports} port${ports > 1 ? 's' : ''}` : ''}.` : ports ? `It has ${ports} port${ports > 1 ? 's' : ''}.` : ''} ${own_('thickness') && own_('spines') ? (dry > 0.5 ? `Its ribs are thick, and ${(spikes * 100).toFixed(0)}% of its junctions are drawn out into spines.` : `Its ribs are fine, and only ${(spikes * 100).toFixed(0)}% of its junctions carry spines.`) : own_('thickness') ? `Its ribs are ${dry > 0.5 ? 'thick' : 'fine'}.` : own_('spines') ? `${(spikes * 100).toFixed(0)}% of its junctions are drawn out into spines.` : ''}${own_('size') && own_('thickness') && own_('spines') ? '' : elsewhere(`${[own_('size') ? '' : 'its size', own_('thickness') ? '' : 'the thickness of its ribs', own_('spines') ? '' : 'its spines'].filter(Boolean).join(', ').replace(/^./, (x) => x.toUpperCase())} ${[own_('size'), own_('thickness'), own_('spines')].filter((x) => !x).length > 1 ? 'were' : 'was'}`)}`.replace(/\s+/g, ' ').trim(),
   });
   const warm = clamp((tempMonth + 5) / 35);
   const turned = Math.round(shift(22));
   const byHue = typeof hand?.hue === 'number';
-  const hue = byHue ? ((hand!.hue! % 360) + 360) % 360 : (250 + 165 * warm + turned + 360) % 360;
+  const hue = byHue ? ((hand!.hue! % 360) + 360) % 360 : (250 + 165 * (at('hue') ?? warm) + turned + 360) % 360;
   reasons.push({
     span: recent, measure: 'Mean temperature', figure: `${tempMonth.toFixed(1)} °C`,
-    gives: byHue ? `Its month would have made it ${hueName((250 + 165 * warm + 360) % 360)}. Its hue was set by hand (see below).` : `Its hue: ${hueName(hue)}, ${Math.round(hue)}° round the wheel that runs from blue in the cold through violet and rose to amber in the heat.${turned ? ` (${Math.abs(turned)}° of that is this body's own, by chance.)` : ''}${live && Math.abs(tempMonth - c.temperature) > 4 ? ` The year's mean is ${c.temperature.toFixed(1)} °C: in another season it is another colour.` : ''}`,
+    gives: byHue ? `Its month would have made it ${hueName((250 + 165 * warm + 360) % 360)}. Its hue was set by hand (see below).` : !own_('hue') ? `Its month would have made it ${hueName((250 + 165 * warm + 360) % 360)}. It is ${hueName(hue)}.${elsewhere('Its hue was')}` : `Its hue: ${hueName(hue)}, ${Math.round(hue)}° round the wheel that runs from blue in the cold through violet and rose to amber in the heat.${turned ? ` (${Math.abs(turned)}° of that is this body's own, by chance.)` : ''}${live && Math.abs(tempMonth - c.temperature) > 4 ? ` The year's mean is ${c.temperature.toFixed(1)} °C: in another season it is another colour.` : ''}`,
   });
 
   if (byHue) reasons.push({ span: 'By hand', measure: 'Its hue', figure: `${Math.round(hue)}°`, gives: `${hueName(hue)[0].toUpperCase()}${hueName(hue).slice(1)}, by hand. Its other colours are found from this one, as they always are.` });
 
   // --- last two days: lean and colour strength ---
-  const twist = 0.1 + 0.85 * windy + shift(0.3), bend = 0.22 * windy;
-  reasons.push({ span: days, measure: 'Mean wind', figure: `${wind.toFixed(1)} km/h`, gives: windy > 0.5 ? 'Windy days. The whole body is turned along its length and leans, as a tree does on a headland.' : windy > 0.2 ? 'A light wind. The body is turned a little along its length.' : 'Still days. The body stands nearly straight.' });
-  const strength = clamp(0.3 + 0.7 * damp + shift(0.08), 0.2, 1);
+  const leanAt = at('lean') ?? windy;
+  const twist = 0.1 + 0.85 * leanAt + shift(0.3), bend = 0.22 * leanAt;
+  reasons.push({ span: days, measure: 'Mean wind', figure: `${wind.toFixed(1)} km/h`, gives: !own_('lean') ? `${windy > 0.5 ? 'Windy days' : windy > 0.2 ? 'A light wind' : 'Still days'}.${elsewhere('How far it is turned and leans was')}` : windy > 0.5 ? 'Windy days. The whole body is turned along its length and leans, as a tree does on a headland.' : windy > 0.2 ? 'A light wind. The body is turned a little along its length.' : 'Still days. The body stands nearly straight.' });
+  // (by hand it is carried past what any place gives, or the hand would have nothing to move in a place already at one end:
+  // washed nearly to grey one way, deeper than the dampest place's the other)
+  const strength0 = clamp(0.3 + 0.7 * (at('depth') ?? damp) + shift(0.08), 0.2, 1);
+  const strength = n('depth') < 0 ? strength0 + n('depth') * (strength0 + 0.25) : strength0 + 0.45 * n('depth');
   const s = scheme(hue, strength);
-  reasons.push({ span: days, measure: 'Mean humidity', figure: `${humid.toFixed(0)}%`, gives: damp > 0.6 ? 'Damp air. Its colours are saturated.' : damp > 0.3 ? 'Middling air. Its colours are neither dusty nor full.' : 'Dry air. Its colours are dusty.' });
+  reasons.push({ span: days, measure: 'Mean humidity', figure: `${humid.toFixed(0)}%`, gives: !own_('depth') ? `${damp > 0.6 ? 'Damp air' : damp > 0.3 ? 'Middling air' : 'Dry air'}.${elsewhere('The depth of its colours was')}` : damp > 0.6 ? 'Damp air. Its colours are saturated.' : damp > 0.3 ? 'Middling air. Its colours are neither dusty nor full.' : 'Dry air. Its colours are dusty.' });
 
   // --- the time of its year, and how wet its week has been: what grows on it follows both ---
   // A place outside the tropics with a year that swings has seasons, by the day it was read on and the side of the
@@ -434,16 +470,18 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   reasons.push({ span: 'Its year', measure: 'Shortest and longest day', figure: `${c.shortestDay.toFixed(1)} h, ${c.longestDay.toFixed(1)} h`, gives: swing > 0.6 ? 'From no day at all to no night. The cells crowd hard toward one end of the body.' : swing > 0.2 ? 'The days swing through the year, and the cells crowd toward one end of the body.' : 'Days of nearly one length all year. The cells are spread evenly.' });
 
   const tall = 1 + 0.3 * canopy;
+  // (given a reading, it stands from three tenths shorter than the middle of its kind to three tenths taller, and as much narrower or broader)
+  const tallAt = at('height'), wideAt = at('width'), up = tallAt === null ? null : 2 * tallAt - 1, wide = wideAt === null ? 1 : 1 + 0.3 * (2 * wideAt - 1);
   const own = {
-    chambers: { stretch: [1, (0.86 + 0.2 * windy) * tall, 1] as [number, number, number], taper: -0.12 * canopy },
-    strands: { stretch: [1, 0.5 + 0.12 * windy, 1] as [number, number, number], taper: 0 },
-    mantle: { stretch: [0.64, 1.5, 0.48] as [number, number, number], taper: -0.3 },
-    core: { stretch: [1, (0.94 + 0.2 * windy) * tall, 1] as [number, number, number], taper: 0.1 * windy },
-    ferro: { stretch: [1, 0.92, 1] as [number, number, number], taper: 0 },
+    chambers: { stretch: [1, (up === null ? 0.86 + 0.2 * windy : 0.96 + 0.3 * up) * tall, 1] as [number, number, number], taper: -0.12 * canopy },
+    strands: { stretch: [1, up === null ? 0.5 + 0.12 * windy : 0.56 + 0.15 * up, 1] as [number, number, number], taper: 0 },
+    mantle: { stretch: [0.64, up === null ? 1.5 : 1.5 * (1 + 0.3 * up), 0.48] as [number, number, number], taper: -0.3 },
+    core: { stretch: [1, (up === null ? 0.94 + 0.2 * windy : 1.04 + 0.3 * up) * tall, 1] as [number, number, number], taper: 0.1 * windy },
+    ferro: { stretch: [1, up === null ? 0.92 : 0.92 * (1 + 0.3 * up), 1] as [number, number, number], taper: 0 },
     none: { stretch: [1, 1, 1] as [number, number, number], taper: 0 },
   }[inner];
   // its build draws it out or presses it flat, and then no two are the same length and breadth
-  const stretch = own.stretch.map((x, k) => about(x * (build.stretch?.[k] ?? 1), 0.13)) as [number, number, number];
+  const stretch = own.stretch.map((x, k) => about((k === 1 || wide === 1 ? x : x * wide) * (build.stretch?.[k] ?? 1), 0.13)) as [number, number, number];
   // (however it is drawn out, it is never longer than the room has place for, nor so long that its ribs are lost)
   { const most = Math.max(...stretch); if (most > 1.5) for (let k = 0; k < 3; k++) stretch[k] *= 1.5 / most; }
   const order = odds(0.3) ? within(0.55, 1) : 0, mixed = free ? within(0.2, 1.4) : undefined;
@@ -461,6 +499,9 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     ...(build.wall ?? {}),
     res: 256,
   };
+  // (a wall that is not a net has a thickness of its own, which no month moves. A reading it is given moves it about that)
+  const ownRib = build.wall?.rib !== undefined;
+  if (ownRib && thickAt !== null) recipe.rib = build.wall!.rib! * ((0.0135 + 0.022 * thickAt) / 0.0245);
   // --- by hand: what a maker pushed or moved, laid over what the place gave ---
   // Every push is an amount. At nothing the body is as its place made it, and the further it is moved the more of the one
   // thing there is. Nothing here throws dice, and each moves its own figures and no others: so two of them together are
@@ -516,6 +557,25 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
       F.stretch = [F.stretch[0] / Math.pow(along, 0.3), F.stretch[1] * along, F.stretch[2] / Math.pow(along, 0.3)];
       // (pressed, its ends flatten toward lids; a wound body is pressed along the axis it winds about)
       if (p('flat') > 0 && !design) { if (!wound) F.drum = Math.max(F.drum ?? 0, 0.3 * p('flat')); else F.stretch[2] *= 1 - 0.45 * p('flat') * (had ? 1 : gone); }
+    }
+
+    // taller, and broader: each its own way, and neither moves the other. A skeleton is grown in a room, and is never drawn
+    // out past what the room has place for: where one of these would, it is grown as large as the room allows and the whole
+    // body is stood larger by the rest, so that taller is taller and not only narrower
+    if (n('height') || n('width')) {
+      const before = Math.max(...F.stretch), tallBy = Math.exp(0.4 * n('height')), wideBy = Math.exp(0.4 * n('width'));
+      F.stretch = [F.stretch[0] * wideBy, F.stretch[1] * tallBy, F.stretch[2] * wideBy];
+      // (stood larger, its ribs are as thick as they were and no thicker: taller is not thicker, and its cells stay open)
+      const grew = clamp(Math.max(...F.stretch) / Math.max(before, 1.5), 1, 1.4);
+      scale *= grew; recipe.rib /= grew;
+    }
+    // straighter, or turned and leaning further, than its reading left it
+    // (straighter is by degrees to straight; further is added, as much again as the windiest place turns and leans a body, so
+    // that a body from a still place has something to move as well. One that stands square by its build is left square)
+    if (n('lean') && !wound && !(build.form.twist === 0 && build.form.bend !== undefined)) {
+      const k = n('lean');
+      if (k < 0) { F.twist *= 1 + k; F.bend *= 1 + k; }
+      else { F.twist += (F.twist < 0 ? -1 : 1) * 0.95 * k; F.bend += (F.bend < 0 ? -1 : 1) * 0.3 * k; }
     }
 
     // bulbs: drawn into beads along its length, the necks between them deeper the further it is pushed
@@ -583,6 +643,14 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
       }
     }
 
+    // fewer spines or more, and shorter or longer, than its reading left it: down to none
+    if (n('spines')) {
+      const by = n('spines');
+      recipe.spikes = clamp(recipe.spikes * (by < 0 ? 1 + by : 1 + 1.5 * by), 0, 0.5);
+      if (recipe.needles) recipe.needles = clamp(recipe.needles * (by < 0 ? 1 + by : 1 + 0.3 * by));
+      recipe.reach *= 1 + 0.5 * by;
+    }
+
     // thorny: solid cones on its junctions. A few short thorns first; then more of them, longer and broader in the foot;
     // and toward the end the long ones lean over as they rise, as horns do. They stand on any wall
     const thorny = p('thorny');
@@ -625,7 +693,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     if (byName) reasons.push({ span: 'By hand', measure: 'Its build', figure: [named.shape, named.wall].filter(Boolean).join(', in '), gives: `${build.cross ? `Two kinds in one skeleton: its shape is ${build.says.split(':')[0]}.` : build.says ? `It is ${build.says.split(':')[0]}.` : 'It has the plain build of its kind.'} This was named by hand, and not thrown for.${unfit ? ` ${unfit}` : ''}` });
     const said = PUSHES.filter((k) => p(k.key) > 0).map((k) => `${k.name.toLowerCase()} ${p(k.key).toFixed(2)}${deaf[k.key] ? ' (nothing here for it to act on)' : ''}`);
     if (said.length > 0) reasons.push({ span: 'By hand', measure: 'Amounts laid over it', figure: said.join(', '), gives: 'Each of these is an amount, from none of a thing to all of it, laid over the body its place made. None of them throws dice: it is the same body under every one, and each moves only its own figures.' });
-    const moved = (['size', 'length', 'folds', 'twist', 'open', 'thick'] as const).filter((k) => Math.abs(n(k)) > 0.02).map((k) => `${k === 'thick' ? 'ribs' : k === 'open' ? 'openness' : k} ${n(k) > 0 ? '+' : '−'}${Math.abs(n(k)).toFixed(2)}`);
+    const moved = (['size', 'length', 'folds', 'twist', 'open', 'thick', 'height', 'width', 'spines', 'lean', 'depth'] as const).filter((k) => Math.abs(n(k)) > 0.02).map((k) => `${k === 'thick' ? 'thickness' : k === 'open' ? 'openness' : k === 'lean' ? 'turn and lean' : k === 'depth' ? 'depth of colour' : k} ${n(k) > 0 ? '+' : '−'}${Math.abs(n(k)).toFixed(2)}`);
     if (moved.length > 0) reasons.push({ span: 'By hand', measure: 'Moved from what its place gave', figure: moved.join(', '), gives: 'Each of these was the place\'s figure first, and was moved a part of the way by hand.' });
   }
   if (free && !byName) {
@@ -635,6 +703,17 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
 
   // --- the smaller things, each grown by this hour ---
   const elements: Element[] = [];
+  /** why its place gave it each kind of thing that grows on it, or gave it none */
+  const whys: Partial<Record<GrowthKey, string>> = {
+    hairs: inner === 'ferro' || inner === 'none' ? `${inner === 'ferro' ? 'A ferrofluid' : 'A body with no life inside'} carries no hairs.` : `Every body with ${life} carries hairs.`,
+    stores: inner === 'none' ? 'It has no life inside to keep stores.' : 'Every living body keeps stores.',
+    polyps: sea > 0.15 ? `Sea about it: ${(sea * 100).toFixed(0)}% of its ground.` : 'Polyps stand on a body with the sea about it. There is too little sea here.',
+    vines: 'Vines grow where the year is warm and wet, or under trees. Its place has neither.',
+    threads: canopy > 0.3 ? '' : 'Moss hangs from a body under trees. There are too few here.',
+    fungi: 'Fungi take the bone where it is wet often and never hot. Its year is too dry, or too hot.',
+    cups: 'Cups stand on a body from steep ground. Its ground is not steep enough.',
+    ice: 'Icicles hang in a month below freezing. This one has not been.',
+  };
   let fungusKind = '';
   const fruit = css(lch(0.58, 0.05 + 0.13 * strength, hue - 55));
   if (inner === 'chambers') {
@@ -645,6 +724,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     if ((c.temperature > 14 && c.rain > 1500) || canopy > 0.3) {
       elements.push({ kind: 'vines', on: 'wall', colour: L ? leafDeep : s.accent, tip: s.second, count: Math.max(1, Math.round((3 + 4 * wetYear + 4 * canopy) * (0.35 + 0.65 * inLeaf))), size: 0.024, by: 'warm' });
       grows.push({ by: 'warm', what: 'Vines grow out through the pores and weave over and under the ribs' });
+      whys.vines = canopy > 0.3 ? `Under trees: ${L!.tree}% of its ground.` : `A warm wet year: ${c.temperature.toFixed(1)} °C, ${n0(c.rain)} mm.`;
     }
   } else if (inner === 'strands') {
     elements.push({ kind: 'nuclei', on: 'nodes', colour: s.second, count: Math.round(30 + 50 * wetYear), size: 0.028, by: 'wet' });
@@ -663,12 +743,14 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     elements.push({ kind: 'cilia', on: 'core', colour: s.tints[1], tip: s.second, count: 60, size: 0.13, by: 'warm' });
     elements.push({ kind: 'nuclei', on: 'core', colour: s.second, count: 22, size: 0.03 });
     grows.push({ by: 'light', what: 'Vines grow out from the core through both walls' }, { by: 'warm', what: 'Hairs lengthen on the core' }, { by: 'moon', what: 'The core draws in more often' });
+    whys.vines = 'A core grows vines, out through both its walls.';
   }
   // threads hang from a forest's body, longer the damper the air
   // (moss is not always on it: a soaking week stands it up, a dry one draws it back to nothing; and it is thinner out of leaf)
   if (canopy > 0.3 && inner !== 'mantle') {
     const moss = Math.round(300 * canopy * (0.08 + 0.92 * soak) * (0.55 + 0.45 * inLeaf));
     const week = w ? `${w.week.toFixed(0)} mm, ${w.humidityDays.toFixed(0)}% humid` : `${c.wetDays} wet days in its year`;
+    whys.threads = moss >= 24 ? `Under trees (${L!.tree}%), in a week wet enough to hold it: ${week}.` : `Under trees (${L!.tree}%), but the week has been too dry to hold it: ${week}.`;
     if (moss >= 24) {
       elements.push({ kind: 'drape', on: 'shell', colour: leaf, tip: s.pale, count: moss, size: 0.2 + 0.14 * soak, by: 'damp' });
       const d = grows.find((g) => g.by === 'damp');
@@ -707,6 +789,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     // (they are in the bone all year, and fruit after rain: most in autumn, least in a dry summer or under frost)
     const flush = clamp((0.15 + 0.85 * soak) * (time === 'autumn' ? 1.5 : time === 'summer' ? 0.6 : time === 'winter' ? 0.7 : 1) * (tempMonth < 0 ? 0.3 : 1), 0, 1.4);
     const caps = Math.round((20 + c.wetDays / 4) * flush);
+    whys.fungi = `Wet often and never hot: ${c.wetDays} wet days, warmest month ${c.warmest.toFixed(1)} °C. ${caps >= 5 ? 'They are fruiting now.' : 'None is fruiting now: it has been too dry, or too cold.'}`;
     if (caps >= 5) {
       elements.push({ kind: 'fungus', on: 'shell', colour: fruit, count: caps, size: fungus === 'shelf' ? 0.085 : 0.065, form: fungus, by: 'wet' });
       if (!grows.some((g) => g.by === 'wet')) grows.push({ by: 'wet', what: 'Fungi fruit on the bone' });
@@ -719,12 +802,14 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   if (rugged > 0.75 || (rugged > 0.4 && odds(0.4))) {
     elements.push({ kind: 'suckers', on: 'shell', colour: s.accent, tip: s.pale, count: Math.round(24 + 40 * rugged), size: 0.05 });
     reasons.push({ span: 'Its ground', measure: 'Relief about it', figure: `${n0(L!.relief)} m`, gives: 'Steep ground. Cups stand on its ribs, as on the arm of a thing that has to hold on.' });
+    whys.cups = `Steep ground: ${n0(L!.relief)} m of rise and fall about it.`;
   }
   // frost: where the month has been below freezing, icicles hang from its ribs, longer the harder it has frozen
   const frost = w ? clamp(-tempMonth / 12) * (w.temperature < 2 ? 1 : 0.4) : 0;
   if (frost > 0.08) {
     elements.push({ kind: 'drape', on: 'shell', colour: '#dcebf5', tip: '#ffffff', count: Math.round(60 + 200 * frost), size: 0.1 + 0.16 * frost, thick: 0.07 });
     reasons.push({ span: recent, measure: 'Mean temperature', figure: `${tempMonth.toFixed(1)} °C`, gives: 'A month below freezing. Icicles hang from the undersides of its ribs.' });
+    whys.ice = `A month below freezing: ${tempMonth.toFixed(1)} °C.`;
   }
   // a dry place after rain: it is in bloom. Its hairs are doubled, and carry a bead each
   const bloom = !!w && c.rain < 400 && w.week > Math.max(2, usual * 0.6);
@@ -741,6 +826,8 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     arms: elements.filter((e) => e.kind === 'arms').reduce((n, e) => n + e.count, 0),
   });
   const gave = tally();
+  const of = (k: GrowthKey) => elements.filter((e) => growthOf(e) === k), sum = (all: Element[]) => all.reduce((n, e) => n + e.count, 0);
+  const placed = new Map(GROWTHS.map((g) => { const mine = of(g.key); return [g.key, { n: sum(mine), by: (mine[0] ? mine[0].by ?? 'always' : null) as Grown['gave'] }] as const; }));
   const armKind: ArmKind = hand?.arm ?? ARM_OF[inner];
   {
     const grow = hand?.grow ?? {}, g = (k: keyof Grow) => clamp(grow[k] ?? 0, -1, 1);
@@ -784,6 +871,48 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     for (let i = elements.length - 1; i >= 0; i--) if (elements[i].kind !== 'mist' && elements[i].count < 1) elements.splice(i, 1);
     if (said.length > 0) reasons.push({ span: 'By hand', measure: 'What reaches out from it', figure: said.join(', '), gives: `More or fewer of each than its place gave, by hand.${arms > 0 && inner !== 'none' ? ` Its arms are ${ARMS[armKind].name.toLowerCase()}${hand?.arm ? ', by hand' : `: the kind a body with ${LIVES[inner]} grows`}.` : ''} They still grow and draw in by its place's readings, and by whatever its tendrils are tied to; what was added by hand is never drawn back to nothing.` });
   }
+  // --- by hand again: each kind of thing that grows on it may be taken away altogether, thinned or thickened, shortened or
+  // lengthened, and given another reading to grow by. Each of these is its own, and moves nothing else on the body ---
+  const asked = hand?.growths ?? {};
+  {
+    const more = (x: number) => (x < 0 ? 1 + x : 1 + 1.5 * x), signed = (x: number) => `${x > 0 ? '+' : '−'}${Math.abs(x).toFixed(2)}`;
+    const said: string[] = [];
+    for (const kind of GROWTHS) {
+      const g = asked[kind.key];
+      if (!g) continue;
+      const many = clamp(g.many ?? 0, -1, 1), long = clamp(g.long ?? 0, -1, 1);
+      let mine = of(kind.key);
+      // (mushrooms may be given to a body whose place fruits none: caps on stalks, held part of the way out whatever the ground's water)
+      if (kind.key === 'fungi' && mine.length === 0 && many > 0 && !g.off) {
+        const e: Element = { kind: 'fungus', on: 'shell', colour: fruit, count: Math.round(6 + 60 * many), size: 0.065, form: 'cap', least: 0.6, by: 'wet' };
+        elements.push(e); mine = [e];
+        grows.push({ by: 'wet', what: 'The fungi given to it by hand fruit on the bone' });
+      } else if (many) for (const e of mine) e.count = Math.round(e.count * more(many));
+      // (a vine is as long as it has grown: kept short, it is never let out past a part of its way; held out, never drawn back past one)
+      if (long) for (const e of mine) {
+        if (e.kind === 'vines') { if (long < 0) e.most = 1 + 0.8 * long; else e.least = Math.max(e.least ?? 0, 0.8 * long); }
+        else e.size *= Math.exp(0.7 * long);
+      }
+      if (g.by && mine.length > 0) {
+        const was = mine[0].by;
+        for (const e of mine) { if (g.by === 'always') delete e.by; else e.by = g.by; }
+        if (was !== (g.by === 'always' ? undefined : g.by)) {
+          const told = was ? grows.find((x) => x.by === was) : undefined;
+          if (told) told.what += ` (its ${kind.many} were given another reading by hand)`;
+          if (g.by !== 'always') grows.push({ by: g.by, what: `Its ${kind.many} grow, by hand` });
+        }
+      }
+      if (g.off) for (const e of mine) e.count = 0;
+      if (g.off && mine.length > 0) said.push(`${kind.many} taken away`);
+      else if (mine.length > 0 && (many || long || g.by)) said.push(`${kind.many}${many ? `, how many ${signed(many)}` : ''}${long ? `, ${kind.long ? kind.long.name.toLowerCase() : 'length'} ${signed(long)}` : ''}${g.by ? `, ${g.by === 'always' ? 'always full grown' : `growing by ${g.by}`}` : ''}`);
+    }
+    for (let i = elements.length - 1; i >= 0; i--) if (elements[i].kind !== 'mist' && elements[i].count < 1) elements.splice(i, 1);
+    if (said.length > 0) reasons.push({ span: 'By hand', measure: 'What grows on it', figure: said.join('; '), gives: 'Each kind of thing its place grew on it was kept, thinned, lengthened or taken away by hand. Nothing else about the body turns on these.' });
+  }
+  const grown: Grown[] = GROWTHS.map((kind) => {
+    const mine = of(kind.key), was = placed.get(kind.key)!;
+    return { key: kind.key, given: was.n, now: sum(mine), gave: was.by, by: mine[0] ? mine[0].by ?? 'always' : null, off: !!asked[kind.key]?.off, why: whys[kind.key] ?? '' };
+  });
   const reaching = (() => { const now = tally(); return { hairs: { given: gave.hairs, now: now.hairs }, vines: { given: gave.vines, now: now.vines }, threads: { given: gave.threads, now: now.threads }, arms: { given: 0, now: now.arms } }; })();
   // its hairs: beaded where the sea is about it, banded where the year swings hard, ringed where it is wet most days
   for (const e of elements) if (e.kind === 'cilia') {
@@ -806,6 +935,78 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     : { tints: s.tints, core: s.deep, gel: s.pale, elements };
   if (made) { look.bone = made.bone; look.boneTint = boneTint; }
   if (skin) look.skin = skin;
+  // --- the surface of its skeleton: its finish, moved by hand, by a reading, or by both. At nothing it is the finish as it is ---
+  const byFace = (k: keyof Surface) => clamp(hand?.surface?.[k] ?? 0, -1, 1);
+  const face = (k: keyof Surface) => { const u = at(k); return clamp(byFace(k) + (u === null ? 0 : 2 * u - 1), -1, 1); };
+  const surface: Surface = { polish: face('polish'), clear: face('clear'), slime: face('slime'), wet: face('wet'), colour: face('colour') };
+  if (Object.values(surface).some((v) => Math.abs(v) > 0.004)) look.surface = surface;
+  // (the colour its bone takes: a hue named by hand; or its finish's own; or, where its finish takes none, the pale colour across the wheel from its life)
+  const ownHue = typeof hand?.boneHue === 'number';
+  if (ownHue) look.boneTint = css(lch(0.8, 0.11, ((hand!.boneHue! % 360) + 360) % 360));
+  // (given more colour, what it takes has more colour in it, by degrees from its finish's own: that colour deepened; or, where
+  // the finish takes none, or one that is itself a cream or a straw, the pale colour across the wheel from its life, which is
+  // the one its finish's own was chosen to sit near. Bone is ivory to begin with and is never let go dark: a cream deepened
+  // as far as bone may go is still all but ivory, and would show nothing)
+  const ownTint = made && boneTint ? toLch(parseInt(boneTint.slice(1), 16)) : null;
+  const ivoryish = !ownTint || ownTint[1] < 0.05 || (ownTint[2] > 75 && ownTint[2] < 115 && ownTint[1] < 0.09);
+  // (a colour within sixty degrees of ivory's own would show as little as the cream does, and is moved out to sixty from it, on the side it lies)
+  const clearOfIvory = (h: number) => { const d = ((h - 96 + 540) % 360) - 180; return Math.abs(d) >= 60 ? h : (96 + (d < 0 ? -60 : 60) + 360) % 360; };
+  if (!ownHue && surface.colour > 0) {
+    const to: [number, number, number] = ivoryish ? [0.82, 0.12, clearOfIvory((hue + 150) % 360)] : [Math.min(ownTint![0], 0.84), Math.max(ownTint![1], 0.12), ownTint![2]];
+    const from = ownTint ?? [to[0], 0.03, to[2]], k = surface.colour, rad = Math.PI / 180;
+    const A = from[1] * Math.cos(from[2] * rad) * (1 - k) + to[1] * Math.cos(to[2] * rad) * k, B = from[1] * Math.sin(from[2] * rad) * (1 - k) + to[1] * Math.sin(to[2] * rad) * k;
+    look.boneTint = css(lch(from[0] + (to[0] - from[0]) * k, Math.hypot(A, B), ((Math.atan2(B, A) / rad) + 360) % 360));
+  }
+  {
+    const said = (Object.keys(surface) as (keyof Surface)[]).filter((k) => Math.abs(byFace(k)) > 0.02).map((k) => `${ATTRS.find((a) => a.id === k)!.name.toLowerCase()} ${byFace(k) > 0 ? '+' : '−'}${Math.abs(byFace(k)).toFixed(2)}`);
+    if (ownHue) said.push(`colour ${Math.round(hand!.boneHue!)}° (${hueName(hand!.boneHue!)})`);
+    if (said.length > 0) reasons.push({ span: 'By hand', measure: 'The surface of its skeleton', figure: said.join(', '), gives: `Laid over what its skeleton is made of${made ? ` (${FINISHES[made.bone].label.toLowerCase()})` : ''}: each is that finish moved a part of the way, and none moves another. Bone stays pale whatever colour it is given.` });
+  }
+
+  // --- what moves what: every attribute, the reading it is moved by, how far, and what that comes to ---
+  const F = recipe.form, across = (F.stretch[0] + F.stretch[2]) / 2;
+  const fixed = !!build.form.coil || !!F.coil || (build.form.twist === 0 && build.form.bend !== undefined), noSpines = build.wall?.spikes !== undefined;
+  // (a wound tube's turns are never nearer than the tube is thick, as the skeleton's former has it: one wound as close as that is no shorter for being drawn out less)
+  const close = !!F.coil && F.stretch[1] / F.coil <= (Math.max(F.stretch[0], F.stretch[2]) * 1.19 * (1 + 0.5 * Math.abs(F.fold) + F.bump) * 1.05 + 0.06) / 0.72;
+  const drives: Drive[] = ATTRS.map((a) => {
+    const t = ties.find((x) => x.attr === a.id);
+    // (its place's own rule for a body built as this one is: a wall with a thickness of its own is moved by no month, and so on)
+    const deaf = a.id === 'hue' && byHue ? 'Its hue was set by hand (Inner animal, Its hue). No reading moves it while that stands.'
+      : a.id === 'spines' && noSpines ? 'Its wall carries no fine spines for a reading to move. Thorns stand on any wall: Skeleton, Thorny.'
+      : a.id === 'lean' && fixed ? 'Its build is turned by its own winding or stands square, and no reading moves that.' : undefined;
+    const rule = deaf || (a.id === 'thickness' && ownRib) ? null : ruleOf(a, inner);
+    const from = t ? (source(t.from) ? t.from : '') : rule?.from ?? '', much = t ? (from ? clamp(t.much, -1, 1) : 0) : rule?.much ?? 0;
+    const read = source(from), level = read ? read.level(place, W) : null, pos = stands(level, much);
+    const by = a.layer === 'surface' ? byFace(a.id as keyof Surface) : a.hand ? n(a.hand as keyof NonNullable<Hand['nudge']>) : 0;
+    const word = (v: number) => (v < 0.3 ? a.less : v > 0.7 ? a.more : `Between ${a.less.toLowerCase()} and ${a.more.toLowerCase()}`);
+    // (a wound body's length is the tube it is wound from: how far that is drawn out is said, and not how tall the coil stands)
+    const gives = a.id === 'height' ? (F.coil ? `Its tube is drawn out ${(F.stretch[1] / across).toFixed(1)} times as far along the winding as across it${by < -0.02 && close ? '. Its turns lie as close as its tube allows: drawn out less, it stands the same. There is nothing here for less height to act on' : ''}` : `${(F.stretch[1] / across).toFixed(2)} times as tall as it is broad`)
+      : a.id === 'width' ? (F.coil ? `Its tube is ${(across / F.stretch[1]).toFixed(2)} times as far across as it is drawn out along the winding` : `${(across / F.stretch[1]).toFixed(2)} times as broad as it is tall`)
+      : a.id === 'thickness' ? `Ribs ${(recipe.rib * 100).toFixed(1)} hundredths of its size thick`
+      : a.id === 'spines' ? (recipe.needles && !recipe.spikes ? `A needle stands on ${(recipe.needles * 100).toFixed(0)}% of its junctions` : `${(recipe.spikes * 100).toFixed(0)}% of its junctions drawn out into spines${recipe.needles ? `, and a needle stands on ${(recipe.needles * 100).toFixed(0)}%` : ''}`)
+      : a.id === 'lean' ? (Math.abs(F.twist) + 3 * Math.abs(F.bend) < 0.25 ? 'Nearly straight' : Math.abs(F.twist) + 3 * Math.abs(F.bend) < 0.9 ? 'Turned a little along its length' : 'Turned along its length, and leaning')
+      : a.id === 'size' ? `${scale.toFixed(2)} of the full size`
+      : a.id === 'hue' ? `${cap(hueName(hue))}, ${Math.round(hue)}° round the wheel`
+      : a.id === 'depth' ? (strength > 1.005 ? `Colours ${((strength - 1) * 100).toFixed(0)}% deeper than the dampest place gives` : strength < 0.195 ? 'Colours washed nearly to grey: paler than the driest place gives' : `Colours at ${(strength * 100).toFixed(0)}% of their full strength`)
+      : (() => {
+        const k = a.id as keyof Surface, v = surface[k], f0: Finish = FINISHES[made?.bone ?? 'raw'];
+        // (the colour it takes is said with it)
+        const takes = k !== 'colour' ? '' : ownHue ? ` Its colour was named by hand: ${hueName(hand!.boneHue!)}, ${Math.round(hand!.boneHue!)}° round the wheel.` : v > 0.02 && look.boneTint ? ` It takes ${hueName(toLch(parseInt(look.boneTint.slice(1), 16))[2])}.` : '';
+        if (Math.abs(v) < 0.02) return `As its finish is${made ? ` (${FINISHES[made.bone].label.toLowerCase()})` : ''}.${takes}`;
+        // (a weight with nothing to act on says so)
+        const nothing = v > 0 ? '' : k === 'clear' ? (f0.clear <= 0 && !f0.thin ? ' This finish is solid already: there is nothing in it to close.' : '')
+          : k === 'slime' ? (!f0.dew ? ' There is no slime on this finish to clean off.' : '')
+          : k === 'wet' ? ' No finish is wet of itself: drier only evens its colour from end to end.'
+          : k === 'colour' ? (!f0.tint || f0.stain <= 0 ? ' This finish takes no colour: there is none to take out.' : ivoryish && !ownHue ? ' The colour this finish takes here is all but ivory already.' : '')
+          : f0.coat <= 0 && f0.rough >= 0.7 ? ' This finish is nearly matte already.' : '';
+        return `${word(0.5 + 0.5 * v)}: ${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} from what its finish is.${nothing}${takes}`;
+      })();
+    return { attr: a.id, from, much, rule: !t, own: rule, figure: read ? read.figure(place, W) : null, level, at: pos, with: clamp(pos + 0.5 * by), hand: by, gives, ...(deaf ? { deaf } : {}) };
+  });
+  {
+    const said = ties.map((t) => { const a = ATTRS.find((x) => x.id === t.attr), from = source(t.from); return a ? `${a.name.toLowerCase()} ← ${from ? `${from.name.toLowerCase()}, weight ${t.much > 0 ? '+' : '−'}${Math.abs(t.much).toFixed(2)}` : 'no reading'}` : ''; }).filter(Boolean);
+    if (said.length > 0) reasons.push({ span: 'By hand', measure: 'Readings given to its attributes', figure: said.join('; '), gives: 'Each of these attributes is moved by the reading it was given, in place of its place’s own rule: it stands at the middle of its span when the reading is at its middle, and is carried toward one end as the reading rises, by as much of the span as its weight says. See Layers.' });
+  }
   const spans: Span[] = ['By hand', 'Last thirty days', 'Last two days', 'Its ground', 'Its year', 'By chance'];
   reasons.sort((a, b) => spans.indexOf(a.span) - spans.indexOf(b.span));
   // (what a maker may name here: the shapes and the walls its kind of body has)
@@ -813,6 +1014,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   return {
     recipe, inner, look, scale, life, live, reasons, grows, build: build.id ?? '', says: build.says, ...(build.cross ? { cross: build.cross } : {}),
     thrown: thrown.id ?? 'plain', shapes: ids(false), walls: ids(true), deaf, ...(unfit ? { unfit } : {}), reach: reaching, arm: armKind,
+    drives, growths: grown,
   };
 }
 
