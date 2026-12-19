@@ -130,20 +130,22 @@ export interface Finish {
   shine?: number;
   /** a film of slime all over it, under its beads (no finish has this of itself: see `finished`): it glistens, its edges hold the light, and it is a little milky */
   film?: number;
+  /** how far its pigment is gone (no finish has this of itself: see `finished`): at 1 it is colourless, as glass is */
+  glass?: number;
 }
 
 /** What a finish may be moved by, each from -1 to 1 (see `Surface` in model/design.ts). At 0 it is left as it is. */
-export interface Moved { polish?: number; clear?: number; slime?: number; wet?: number; colour?: number }
+export interface Moved { polish?: number; clear?: number; glass?: number; slime?: number; wet?: number; colour?: number }
 
 /**
- * A finish moved a part of the way by hand or by a reading: matte or polished, solid or clear, clean or slimed, dry or
- * wet, ivory or coloured. Each is its own and moves no other; at nothing it is the finish itself, by name.
+ * A finish moved a part of the way by hand or by a reading: matte or polished, solid or clear, dense with pigment or
+ * clear as glass, clean or slimed, dry or wet, ivory or coloured. Each is its own; at nothing it is the finish itself, by name.
  */
 export function finished(finish: FinishName | Finish, by?: Moved | null): FinishName | Finish {
   if (!by || !Object.values(by).some((v) => Math.abs(v ?? 0) > 0.004)) return finish;
   const f: Finish = { ...(typeof finish === 'string' ? FINISHES[finish] : finish) };
   const to = (x: number, end: number, t: number) => x + (end - x) * Math.min(1, Math.max(0, t));
-  const polish = by.polish ?? 0, clear = by.clear ?? 0, slime = by.slime ?? 0, wet = by.wet ?? 0, colour = by.colour ?? 0;
+  const polish = by.polish ?? 0, clear = by.clear ?? 0, glass = by.glass ?? 0, slime = by.slime ?? 0, wet = by.wet ?? 0, colour = by.colour ?? 0;
   // polished: its glaze thickens and smooths, and its grain is filled. Matte: no glaze, a rough face, and no play of colour
   // (a glaze alone is not seen across a room on ribs this fine, and a mirror-smooth one least of all: the lamps in it are
   // narrower than the rib is drawn. So its glaze is left a little soft, for a broad highlight along each rib; it holds more
@@ -164,10 +166,29 @@ export function finished(finish: FinishName | Finish, by?: Moved | null): Finish
   // coloured: it takes more of its colour (the one it is given: see `tint`). Ivory: it takes none
   if (colour > 0) { f.stain = to(f.stain, 1, colour); if (!f.tint) f.tint = ['#ffffff']; }
   else if (colour < 0) f.stain = to(f.stain, 0, -colour);
+  // clear as glass: its pigment goes. It takes none of its colour and its pores hold no stain; it is seen through where it
+  // faces the eye, more than any finish is of itself; and since glass is seen by what it reflects and by its rim, it is
+  // smooth and glazed to reflect in. (This comes last, so that a bone given colour and then cleared of pigment is clear.)
+  // Dense with pigment: a finish that can be seen through is closed, no light gets through it, and it takes its colour more fully
+  // (how far it is seen through comes on quickest at first: a bone half seen through still reads as solid on ribs this fine,
+  // and at an even pace nearly all of the change would fall in the last part of the way)
+  if (glass > 0) {
+    const through = 1 - (1 - glass) ** 2;
+    f.clear = to(f.clear, Math.max(f.clear, 0.95), through); f.thin = to(f.thin ?? 0, Math.max(f.thin ?? 0, 0.9), through);
+    f.stain = to(f.stain, 0, glass); f.pores = to(f.pores, 0, glass); f.fade = to(f.fade ?? 0.45, 0.08, glass);
+    f.rough = to(f.rough, Math.min(f.rough, 0.1), glass); f.coat = to(f.coat, 1, glass); f.coatRough = to(f.coatRough, Math.min(f.coatRough, 0.05), glass);
+    f.detail = to(f.detail, f.detail * 0.2, glass); f.shine = to(f.shine ?? 0, Math.max(f.shine ?? 0, 0.6), glass); f.glass = glass;
+  } else if (glass < 0) {
+    // (a finish that is solid already holds all the pigment it can: there is nothing here for more of it to do, and its row says so)
+    const through = f.clear > 0 || (f.thin ?? 0) > 0;
+    f.clear = to(f.clear, 0, -glass); f.thin = to(f.thin ?? 0, 0, -glass); if (through && f.tint) f.stain = to(f.stain, 1, -0.6 * glass);
+  }
   return f;
 }
 
 const IVORY = 0xf3efe6;
+/** what a skeleton with no pigment in it is the colour of */
+const GLASS = 0xf1f6f8;
 /** the darkest a skeleton's own colour is ever allowed to be (lightness, 0..1) */
 const LEAST = 0.7;
 
@@ -218,6 +239,8 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
   const colour = new THREE.Color(IVORY);
   if (f.tint && f.stain > 0) colour.lerp(new THREE.Color(o.tint ?? f.tint[Math.abs(Math.floor(o.pick ?? 0)) % f.tint.length]), f.stain);
   { const hsl = { h: 0, s: 0, l: 0 }; colour.getHSL(hsl); if (hsl.l < LEAST) colour.setHSL(hsl.h, Math.min(hsl.s, 0.55), LEAST); }
+  // (with its pigment gone it is not ivory either: what is left is the faint cool white of clear glass)
+  if (f.glass && f.glass > 0) colour.lerp(new THREE.Color(GLASS), Math.min(1, f.glass));
   const mat = new THREE.MeshPhysicalMaterial({
     color: colour,
     roughness: f.rough,
@@ -348,7 +371,10 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
         'reflectedLight.directDiffuse *= mix(1.0, vAO, 0.55); reflectedLight.directSpecular *= mix(1.0, vAO, 0.7);\n' +
         // (polished, it holds more of the lamps and the room, in its glaze and under it; dulled, less; slimed, it glistens)
         // (of the lamps themselves, less than of the room: a lamp doubled in a glaze burns out to white)
-        '{ float bnRoom = (uShine > 0.0 ? 1.0 + 1.8 * uShine : 1.0 + 0.8 * uShine) * (1.0 + 1.4 * uFilm), bnLamp = (uShine > 0.0 ? 1.0 + 1.2 * uShine : 1.0 + 0.8 * uShine) * (1.0 + 1.0 * uFilm);\n' +
+        // (polished and slimed at once, it holds what the more of the two gives and a little of the other besides: one gain
+        // multiplied by the other burned the whole body out to white, with a halo round it)
+        '{ float bnPol = max(uShine, 0.0), bnDull = 1.0 + 0.8 * min(uShine, 0.0);\n' +
+        '  float bnRoom = bnDull * (1.0 + max(1.8 * bnPol, 1.4 * uFilm) + 0.3 * min(1.8 * bnPol, 1.4 * uFilm)), bnLamp = bnDull * (1.0 + max(1.2 * bnPol, uFilm) + 0.3 * min(1.2 * bnPol, uFilm));\n' +
         '  reflectedLight.indirectSpecular *= bnRoom; reflectedLight.directSpecular *= bnLamp;\n' +
         '#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= bnRoom; clearcoatSpecularDirect *= bnLamp;\n#endif\n}')
       // glass: clear where it faces the eye, solid where it turns edge-on, and whatever is drawn through it stays solid
@@ -364,7 +390,8 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
         '  solid = max(solid, smoothstep(1.1, 2.6, lum));\n' +
         '  gl_FragColor.rgb += (diffuseColor.rgb * (0.07 + pow(edge, 2.5) * 0.3) * (1.0 - uCore) + vec3(0.85, 0.93, 1.0) * pow(edge, 2.5) * 0.4 * ltClear) * (1.0 - uXray);\n' +
         // (a film of slime is thickest to the eye where the bone turns away: its edges hold what light is on them)
-        '  gl_FragColor.rgb *= 1.0 + 1.7 * uFilm * pow(edge, 1.6) * (1.0 - uXray);\n' +
+        // (on a bone that is polished as well, its edges are bright already, and hold less more)
+        '  gl_FragColor.rgb *= 1.0 + 1.7 * uFilm * (1.0 - 0.6 * max(uShine, 0.0)) * pow(edge, 1.6) * (1.0 - uXray);\n' +
         '  gl_FragColor.a *= mix(solid, 1.0, uXray); }');
   });
   // (what is drawn through it glows under black light, in a colour that sets off the violet of the bone)

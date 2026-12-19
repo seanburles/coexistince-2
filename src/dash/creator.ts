@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { createStage, growBody, type Body, type Inner, type Levels, type Look, type Stage } from '../stage/stage';
 import { creature, hueName, levelsAt, type Creature, type Place, type Weather } from '../model/creature';
 import { plain, whole, ARM_OF, ARMS, GROWS, SHAPES, WALLS, type Bind, type Design, type Grow, type Growth, type Nudge, type Push, type Surface } from '../model/design';
-import { ATTRS, CLOCKS, GROWS_BY, GROWTHS, LAYERS, SOURCES, source, stands as standsAt, usual, type Attr, type AttrId, type GrowthKey, type GrowthKind } from '../model/layers';
+import { ATTRS, CLOCKS, GROWS_BY, GROWTHS, LAYERS, SOURCES, handFor, movedTo, source, stands as standsAt, usual, type Attr, type AttrId, type GrowthKey, type GrowthKind } from '../model/layers';
 import type { ArmKind } from '../body/arms';
 import { FINISHES } from '../body/bone';
 import { toLch } from '../body/colour';
@@ -354,7 +354,7 @@ function slider(name: string, less: string, more: string, label: string) {
 type Slider = ReturnType<typeof slider>;
 /** close to the middle is the middle: a figure is either moved or left alone */
 const near0 = (v: number) => (Math.abs(v) < 0.05 ? 0 : v);
-const signed = (v: number) => `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`;
+const signed = (v: number) => (Math.abs(v) < 0.005 ? '0.00' : `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`);
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 function setTwo(s: Slider, v: number, zero: string, less?: string, more?: string) {
   s.input.value = String(v);
@@ -379,15 +379,22 @@ function tie(id: AttrId, from: string, much: number) {
 }
 const byHand = (a: Attr) => (!a.hand ? 0 : a.layer === 'surface' ? design.surface[a.hand as keyof Surface] ?? 0 : design.nudge[a.hand as keyof Nudge] ?? 0);
 
-interface Row { attr: Attr; box: HTMLDetailsElement; from: HTMLElement; bar: HTMLElement; dot: HTMLElement; gives: HTMLElement; says: HTMLElement; pick: HTMLSelectElement; much: Slider; hand?: Slider; free: HTMLButtonElement; hue?: { box: HTMLElement; input: HTMLInputElement; out: HTMLElement; free: HTMLButtonElement } }
+/** where an attribute stands by its reading alone, 0 to 1: what its own slider moves it on from */
+const putAt = (id: AttrId) => { const now = moves(id), src = source(now.from); return standsAt(src ? src.level(placeOf(design.place), weather ?? usual(placeOf(design.place))) : null, now.much); };
+interface Row { attr: Attr; box: HTMLDetailsElement; from: HTMLElement; bar: HTMLElement; gives: HTMLElement; says: HTMLElement; pick: HTMLSelectElement; much: Slider; set?: HTMLInputElement; back: HTMLButtonElement; free: HTMLButtonElement; hue?: { box: HTMLElement; input: HTMLInputElement; out: HTMLElement; free: HTMLButtonElement } }
 const rows: Row[] = [];
 for (const layer of LAYERS) {
   const sec = el('section', 'layer');
   sec.append(el('h3', '', layer.name), el('p', '', layer.says));
   for (const a of ATTRS.filter((x) => x.layer === layer.id)) {
-    const box = el('details', 'drive'), sum = el('summary'), from = el('span', 'from'), bar = el('span', 'bar'), dot = el('i', 'with'), ends = el('span', 'ends2'), gives = el('span', 'gives'), inside = el('div', 'inside'), says = el('p', 'says');
+    const box = el('details', 'drive'), sum = el('summary'), from = el('span', 'from'), bar = el('span', 'bar'), ends = el('span', 'ends2'), gives = el('span', 'gives'), inside = el('div', 'inside'), says = el('p', 'says');
     box.dataset.attr = a.id;
-    bar.append(el('i', 'span'), el('i', 'at'), dot);
+    // its own slider, in the row itself: where it stands, from its least to its most. It is moved along it by hand, with a
+    // reading or without one; the lit part of the rail is as far as its reading can carry it, and the mark is where its
+    // reading alone puts it. (An attribute that cannot be moved by hand has the rail and the mark, and nothing to take hold of.)
+    const set = a.hand ? el('input', '', '', { type: 'range', min: '0', max: '1', step: '0.005', value: '0.5', 'data-design': '', 'aria-label': `${a.name}: where it stands, from ${a.less.toLowerCase()} to ${a.more.toLowerCase()}` }) : undefined;
+    bar.append(el('i', 'rail'), el('i', 'span'), el('i', 'moved'), el('i', 'at'));
+    if (set) bar.append(set);
     ends.append(el('span', '', a.less), el('span', '', a.more));
     sum.append(el('b', '', a.name), from, bar, ends, gives);
     const picked = el('label'), pick = el('select', 'field', '', { 'data-design': '', 'aria-label': `${a.name}: the reading that moves it` });
@@ -395,11 +402,9 @@ for (const layer of LAYERS) {
     for (const c of CLOCKS) { const g = el('optgroup'); g.label = c; for (const r of SOURCES.filter((x) => x.clock === c)) g.append(new Option(r.name, r.id)); pick.append(g); }
     picked.append(el('span', 'lab', 'Moved by'), pick);
     const much = slider('Weight', 'Falls as the reading rises', 'Rises with the reading', `${a.name}: the weight of its reading`);
-    const hand = a.hand ? slider('By hand', a.less, a.more, `${a.name}: moved by hand`) : undefined;
-    const free = el('button', 'btn quiet', 'Back to its place’s rule', { type: 'button', 'data-design': '' });
+    const free = el('button', 'btn quiet', 'Back to its place’s rule', { type: 'button', 'data-design': '' }), back = el('button', 'btn quiet', '', { type: 'button', 'data-design': '' });
     inside.append(el('p', 'says', `${a.says}.`), says, picked, much.box);
-    if (hand) inside.append(hand.box);
-    const row: Row = { attr: a, box, from, bar, dot, gives, says, pick, much, hand, free };
+    const row: Row = { attr: a, box, from, bar, gives, says, pick, much, set, back, free };
     // the colour of its bone: which colour, beside how much of it
     if (a.id === 'colour') {
       const hb = el('label', 'slide hue'), hr = el('span', 'row'), out = el('output'), input = el('input', '', '', { type: 'range', min: '0', max: '360', step: '1', value: '0', 'data-design': '', 'aria-label': 'The colour its skeleton takes' });
@@ -417,7 +422,7 @@ for (const layer of LAYERS) {
       back.addEventListener('click', () => { design.boneHue = null; remake(); });
     }
     if (a.id === 'hue') inside.append(el('p', 'hint', 'To set its hue outright, whatever any reading says, use Inner animal, Its colour.'));
-    inside.append(free);
+    inside.append(back, free);
     box.append(sum, inside);
     sec.append(box);
     rows.push(row);
@@ -428,12 +433,28 @@ for (const layer of LAYERS) {
     });
     much.input.addEventListener('input', () => { const now = moves(a.id); if (now.from) tie(a.id, now.from, near0(Number(much.input.value))); paint(); });
     much.input.addEventListener('change', () => remake());
-    hand?.input.addEventListener('input', () => {
-      const v = near0(Number(hand.input.value));
-      if (a.layer === 'surface') design.surface[a.hand as keyof Surface] = v; else design.nudge[a.hand as keyof Nudge] = v;
+    const byHandTo = (v: number) => { if (a.layer === 'surface') design.surface[a.hand as keyof Surface] = v; else design.nudge[a.hand as keyof Nudge] = v; };
+    set?.addEventListener('input', () => {
+      // (let go close to where its reading puts it, it is left there: a figure is either moved or left alone)
+      const at = putAt(a.id), to = Number(set.value);
+      byHandTo(Math.abs(to - at) < 0.012 ? 0 : near0(handFor(at, to)));
       paint();
     });
-    hand?.input.addEventListener('change', () => remake());
+    set?.addEventListener('change', () => remake());
+    // (by the keys it goes a twentieth of the way at a press, either side of where its reading puts it: a finer step would be
+    // lost in the part of the rail that leaves it alone, and it could never be got off its mark)
+    set?.addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 0.05 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -0.05 : e.key === 'PageUp' ? 0.2 : e.key === 'PageDown' ? -0.2 : 0;
+      const to = e.key === 'Home' ? -1 : e.key === 'End' ? 1 : step ? clamp(Math.round((byHand(a) + step) * 20) / 20, -1, 1) : null;
+      // (space and enter on the handle are not for the row's heading to open or shut the row by)
+      if (e.key === ' ' || e.key === 'Enter') e.preventDefault();
+      if (to === null) return;
+      e.preventDefault(); byHandTo(to); paint(); remake();
+    });
+    set?.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') e.preventDefault(); });
+    // (it lies in the row's heading, which opens and shuts the row when it is clicked: taking hold of the slider does neither)
+    set?.addEventListener('click', (e) => e.preventDefault());
+    back.addEventListener('click', () => { byHandTo(0); paint(); remake(); });
     free.addEventListener('click', () => { design.ties = design.ties.filter((t) => t.attr !== a.id); paint(); remake(); });
   }
   $('layers').append(sec);
@@ -496,24 +517,30 @@ function paintLayers() {
   $('nolive').textContent = `The weather of ${at.name} could not be read just now. This body is made from its year alone, and its year’s usual figures stand in for every reading, so its layers cannot follow the day. Read its weather again below, or choose another place.`;
   for (const r of rows) {
     const a = r.attr, d = made?.drives.find((x) => x.attr === a.id), now = moves(a.id), src = source(now.from), level = src ? src.level(at, W) : null;
-    const pos = standsAt(level, now.much), by = byHand(a), deaf = frozen ? undefined : d?.deaf;
-    r.box.classList.toggle('mine', now.mine || Math.abs(by) >= 0.03); r.box.classList.toggle('deaf', !!deaf);
-    r.from.textContent = deaf ? 'Nothing here to move' : src ? `${src.name} · ${signed(now.much)}${now.mine ? ' · by hand' : ''}` : Math.abs(by) >= 0.03 ? 'By hand only' : 'No reading';
+    const pos = standsAt(level, now.much), by = byHand(a), deaf = frozen ? undefined : d?.deaf, handed = Math.abs(by) >= 0.03, stood = movedTo(pos, by);
+    r.box.classList.toggle('mine', now.mine || handed); r.box.classList.toggle('deaf', !!deaf); r.box.classList.toggle('handed', handed);
+    // (what moves it, in a line: its reading and that reading's weight, and how far it was moved by hand besides)
+    r.from.textContent = deaf ? 'Nothing here to move' : [src ? `${src.name} · ${signed(now.much)}` : '', handed ? `${src ? 'hand' : 'By hand'} ${signed(by)}` : ''].filter(Boolean).join(' · ') || 'No reading';
+    r.from.title = deaf ? '' : `${src ? (now.mine ? 'This reading was given to it here, in place of its place’s own rule.' : 'This reading is its place’s own rule.') : 'No reading moves it.'}${handed ? ' It was moved by hand besides.' : ''}`;
     const wide = src && level !== null && !deaf ? Math.abs(now.much) : 0;
-    r.bar.style.setProperty('--lo', `${(0.5 - wide / 2) * 100}%`); r.bar.style.setProperty('--wide', `${wide * 100}%`);
-    r.bar.style.setProperty('--at', `${pos * 100}%`); r.bar.style.setProperty('--with', `${clamp(pos + 0.5 * by) * 100}%`);
-    r.dot.hidden = Math.abs(by) < 0.03;
+    r.bar.style.setProperty('--lo', String(0.5 - wide / 2)); r.bar.style.setProperty('--wide', String(wide));
+    r.bar.style.setProperty('--at', String(pos)); r.bar.style.setProperty('--mlo', String(Math.min(pos, stood))); r.bar.style.setProperty('--mwide', String(Math.abs(stood - pos)));
+    if (r.set) { r.set.value = String(stood); r.set.disabled = frozen || !!deaf; r.set.title = `${a.less} to ${a.more.toLowerCase()}. Move it to set this by hand${src ? ', on from where its reading puts it (the mark)' : ''}.`; }
     r.gives.textContent = d?.gives ?? '';
     r.pick.value = now.from;
     setTwo(r.much, now.much, 'none');
     r.much.box.classList.toggle('deaf', !src); r.much.input.disabled = frozen || !src;
-    if (r.hand) setTwo(r.hand, by, 'as its reading leaves it', a.less.toLowerCase(), a.more.toLowerCase());
-    r.free.hidden = !now.mine;
+    r.back.hidden = !handed; r.back.textContent = src ? 'Back to where its reading puts it' : a.layer === 'surface' ? 'Back to its finish as it is' : 'Back to the middle of its span';
+    // (a surface has no rule of its place's to go back to: its reading is taken away, and that is what the button says)
+    r.free.hidden = !now.mine; r.free.textContent = d?.own ? 'Back to its place’s rule' : 'Take its reading away';
     r.says.classList.toggle('warn', !!deaf);
+    // (and what its own slider has done to it, said after whatever its reading does)
+    const end = (by > 0 ? a.more : a.less).toLowerCase(), handSays = !handed ? '' : ` By hand it is moved ${Math.abs(by) >= 0.995 ? 'all' : pc(Math.abs(by))} of the way from there to ${end}${src && level !== null && Math.abs(by) < 0.995 && now.much !== 0 ? ', and its reading goes on moving it in the room that leaves' : ''}.`;
+    const slides = r.set ? (src ? ' Its slider moves it on from where the reading puts it, toward either end.' : '') : '';
     r.says.textContent = deaf ? deaf
-      : !src ? (a.layer === 'surface' ? 'No reading moves it: it is as its finish is, unless you move it by hand. Give it a reading and it follows that.' : `No reading moves it${d?.own ? ': its place’s rule was taken away by hand' : ''}. It stands at the middle of its span${Math.abs(by) >= 0.03 ? ', and is moved from there by hand' : ''}.`)
-      : level === null ? `${at.name} has no ${src.name.toLowerCase()} to read, so this stands at the middle of its span. Give it another reading.`
-      : `${cap(src.the)} is ${src.figure(at, W)}: ${pc(level)} of the way from ${src.low} to ${src.high}. ${src.how}. ${now.much === 0 ? 'Its weight is nothing, so it does not move this.' : `As it rises, this goes toward ${(now.much > 0 ? a.more : a.less).toLowerCase()}, over ${pc(Math.abs(now.much))} of its span.`}${now.much !== 0 && Math.abs(2 * level - 1) < 0.12 ? ' Just now the reading stands near its middle, so more or less weight changes little.' : ''} ${now.mine ? `Given by hand.${d?.own ? ` Its place’s own rule is ${source(d.own.from)?.name.toLowerCase() ?? 'none'}, ${signed(d.own.much)}.` : ''}` : 'This is its place’s own rule.'}${src.clock === 'Its place' ? ' It does not change from day to day: it sets this once, for the place.' : ''}${weather ? '' : ' (Its weather could not be read: its year’s usual figures stand in.)'}`;
+      : !src ? (a.layer === 'surface' ? `No reading moves it: it is as its finish is${handed ? '' : ', until you move its slider'}. Choose a reading under Moved by and it follows that; the slider still moves it from there.${handSays}` : `No reading moves it${d?.own ? ': its place’s rule was taken away here' : ''}. It stands at the middle of its span${r.set && !handed ? ', until you move its slider' : ''}.${handSays}`)
+      : level === null ? `${at.name} has no ${src.name.toLowerCase()} to read, so this stands at the middle of its span. Give it another reading.${handSays}`
+      : `${cap(src.the)} is ${src.figure(at, W)}: ${pc(level)} of the way from ${src.low} to ${src.high}. ${src.how}. ${now.much === 0 ? 'Its weight is nothing, so it does not move this.' : `As it rises, this goes toward ${(now.much > 0 ? a.more : a.less).toLowerCase()}, over ${pc(Math.abs(now.much))} of its span.`}${now.much !== 0 && Math.abs(2 * level - 1) < 0.12 ? ' Just now the reading stands near its middle, so more or less weight changes little.' : ''} ${now.mine ? `This reading was given to it here.${d?.own ? ` Its place’s own rule is ${source(d.own.from)?.name.toLowerCase() ?? 'none'}, ${signed(d.own.much)}.` : ''}` : 'This is its place’s own rule.'}${src.clock === 'Its place' ? ' It does not change from day to day: it sets this once, for the place.' : ''}${weather ? '' : ' (Its weather could not be read: its year’s usual figures stand in.)'}${handed ? handSays : slides}`;
     if (r.hue) {
       const mine = typeof design.boneHue === 'number';
       r.hue.input.value = String(Math.round(mine ? design.boneHue! : 0));

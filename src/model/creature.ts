@@ -37,7 +37,7 @@ import { scheme, css, lch, toLch } from '../body/colour';
 import { FINISHES, type Finish, type FinishName } from '../body/bone';
 import type { By, Element, Inner, Look } from '../stage/stage';
 import { ARM_OF, ARMS, PUSHES, type Grow, type Hand, type Push, type Surface } from './design';
-import { ATTRS, GROWTHS, growthOf, ruleOf, source, stands, usual as usualOf, type AttrId, type Drive, type GrowthKey } from './layers';
+import { ATTRS, GROWTHS, growthOf, movedTo, ruleOf, source, stands, usual as usualOf, type AttrId, type Drive, type GrowthKey } from './layers';
 import type { ArmKind } from '../body/arms';
 
 export interface Climate {
@@ -937,8 +937,9 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   if (skin) look.skin = skin;
   // --- the surface of its skeleton: its finish, moved by hand, by a reading, or by both. At nothing it is the finish as it is ---
   const byFace = (k: keyof Surface) => clamp(hand?.surface?.[k] ?? 0, -1, 1);
-  const face = (k: keyof Surface) => { const u = at(k); return clamp(byFace(k) + (u === null ? 0 : 2 * u - 1), -1, 1); };
-  const surface: Surface = { polish: face('polish'), clear: face('clear'), slime: face('slime'), wet: face('wet'), colour: face('colour') };
+  // (a reading puts it somewhere between its two ends, and the hand moves it on from there toward one of them: all the way, at the hand's most)
+  const face = (k: keyof Surface) => clamp(2 * movedTo(at(k) ?? 0.5, byFace(k)) - 1, -1, 1);
+  const surface: Surface = { polish: face('polish'), clear: face('clear'), glass: face('glass'), slime: face('slime'), wet: face('wet'), colour: face('colour') };
   if (Object.values(surface).some((v) => Math.abs(v) > 0.004)) look.surface = surface;
   // (the colour its bone takes: a hue named by hand; or its finish's own; or, where its finish takes none, the pale colour across the wheel from its life)
   const ownHue = typeof hand?.boneHue === 'number';
@@ -995,13 +996,14 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
         if (Math.abs(v) < 0.02) return `As its finish is${made ? ` (${FINISHES[made.bone].label.toLowerCase()})` : ''}.${takes}`;
         // (a weight with nothing to act on says so)
         const nothing = v > 0 ? '' : k === 'clear' ? (f0.clear <= 0 && !f0.thin ? ' This finish is solid already: there is nothing in it to close.' : '')
+          : k === 'glass' ? (f0.clear <= 0 && !f0.thin && surface.clear <= 0.02 ? ' This finish is solid already: it holds all the pigment it can, and there is nothing here for more of it to do.' : '')
           : k === 'slime' ? (!f0.dew ? ' There is no slime on this finish to clean off.' : '')
           : k === 'wet' ? ' No finish is wet of itself: drier only evens its colour from end to end.'
           : k === 'colour' ? (!f0.tint || f0.stain <= 0 ? ' This finish takes no colour: there is none to take out.' : ivoryish && !ownHue ? ' The colour this finish takes here is all but ivory already.' : '')
           : f0.coat <= 0 && f0.rough >= 0.7 ? ' This finish is nearly matte already.' : '';
         return `${word(0.5 + 0.5 * v)}: ${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} from what its finish is.${nothing}${takes}`;
       })();
-    return { attr: a.id, from, much, rule: !t, own: rule, figure: read ? read.figure(place, W) : null, level, at: pos, with: clamp(pos + 0.5 * by), hand: by, gives, ...(deaf ? { deaf } : {}) };
+    return { attr: a.id, from, much, rule: !t, own: rule, figure: read ? read.figure(place, W) : null, level, at: pos, with: movedTo(pos, by), hand: by, gives, ...(deaf ? { deaf } : {}) };
   });
   {
     const said = ties.map((t) => { const a = ATTRS.find((x) => x.id === t.attr), from = source(t.from); return a ? `${a.name.toLowerCase()} ← ${from ? `${from.name.toLowerCase()}, weight ${t.much > 0 ? '+' : '−'}${Math.abs(t.much).toFixed(2)}` : 'no reading'}` : ''; }).filter(Boolean);

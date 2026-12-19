@@ -72,7 +72,7 @@ export const look = z.object({
   bone: bone.optional(),
   boneTint: z.string().optional(),
   /** its finish moved by hand or by a reading: each from -1 to 1 about what the finish is (see `finished` in src/body/bone.ts) */
-  surface: z.object({ polish: around0(), clear: around0(), slime: around0(), wet: around0(), colour: around0() }).optional(),
+  surface: z.object({ polish: around0(), clear: around0(), glass: around0(), slime: around0(), wet: around0(), colour: around0() }).optional(),
   /** what its tissue is made of (see SKINS in src/body/skin.ts), and the colour of what is marked on it */
   skin: z.enum(['plain', 'cells', 'muscle', 'veined', 'jelly', 'network', 'spotted', 'banded']).optional(),
   marks: z.string().optional(),
@@ -100,8 +100,9 @@ export const design = z.object({
   push: z.object({ spiky: unit, lacy: unit, shell: unit, armour: unit, finned: unit, flat: unit, long: unit, twist: unit.default(0), bulbs: unit.default(0), limbs: unit.default(0), thorny: unit.default(0) }),
   nudge: z.object({ size: around, folds: around, open: around, thick: around, length: around.optional(), twist: around.optional(), height: around.optional(), width: around.optional(), spines: around.optional(), lean: around.optional(), depth: around.optional() }),
   // readings given to its attributes, the surface of its skeleton, and what grows on it (see layers.ts): a body kept before these has none
-  ties: z.array(z.object({ attr: z.enum(['height', 'width', 'thickness', 'spines', 'lean', 'polish', 'clear', 'slime', 'wet', 'colour', 'size', 'hue', 'depth']), from: z.string().regex(/^[a-zA-Z]{0,24}$/), much: around })).max(13).default([]),
-  surface: z.object({ polish: around, clear: around, slime: around, wet: around, colour: around }).default({ polish: 0, clear: 0, slime: 0, wet: 0, colour: 0 }),
+  ties: z.array(z.object({ attr: z.enum(['height', 'width', 'thickness', 'spines', 'lean', 'polish', 'clear', 'glass', 'slime', 'wet', 'colour', 'size', 'hue', 'depth']), from: z.string().regex(/^[a-zA-Z]{0,24}$/), much: around })).max(14).default([]),
+  // (a body kept before its transparency could be moved has none of that moved)
+  surface: z.object({ polish: around, clear: around, glass: around.default(0), slime: around, wet: around, colour: around }).default({ polish: 0, clear: 0, glass: 0, slime: 0, wet: 0, colour: 0 }),
   boneHue: z.number().min(0).max(360).nullable().optional(),
   growths: z.object({ hairs: growth.optional(), polyps: growth.optional(), vines: growth.optional(), threads: growth.optional(), fungi: growth.optional(), cups: growth.optional(), ice: growth.optional(), stores: growth.optional() }).default({}),
   grow: z.object({ hairs: around, vines: around, threads: around, arms: unit, armLong: around.default(0), armThick: around.default(0) }).default({ hairs: 0, vines: 0, threads: 0, arms: 0, armLong: 0, armThick: 0 }),

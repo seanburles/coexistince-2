@@ -144,13 +144,23 @@ skeleton, the animal inside, and what grows on it. The year and the ground of it
 what kind of body it is. Within that, each *attribute* of a layer is moved by one *reading*, and
 the Layers tab shows every one of them: the reading, its figure, how that figure is taken as a
 level from nothing to all of it, how far it can carry the attribute, and what it comes to on
-this body. Any row can be given another reading, more or less *weight* (−1 to 1), or none; and
-most can be moved *by hand* from wherever their reading leaves them.
+this body. Any row can be given another reading, more or less *weight* (−1 to 1), or none.
+
+And every row but the animal's hue has a slider of its own, in the row itself, that moves it
+*by hand*, with a reading or without one. With none, it is moved from the middle of its span
+(a surface: from its finish as it is). With one, it is moved on from where the reading puts it,
+toward either end, by as much of the way there as the hand says (`movedTo` in
+`src/model/layers.ts`): all the way at the end of the slider, and the reading goes on moving it
+in what room the hand has left. So real data can be given to an attribute under Moved by, and
+the same attribute still set by eye. The lit part of a row's rail is as far as its reading can
+carry it, the mark on it is where the reading alone puts it, and the handle is where it stands
+(green, with a line back to the mark, once it has been moved by hand). By the arrow keys the
+handle goes a twentieth of the way at a press.
 
 | Layer | Attributes | Its place's own rule |
 |---|---|---|
 | Its skeleton | Height, width, thickness, spines, turn and lean | Height and lean by the wind of two days; thickness and spines by the rain of thirty days; width by nothing |
-| The surface of its skeleton | Polish, translucency, sliminess, wetness, colour (and which colour) | None. Each is the finish as it is, until it is given a reading or moved by hand |
+| The surface of its skeleton | Polish, translucency, transparency, sliminess, wetness, colour (and which colour) | None. Each is the finish as it is, until it is given a reading or moved by hand |
 | The animal inside | Size, hue, depth of colour | Size by the rain of thirty days, hue by their mean temperature, depth by the humidity of two days |
 
 There is one rule for all of them (`stands` in `src/model/layers.ts`). An attribute stands at
@@ -184,7 +194,18 @@ it is darker, deeper in colour and glazed, in patches that spread from the edge 
 own, or the pale colour across the wheel from its life where the finish's is all but ivory;
 a colour within sixty degrees of ivory's own would show as little as a cream does, and is
 moved out to sixty from it), and its row names it. The first three are done in the bone's shader (`shine` and `film` in a
-`Finish`, set only by `finished`). One thing found on the way and left alone: in this version
+`Finish`, set only by `finished`). Polished and slimed at once, a bone holds what the more of
+the two gives and a little of the other: one gain multiplied by the other burned the whole
+body out to white.
+
+*Translucency* and *transparency* are two things. Translucent, the bone is seen through with
+its colour still in it. Transparent (`glass` in a `Finish`), its pigment goes: it takes none of
+its colour, its pores hold no stain, what is left is the faint cool white of clear glass, it is
+seen through further than any finish is of itself, and it is smoothed and glazed, since glass
+is seen by what it reflects and by its rim. How far it is seen through comes on quickest at
+first, or nearly all of the change would fall at the end of the slider. The other way, dense
+with pigment, closes a finish that can be seen through and deepens its colour; on a finish that
+is solid already there is nothing for more pigment to do, and the row says so. One thing found on the way and left alone: in this version
 of three.js the room's reflection in a material is set for the whole scene, so the
 `envMapIntensity` that `boneMaterial` gives each finish does nothing.
 

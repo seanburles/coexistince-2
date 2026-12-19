@@ -14,6 +14,10 @@
 // its most as the reading rises, by as much of the span as the weight says, and toward its least
 // if the weight is below nothing. So a weight of 1 lets the reading carry the attribute from one
 // end of its span to the other, and a weight of a half, over the middle half of it.
+//
+// And each may be moved by hand besides, with or without a reading: from where its reading puts it (the middle of
+// its span, or its finish as it is, where it has none) toward one end, by as much of the way there as the hand says.
+// So a reading goes on moving it under the hand, in what room the hand has left it (`movedTo`).
 
 import type { Place, Weather } from './creature';
 import type { By, Inner } from '../stage/stage';
@@ -125,7 +129,7 @@ export function usual(p: Place): Weather {
 }
 
 export type Layer = 'skeleton' | 'surface' | 'animal';
-export type AttrId = 'height' | 'width' | 'thickness' | 'spines' | 'lean' | 'polish' | 'clear' | 'slime' | 'wet' | 'colour' | 'size' | 'hue' | 'depth';
+export type AttrId = 'height' | 'width' | 'thickness' | 'spines' | 'lean' | 'polish' | 'clear' | 'glass' | 'slime' | 'wet' | 'colour' | 'size' | 'hue' | 'depth';
 
 export interface Attr {
   id: AttrId;
@@ -140,14 +144,14 @@ export interface Attr {
    * nothing else. Null where no reading moves it unless one is given.
    */
   rule: { from: string; much: number } | null;
-  /** it can also be moved by hand, either way from where its reading puts it: the name of that in the design (a nudge, or a part of `surface`) */
+  /** it can also be moved by hand, toward either end from where its reading puts it: the name of that in the design (a nudge, or a part of `surface`) */
   hand?: string;
 }
 
 /** The layers, in the order they are shown. */
 export const LAYERS: { id: Layer; name: string; says: string }[] = [
   { id: 'skeleton', name: 'Its skeleton', says: 'How it is built. These are in the bone itself, so they are settled when the body is made, from the weather it was made from: bone does not move afterwards.' },
-  { id: 'surface', name: 'The surface of its skeleton', says: 'What the bone looks like: laid over what it is made of (Skeleton, What it is made of). Its place gives none of these a reading; give one to any of them, or move it by hand.' },
+  { id: 'surface', name: 'The surface of its skeleton', says: 'What the bone looks like: laid over what it is made of (Skeleton, What it is made of). Its place gives none of these a reading. Move any of them with its slider, give it a reading, or both.' },
   { id: 'animal', name: 'The animal inside', says: 'Its size and its colours, from the weather it was made from.' },
 ];
 
@@ -158,7 +162,8 @@ export const ATTRS: Attr[] = [
   { id: 'spines', layer: 'skeleton', name: 'Spines', less: 'Few, short', more: 'Many, long', says: 'How many of its junctions are drawn out into spines, and how far', rule: { from: 'rainMonth', much: -1 }, hand: 'spines' },
   { id: 'lean', layer: 'skeleton', name: 'Turn and lean', less: 'Straight', more: 'Turned, leaning', says: 'How far it is turned along its length and leans, as a tree does on a headland', rule: { from: 'windDays', much: 1 }, hand: 'lean' },
   { id: 'polish', layer: 'surface', name: 'Polish', less: 'Matte', more: 'Polished', says: 'How smooth and glossy the bone is, evenly all over', rule: null, hand: 'polish' },
-  { id: 'clear', layer: 'surface', name: 'Translucency', less: 'Solid', more: 'Clear', says: 'How far the bone can be seen through', rule: null, hand: 'clear' },
+  { id: 'clear', layer: 'surface', name: 'Translucency', less: 'Solid', more: 'Clear', says: 'How far the bone can be seen through, with its colour still in it', rule: null, hand: 'clear' },
+  { id: 'glass', layer: 'surface', name: 'Transparency', less: 'Dense with pigment', more: 'Clear as glass', says: 'How much pigment is in the bone. With less of it the bone is colourless and clear, as glass is: seen by what it reflects and by its rim', rule: null, hand: 'glass' },
   { id: 'slime', layer: 'surface', name: 'Sliminess', less: 'Clean', more: 'Slimed', says: 'Slime standing on the bone in beads', rule: null, hand: 'slime' },
   { id: 'wet', layer: 'surface', name: 'Wetness', less: 'Dry', more: 'Wet', says: 'Wet in patches and at its edges, and a little darker where it is wet', rule: null, hand: 'wet' },
   { id: 'colour', layer: 'surface', name: 'Colour', less: 'Ivory', more: 'Coloured', says: 'How much colour the bone takes. It is never let down into a dark colour', rule: null, hand: 'colour' },
@@ -186,7 +191,7 @@ export interface Drive {
   own: { from: string; much: number } | null;
   /** the reading's figure and where it stands, 0 to 1. Null: the place has no such reading */
   figure: string | null; level: number | null;
-  /** where the attribute stands in its span by its reading, 0 to 1; and with what was moved by hand besides */
+  /** where the attribute stands in its span by its reading, 0 to 1; and where it stands once it is moved by hand from there (see `movedTo`) */
   at: number; with: number;
   /** by hand, -1 to 1: 0 where nothing was moved */
   hand: number;
@@ -198,6 +203,13 @@ export interface Drive {
 
 /** Where an attribute stands in its span, 0 to 1, by a reading at this level under this weight. */
 export const stands = (level: number | null, much: number) => (level === null ? 0.5 : clamp(0.5 + 0.5 * much * (2 * level - 1)));
+/**
+ * Where it stands once it is moved by hand, 0 to 1: from where its reading puts it, toward the end the hand names, by as
+ * much of the way there as the hand says (-1, all the way to its least; 1, all the way to its most; 0, left where it was).
+ */
+export const movedTo = (at: number, by: number) => clamp(by < 0 ? at * (1 + by) : at + (1 - at) * by);
+/** The hand that takes it from where its reading puts it to a place in its span: what `movedTo` is undone by. */
+export const handFor = (at: number, to: number) => clamp(to < at ? (at > 0 ? to / at - 1 : 0) : at < 1 ? (to - at) / (1 - at) : 0, -1, 1);
 
 // --- what grows on it ---
 

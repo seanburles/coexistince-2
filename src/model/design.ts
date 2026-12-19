@@ -59,12 +59,14 @@ export interface Nudge {
   depth?: number;
 }
 
-/** The surface of its skeleton, by hand: each from -1 to 1 about what its finish is. At 0 the finish is left as it is. */
+/** The surface of its skeleton, by hand: each from -1 to 1 about what its finish is. At 0 the finish is left as it is (or where its reading puts it, if it was given one: see `movedTo` in layers.ts). */
 export interface Surface {
   /** matte to polished, evenly all over */
   polish: number;
   /** solid to clear */
   clear: number;
+  /** dense with pigment to clear as glass: how much pigment is in it */
+  glass: number;
   /** clean to slimed: beads of slime standing on it */
   slime: number;
   /** dry to wet: wet in patches and at its edges */
@@ -191,7 +193,7 @@ export const WALLS: Record<string, string> = { net: 'Net', urchin: 'Needles', ho
 
 const PUSH0: Push = { shell: 0, twist: 0, long: 0, flat: 0, bulbs: 0, limbs: 0, spiky: 0, thorny: 0, lacy: 0, armour: 0, finned: 0 };
 const NUDGE0: Nudge = { size: 0, folds: 0, open: 0, thick: 0, height: 0, width: 0, spines: 0, lean: 0, depth: 0 };
-export const SURFACE0: Surface = { polish: 0, clear: 0, slime: 0, wet: 0, colour: 0 };
+export const SURFACE0: Surface = { polish: 0, clear: 0, glass: 0, slime: 0, wet: 0, colour: 0 };
 const GROW0: Grow = { hairs: 0, vines: 0, threads: 0, arms: 0, armLong: 0, armThick: 0 };
 /** What its place may have given it, of which a maker asks for more or fewer. */
 export const GROWS: { key: 'hairs' | 'vines' | 'threads'; name: string; less: string; more: string; one: string; many: string }[] = [
