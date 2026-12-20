@@ -3,7 +3,7 @@
 A website for Mot Lopez's COEXISTENCE: bodies of bone, tissue and gel that are formed by real
 places and live by what those places are doing now.
 
-- **Exhibition** (`/exhibition`): two bodies in one room, any two of the fourteen. Real rain, a
+- **Exhibition** (`/exhibition`): two bodies in one room, any two of the named ones. Real rain, a
   real tide, the moon, the sun, the wind and the ground decide whether they draw back, pass a
   little, exchange, join into one skeleton, leave a bud, or, now and then, whether one empties
   the other and it dies. Museum mode is a guided tour of it: see below.
@@ -26,6 +26,11 @@ npx astro check    # types
 npm run build      # static public pages, plus server routes for live readings and the dashboard
 ```
 
+After a change to the shape a specimen is checked against (`src/model/schema.ts`), start the dev
+server once with `npx astro dev --force`. It keeps what it read of each specimen's file, and does
+not read a file again that has not changed: so a specimen written before the change is drawn
+without whatever the old shape did not know, and nothing says so.
+
 On your own machine the dashboard stands open at `/dashboard` with nobody signed in, keeps
 what you save in `.data/` (not committed), and publishes by writing the specimen's two files
 into the working folder for you to commit. Nothing needs setting up to try it.
@@ -34,7 +39,7 @@ into the working folder for you to commit. Nothing needs setting up to try it.
 
 | Where | What |
 |---|---|
-| `src/body/` | How a body is grown: the shell (sites on a sphere, a Voronoi lattice, a distance field, a mesh), the bone finish, tissue, strands, the soft inner bodies, and the smaller things that grow on them |
+| `src/body/` | How a body is grown: the shell (sites on a sphere, a Voronoi lattice, a distance field, a mesh), the bone finish, tissue, strands, the soft inner bodies, the smaller things that grow on them, and the thin sheets a body holds out past its skeleton (`membranes.ts`) |
 | `src/stage/` | The room: lights and camera, one body on a stage, the encounter between two, the outline of each one's bone that keeps them out of one another (`hull.ts`), and the bridge they build when they join |
 | `src/model/creature.ts` | The rules that turn a place's readings into a body, each with its reason in words, and the chance that settles what the readings leave open (`?seed=` has the same body again; 0 is the plain one) |
 | `src/model/individual.ts` | A named specimen grown for a visitor is one of its kind, and not the same one twice |
@@ -102,9 +107,26 @@ was thrown, and each moves the geometry by degrees with no threshold anywhere:
 | Thorny | Stands solid cones on its junctions, stout at the foot and hooked toward the top: thorns and horns. On every wall |
 | Lacy, Armoured | Opens the wall, closes it |
 | Finned | Lengthens its blades, or stands sails on a net |
+| Veined | Parts a net into a few wide fields: the ribs between one field and the next grow heavy and are drawn smooth, the ribs within a field grow fine |
+| Veiled | Closes its cells with fine pierced work, hung from the ribs round each cell and set back behind them: a few cells, then most. Armoured closes the pores of that work |
+| Pearled | Stands pearls on its junctions and the points of its spines, then in rows along its heavier ribs |
+| Fanned | Stands fans of forking rays from it, two or four, with lace between the rays; on a body that has fans, lengthens them |
+| Horned | Stands long prongs from its two ends, two or four, bowed as the arms of a lyre are; on a body that has horns, lengthens them |
+| Sheeted | Holds thin sheets of its own soft tissue out past its skeleton, each through an open cell of the wall, longer the further it is pushed. Where its build has fans, the first of them are hung from the fans' rims; on a body that has sheets, it lengthens them. A sheet keeps the cell it left by while it is lengthened and while the body's other weights are moved. Lacy opens their film, Armoured closes it, and Pearled adds rows of beads along their free edge. A body with nothing alive inside has none |
 
-Four *nudges* (size, folds, openness, thickness) move what the place gave either way. A weight that
-has nothing to act on (spines on a body of scales) says so beside its slider and stands back. A
+The last six act on a net alone. A wall of hoops, slats, plates, scales, bands, blades or pleats
+has no cells to veil and no ribs to carry a pearl, and a pillbox or a sand dollar is one design:
+each says so beside the slider. How many fans, prongs and sheets a body is given is its own
+chance, drawn once from its place and its number, so the weight moves only their size.
+
+Four *nudges* (size, folds, openness, thickness) move what the place gave either way. Openness
+opens a body further at its end and, where it holds chambers, gives a net more ports or fewer. A
+build that has fans or frames of its own keeps the ports it has, and one that has horns of its own
+keeps its ends as well: each of those stands on the junction that faces its way best, and a port
+or an opened end would stand it somewhere else. A weight or a nudge that has nothing to act on
+(spines on a body of scales, folds on a body that has none, openness on a body with horns at its
+ends) says so beside its slider and stands back; for a nudge that is found by making the body with
+none of it and with all of it, the way it was moved, and seeing that the two are one body. A
 body made by hand is `steady` (`Recipe.steady` in `src/body/shell.ts`): every choice of chance in
 its wall is drawn from its own run of numbers and every junction has its own lot, so more of one
 thing only adds, and never moves what was already there. With nothing asked for it is exactly
@@ -310,6 +332,19 @@ A skeleton is not always a net of cells. `Recipe.plan` lays its wall out as hoop
 - `valves`: a pillbox, as a diatom is. Each lid is a lace of 89 or 144 cells a golden angle apart, with 13 ribs sweeping from a ring at its middle and 21 spines round its shoulder; the second lid is the first turned a golden angle. `form.drum` squares the body's shoulders.
 - `petals`: a low dome in five like parts, as a sand dollar is. A flower of five petals, each two rows of pores; five slots clean through it, each with a lip and pillars; a fringe of spines under its edge. Its back is nearly whole (`solid`) and its sole (`form.sole`, which flattens it) an open net.
 
+Six more things came after those, from Montse's membrane studies and her keyword sheets: things a net may be made of, and things it may carry. All of them are bone, laid into the same field as the ribs, so a body that has them is still one closed piece.
+
+- `veined`: a net of two weights of rib. The wall is parted into a few wide fields; the ribs between one field and the next are trunks, heavy and drawn smooth, and the ribs within a field are fine. Nothing is added or taken away.
+- `veil` (with `pore` and `sag`): cells closed with a honeycomb far finer than the net, hung from the ribs round the cell and set back behind them, so the ribs stand over it as one layer over another. It is lace, or a sheet whose pores are small by the ribs and wide at its middle, or whole. A veiled cell is closed to the life inside too: a body of chambers rises under a veil and is held there, and stands out only through its open cells (`roofAt` in `src/body/tissue.ts`).
+- `pearls`: balls standing on the bone. On its junctions first, then in rows along its heavier ribs, each row small at its ends and large at its middle, the largest five times the smallest.
+- `crests`: fans standing off the body, as a sea fan stands. A few rays leave a root and fork as they go; between them is lace, laid in rings about the root so that its holes are graded from pinholes to windows. With `mesh` it is a frame of unforked rays with long windows between them, as the bones of a hand are, which is what a soft sheet is hung from.
+- `strings` and `horns`: threads that hang below it, curled at their ends; and long prongs from its two ends, each bowed out and back.
+- `form.mirror`: how nearly its two sides are images of one another, 0 to 1. Never wholly: the net of one side is the other's only as far as this goes, and no two fans of a pair are alike (`uneven`).
+
+And one thing that is not bone. *Membranes* (`src/body/membranes.ts`) are thin sheets of the body's own soft tissue, held out past the skeleton: hung along the rims of its fans or frames where its build has them (`on: 'edge'` on the element), or let out through an open cell of the wall. Fans stood on a net by hand carry none, so its sheets keep to the cells they came out of and one weight does not move what the other made. A sheet let out through the wall keeps its cell, and the way it lies, while the body is changed by degrees (`seated` in `src/stage/stage.ts`). Each sheet has a part of the wall to itself, laid out on the wall's own layout of cells, and leaves by the clearest cell there, by that cell's own lot. What is in a sheet's way is read from the wall's own account of what stands off it (`Wall.stands` in `src/body/shell.ts`: its fans, frames, horns and threads, and for a quarter as much its own ribs; its spines, thorns, pearls and veils are not in it), only within the fan the sheet opens into, as for a sheet as long as the body is wide, and in steps that each double the last. So spines, pearls and a sheet's own length never move a sheet, and a little more of anything else seldom does. When one does move (a veil closed its cell, a fan or a bulb came to stand where it was, the end was opened over it), it moves alone, to another cell of its own part. Each is pleated from where it is held, pierced with a honeycomb of pores, and beaded along its free edge. At every beat of the body's heart a fold is sent out along a sheet from its root, and reaches the free edge 420 thousandths of a second later at a resting heart; damp air holds the sheet curled, and dry air lets it go, from the root first. A camera takes in a body with its sheets (`Body.span` in `src/stage/stage.ts`); it still bumps by its bone alone.
+
+Five builds are made of these (`veined`, `beaded`, `veiled`, `crested`, `sheeted` in `src/model/creature.ts`). They were added after bodies were already being kept, and a kept body is its place and its number: so only bodies numbered from 100,000 (`NEWER`) are thrown for among them, every body below that is exactly the body it was, and the Creator numbers a new body from 100,000 on. The first three are ways of building a wall, and may be named for another shape as any wall may (a whole design keeps its own); the last two are whole designs, each with cells, ports and ends of its own, which its reason in the Creator states. The crested one has no ports, even where it holds chambers: on so slim a body a port, which is a cell and its whole ring, is a sixth of the wall, and two run into one opening, where the chambers would come out as one cap over its veils and the roots of its fans. Without ports they stand in its open cells. The Openness nudge gives neither design ports, and it does not open the sheeted one, whose horns stand on its two ends; the crested one it opens at its end by degrees, and about half as far as it opens a plain body (`form.open` by 0.15 at most, in place of 0.28), so that the opening seldom reaches a junction one of its fans stands on.
+
 Each has a study on the bench (`/lab/shell`), and each is one of the builds a place may throw in the Creator (`src/model/creature.ts`). Every plan goes through the same field and skin, so each skeleton is one closed piece, with nothing thinner than the field can hold: that is what makes it printable. A crumb left joined to nothing, or a bubble shut inside the bone, is dropped from the skin before it is used. While a body grows, its skin is a membrane that thins and clears as it swells, and the ribs that rise from it are milk-white until they harden (`src/body/embryo.ts`).
 
 What passes between two bodies is seen on them (`Body.take`, `Body.spend` in `src/stage/stage.ts`; the drawing of it is in `lit` in `src/body/light.ts`). The giver's colour comes into the taker where they touched and spreads from there, and drains from the giver. What it was does its own work on the taker's skeleton: water glazes it glossy, food dyes it, a charge lights it, spores turn it clear. What harms it raises blisters on the bone (`growBoils`) and bleaches it to chalk. Under black light the taker glows in the giver's colour as far as that has spread. Each wears off in its own time, a few minutes at most.
@@ -317,6 +352,8 @@ What passes between two bodies is seen on them (`Body.take`, `Body.spend` in `sr
 While a body is still a balloon, the skeleton it is about to grow is already marked on its skin (`src/body/embryo.ts`): pale veins lie where each rib will rise, widen and stand a little proud as the growing nears them, and the rib comes up out of its vein. The other, chance markings of the skin are still there, fainter.
 
 The nine later specimens (`src/content/specimens/lamiria.md` to `clipea.md`) are bodies the Creator made, one of each of its nine later builds, written down as specimens so that they can be met in the Exhibition. Their names are working names, each from the Latin for its rule, and are one line to change. Each answers to a reading of its own, read in the same two places as the first five's: the week's rain, the height of the sun (worked out from the hour, in `src/signals/sun.ts`), the water in the soil, cloud, wind, gusts, temperature, the length of the day, and the height of the tide. `drive()` in `src/signals/drive.ts` turns each into the body's own variable, and the archived hours in `src/signals/replays.ts` carry the real figures for them.
+
+The five latest (`venaria.md`, `margaria.md`, `velaria.md`, `flabelia.md`, `patagia.md`) are one of each of the five later builds, made as the Creator makes a body and written down as it publishes one. Each is a body its own place threw, from the weather of the hour it was made in, with nothing asked of its skeleton; four were given a finish for their bone. Each has its design in its file, so it opens in the Creator and lives on the site by the weather of the place it was made from. Four are bodies of chambers, which swell and draw in by one reading each: the Amazon at Óbidos, the rain at Monteverde, the swell at Peʻahi, the damp of the air in the Hoh. The fifth has a core, which does not stand out through its skeleton, so its vines and hairs answer to the moon over Tromsø instead. Their names are working names too.
 
 One body can kill another (`draining` in `src/stage/rule.ts`). It is decided by the hour, as everything else is: where the one that takes is all but empty and the other has next to nothing to spare, or where a hunter's reach is nearly full out on a body that is nearly wholly slack, what is taken is not what can be spared. Left to themselves it comes to that about one such meeting in three; an archived hour that is played on purpose plays as the rule has it (try `/exhibition?pair=orilia-auliria&replay=dry-moon`, or `pair=lamiria-oniscia` for one that is nobody's intention). The body that is emptied dies (`Body.dead`): its colour goes out of it from where it was held, what is inside it dries and shrinks to a third (`Body.girth`), and what grows on it dies back. Its bone never changes size or form: it is bleached, as dead coral is, chalk white with no sheen on it (`uDeadB` in `src/body/light.ts`). What is left stays where it died for two and a half minutes, turning very slowly, and gives nothing more; then it goes down out of the light. The other goes home swollen, stained through with the dead one's colour, and does not do it again for a quarter of an hour. Where the dead one lived, another of its kind begins from a bead.
 

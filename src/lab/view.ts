@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { STUDIES, type Recipe } from '../body/shell';
-import { createStage, growBody, type Body, type Part } from '../stage/stage';
+import { createStage, growBody, type Body, type Inner, type Look, type Part } from '../stage/stage';
 import { FINISHES, type FinishName } from '../body/bone';
 import type { SkinName } from '../body/skin';
 
@@ -13,6 +13,8 @@ let body: Body | null = null;
 let showing: Part = 'whole';
 let recipe: Recipe = structuredClone(STUDIES.folds);
 let growing = 0;
+// (the kind of inner body it is grown with, and what else it is given to look like: chambers and nothing, unless a picture asks)
+let within: Inner | true = true, given: Look = {};
 
 const FIELDS = ['seed', 'cells', 'rib', 'flat', 'web', 'inner', 'ports', 'spikes', 'reach', 'grade', 'res'] as const;
 const FORMS = ['lobes', 'fold', 'bump', 'taper', 'twist', 'bend', 'open'] as const;
@@ -38,11 +40,11 @@ async function grow() {
   const mine = ++growing;
   $('note').textContent = 'growing…';
   const t0 = performance.now();
-  const next = await growBody(structuredClone(recipe), true, { bone: $<HTMLSelectElement>('finish').value as FinishName, skin: $<HTMLSelectElement>('skin').value as SkinName });
+  const next = await growBody(structuredClone(recipe), within, { ...given, bone: $<HTMLSelectElement>('finish').value as FinishName, skin: given.skin ?? (within === true ? ($<HTMLSelectElement>('skin').value as SkinName) : undefined) });
   if (mine !== growing) { next.dispose(); return; }
   if (body) { stage.remove(body); body.dispose(); }
   body = next;
-  body.tissue!.pressure = Number($<HTMLInputElement>('pressure').value);
+  if (body.tissue) body.tissue.pressure = Number($<HTMLInputElement>('pressure').value);
   stage.add(body);
   seen();
   stage.fit();
@@ -116,7 +118,9 @@ if (view === 'shell' || view === 'tissue') showing = view;
 
 // (for judging shapes: grow each study asked for, look at it from where it is asked, and lay the pictures out in one
 // sheet. Gives back, for each, how many pieces its bone is in: one, if it could be printed)
-type Shot = { study: string; set?: Partial<Recipe>; form?: Partial<Recipe['form']>; part?: typeof showing; zoom?: number; turn?: number; tilt?: number; tag?: string; light?: 'black' | 'xray'; finish?: string; skin?: string };
+type Shot = { study: string; set?: Partial<Recipe>; form?: Partial<Recipe['form']>; part?: typeof showing; zoom?: number; turn?: number; tilt?: number; tag?: string; light?: 'black' | 'xray'; finish?: string; skin?: string; inner?: Inner; look?: Look; wait?: number;
+  /** a body of chambers as a page has it: how hard it is pressed from inside (0 to 1), a load pressed into it, and how far it stands out by a reading it answers to (-1 to 1). `settle` is how long it is given to come to that, in thousandths of a second */
+  pressure?: number; press?: number; swell?: number; settle?: number };
 (window as unknown as { __shots: (jobs: Shot[], cols?: number) => Promise<string[]> }).__shots = async (jobs, cols = 4) => {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   stage.controls.autoRotate = false;
@@ -127,21 +131,26 @@ type Shot = { study: string; set?: Partial<Recipe>; form?: Partial<Recipe['form'
   const rows = Math.ceil(jobs.length / cols), out: string[] = [];
   let last = '';
   for (const j of jobs) {
-    const key = JSON.stringify([j.study, j.set, j.form, j.skin, j.finish]);
+    const key = JSON.stringify([j.study, j.set, j.form, j.skin, j.finish, j.inner, j.look]);
     if (key !== last) {
       last = key;
       if (j.finish) $<HTMLSelectElement>('finish').value = j.finish;
       if (j.skin) $<HTMLSelectElement>('skin').value = j.skin;
       $<HTMLSelectElement>('study').value = j.study;
+      within = j.inner ?? true; given = j.look ?? {};
       recipe = structuredClone(STUDIES[j.study]);
       Object.assign(recipe, j.set ?? {});
       Object.assign(recipe.form, j.form ?? {});
       show();
       await grow();
-      await wait(300);
+      await wait(300 + (j.wait ?? 0));
     }
     if (!body) continue;
     body.show(j.part ?? 'shell');
+    if (body.tissue && j.pressure !== undefined) body.tissue.pressure = j.pressure;
+    if (j.swell !== undefined) body.swell = j.swell;
+    if (body.tissue && j.press) body.tissue.press(j.press);
+    if (j.settle) await wait(j.settle);
     const a = j.turn ?? 0.6, t = j.tilt ?? 0.3;
     stage.face(new THREE.Vector3(Math.sin(a) * Math.cos(t), Math.sin(t), Math.cos(a) * Math.cos(t)), 1 / (j.zoom ?? 1));
     if (j.light) { stage.light(j.light); await wait(2600); }

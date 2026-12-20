@@ -37,6 +37,18 @@ export interface Push {
   armour: number;
   /** sails standing from it */
   finned: number;
+  /** its net in two weights: heavy trunks between wide fields, fine ribs within them */
+  veined: number;
+  /** its cells closed with fine work, set back behind the ribs */
+  veiled: number;
+  /** balls standing on its bone: on its junctions, then in rows along its heavier ribs */
+  pearled: number;
+  /** fans of forking rays standing from it, with lace between the rays */
+  fanned: number;
+  /** long prongs from its two ends, bowed as the arms of a lyre are */
+  horned: number;
+  /** thin sheets of its own tissue, held out past its skeleton */
+  sheeted: number;
 }
 
 /** Figures moved by hand, each from -1 to 1 about what the place gave. At 0 the figure is left where it was. */
@@ -174,6 +186,12 @@ export const PUSHES: { key: keyof Push; name: string; of: 'shape' | 'wall'; says
   { key: 'lacy', name: 'Lacy', of: 'wall', says: 'More and smaller cells on finer ribs' },
   { key: 'armour', name: 'Armoured', of: 'wall', says: 'Closed over: ribs broaden until the cells are pores' },
   { key: 'finned', name: 'Finned', of: 'wall', says: 'Sails grow from it' },
+  { key: 'veined', name: 'Veined', of: 'wall', says: 'Its net in two weights: heavy trunks between wide fields, fine ribs within them' },
+  { key: 'veiled', name: 'Veiled', of: 'wall', says: 'Its cells close with fine work, set back behind the ribs: a few, then most' },
+  { key: 'pearled', name: 'Pearled', of: 'wall', says: 'Pearls on its junctions; then rows of them along its heavier ribs' },
+  { key: 'fanned', name: 'Fanned', of: 'wall', says: 'Fans of forking rays stand from it, with lace between the rays' },
+  { key: 'horned', name: 'Horned', of: 'wall', says: 'Long prongs from its two ends, bowed out and back as a lyre\'s arms are' },
+  { key: 'sheeted', name: 'Sheeted', of: 'wall', says: 'Thin sheets of its own tissue are held out past its skeleton: pleated, pierced and beaded' },
 ];
 
 export const NUDGES: { key: keyof Nudge; name: string; less: string; more: string }[] = [
@@ -187,11 +205,12 @@ export const NUDGES: { key: keyof Nudge; name: string; less: string; more: strin
 export const SHAPES: Record<string, string> = {
   plain: 'Plain', spindle: 'Spindle', star: 'Star', disc: 'Disc', cup: 'Cup', gourd: 'Gourd', beads: 'String of beads', crescent: 'Crescent', screw: 'Screw', lump: 'Lump', lopsided: 'Lopsided',
   horn: 'Horn', spire: 'Spire', coil: 'Chambered coil', pleated: 'Pleated fan', pillbox: 'Pillbox', dollar: 'Sand dollar',
+  crested: 'Lace fans', sheeted: 'Hung with sheets',
   dome: 'Dome', clover: 'Clover', wheel: 'Wheel', boat: 'Boat', sleeve: 'Sleeve', sickle: 'Sickle', bulb: 'Bulb', wrung: 'Wrung',
 };
-export const WALLS: Record<string, string> = { net: 'Net', urchin: 'Needles', hooped: 'Hoops', slatted: 'Slats', plated: 'Plates', scaled: 'Scales', banded: 'Bands', winged: 'Sails', bladed: 'Blades' };
+export const WALLS: Record<string, string> = { net: 'Net', urchin: 'Needles', hooped: 'Hoops', slatted: 'Slats', plated: 'Plates', scaled: 'Scales', banded: 'Bands', winged: 'Sails', bladed: 'Blades', veined: 'Veins', beaded: 'Beads', veiled: 'Veils' };
 
-const PUSH0: Push = { shell: 0, twist: 0, long: 0, flat: 0, bulbs: 0, limbs: 0, spiky: 0, thorny: 0, lacy: 0, armour: 0, finned: 0 };
+const PUSH0: Push = { shell: 0, twist: 0, long: 0, flat: 0, bulbs: 0, limbs: 0, spiky: 0, thorny: 0, lacy: 0, armour: 0, finned: 0, veined: 0, veiled: 0, pearled: 0, fanned: 0, horned: 0, sheeted: 0 };
 const NUDGE0: Nudge = { size: 0, folds: 0, open: 0, thick: 0, height: 0, width: 0, spines: 0, lean: 0, depth: 0 };
 export const SURFACE0: Surface = { polish: 0, clear: 0, glass: 0, slime: 0, wet: 0, colour: 0 };
 const GROW0: Grow = { hairs: 0, vines: 0, threads: 0, arms: 0, armLong: 0, armThick: 0 };

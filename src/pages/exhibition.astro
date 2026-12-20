@@ -334,7 +334,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
   const low = (s: string) => s[0].toLowerCase() + s.slice(1);
   // (moisture passes; spores pass)
   const verb = (stuff: string, one: string, many = one.slice(0, -1)) => (stuff.endsWith('s') ? many : one);
-  const PART: Record<Element['kind'], string> = { fungus: 'small fungi', nuclei: 'beads', cilia: 'fingers', suckers: 'cups', vines: 'vines', drape: 'threads', mist: 'mist', arms: 'arms' };
+  const PART: Record<Element['kind'], string> = { fungus: 'small fungi', nuclei: 'beads', cilia: 'fingers', suckers: 'cups', vines: 'vines', drape: 'threads', mist: 'mist', arms: 'arms', membranes: 'sheets' };
   const partA = A.gives ? PART[A.gives.kind] : '', partB = B.gives ? PART[B.gives.kind] : '';
   // how the second reaches, in words
   const arm = B.reaches === 'strand' && B.inner !== 'strands';
@@ -350,7 +350,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
       part: 'The filaments uncurl from the ribs and are drawn in.', draw: 'The filaments are drawn in.',
     },
     drop: {
-      limb: 'drop', out: 'swells a drop of itself out through a port, and lets it across on a thread', short: 'The drop comes part of the way on its thread and stops.',
+      limb: 'drop', out: `swells a drop of itself out through ${B.recipe.ports > 0 ? 'a port' : 'its widest opening'}, and lets it across on a thread`, short: 'The drop comes part of the way on its thread and stops.',
       hold: `The drop closes over part of ${A.name} and holds it inside.`, along: 'into the drop, where it turns, a bead at a time', back: 'down the thread and out through the drop',
       part: 'The drop opens, lets go, and is drawn home along its thread with what it took.', draw: 'The drop is drawn home.',
     },
@@ -471,7 +471,8 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
   const seized = (e: Encounter) => hunts && (e.outcome === 'taking' || e.outcome === 'draining');
   const fused = (e: Encounter) => e.outcome === 'fusion' || e.outcome === 'offspring';
   const two = (n: number) => n.toFixed(2);
-  const offer = A.inner === 'chambers' ? `${A.name} holds a lobe out through its broadest port.` : `${A.name} turns the place it touches with toward ${B.name}, and holds still.`;
+  // (a body of chambers that has no ports holds it out through the widest of its openings: see tissue.ts)
+  const offer = A.inner === 'chambers' ? `${A.name} holds a lobe out through its ${A.recipe.ports > 0 ? 'broadest port' : 'widest opening'}.` : `${A.name} turns the place it touches with toward ${B.name}, and holds still.`;
   const WORDS: Record<Phase, [string, (e: Encounter) => string]> = {
     rest: [hunts ? 'Pacing' : 'Drifting', () => hunts
       ? `${A.name} keeps its own time, by ${low(A.signal)}. ${B.name} does not keep its place: it paces about ${A.name}, to and fro, watching it.`

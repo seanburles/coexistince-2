@@ -85,7 +85,9 @@ float bnAge = 1.0;
 /* slime standing on it in beads: how high, 0 to 1 */
 float bnDew = 0.0;
 /* how wet it is here, 0 to 1 */
-float bnWet = 0.0;`;
+float bnWet = 0.0;
+/* how far this is a pearl standing on it, 0 to 1 */
+float bnBead = 0.0;`;
 
 /**
  * A finish: what the bone is made of. They are the first project's glazes, laid over the one
@@ -118,6 +120,11 @@ export interface Finish {
   gill?: number;
   /** the colour of the web, dots and canes */
   mark?: string;
+  /**
+   * the colour of the pearls that stand on it, where its skeleton has any (see `Recipe.pearls` in shell.ts). Left out,
+   * they are the colour of its marks; and where it has no marks, pearl: its own colour, most of the way to white
+   */
+  bead?: string;
   /** how far light from behind gets through it, over what its clearness already lets through (0 for a mineral, 1 for a gel) */
   thin?: number;
   /** how far its colour runs from deep, where it began, to pale at the edge it grew last (left out, a little) */
@@ -216,6 +223,9 @@ export const FINISHES = {
   opal:      { label: 'Opal',        family: 'wet', rough: 0.2, coat: 1, coatRough: 0.07, nacre: 0.8, detail: 0.1, clear: 0.45, ridge: 0, pores: 0.3, thin: 0.8, fade: 0.8, tint: ['#f3eef6', '#e6f1f4', '#f6efe6'], stain: 0.55 },
   gristle:   { label: 'Cartilage',   family: 'wet', rough: 0.26, coat: 0.8, coatRough: 0.12, nacre: 0.12, detail: 0.15, clear: 0.5, ridge: 0, pores: 0.4, thin: 0.9, fade: 1, tint: ['#f2bdb8', '#bfd2f0', '#f0cfae', '#c6e6d2'], stain: 0.9 },
   roe:       { label: 'Spawn',       family: 'wet', rough: 0.08, coat: 1, coatRough: 0.03, nacre: 0.15, detail: 0.08, clear: 0.66, ridge: 0, pores: 0.2, thin: 0.7, fade: 0.5, dots: 0.85, mark: '#e8743a', tint: ['#f4e3c8', '#e3ecd6', '#f2dcd6'], stain: 0.6 },
+  // (two for a skeleton with pearls on it: drops of ink on white, and pearls on milk glass)
+  ink:       { label: 'Inked',       family: 'bone', rough: 0.16, coat: 1, coatRough: 0.06, nacre: 0, detail: 0.15, clear: 0, ridge: 0, pores: 0.5, tint: ['#ffffff', '#fbf7f0'], stain: 0.5, thin: 0.3, bead: '#15161b' },
+  milk:      { label: 'Milk glass',  family: 'sea', rough: 0.2, coat: 0.9, coatRough: 0.08, nacre: 0.35, detail: 0.08, clear: 0.32, ridge: 0, pores: 0.2, thin: 0.85, fade: 0.5, tint: ['#dfe9f6', '#e6eef8', '#dbe6f1'], stain: 0.8 },
 } satisfies Record<string, Finish>;
 export type FinishName = keyof typeof FINISHES;
 export const FAMILIES: Record<Finish['family'], string> = { bone: 'Bone', carapace: 'Carapace', coral: 'Coral', sea: 'Sea life', wet: 'Wet' };
@@ -264,6 +274,8 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
     uPatCol: { value: new THREE.Color(f.mark ?? '#ffffff') }, uGill: { value: f.gill ?? 0 }, uCore: { value: 1 - f.clear },
     uFade: { value: f.fade ?? 0.45 }, uDew: { value: f.dew ?? 0 }, uWet: { value: f.wet ?? 0 }, uShine: { value: f.shine ?? 0 }, uFilm: { value: f.film ?? 0 },
     uBlush: { value: new THREE.Color(BLUSHES[Math.abs(Math.floor((o.pick ?? 0) * 7 + 3)) % BLUSHES.length]) },
+    // its pearls: their colour, and how much mother-of-pearl is in them (a dark one is a drop of ink, and has little)
+    uBead: { value: (() => { const c = f.bead || f.mark ? new THREE.Color(f.bead ?? f.mark) : colour.clone().lerp(new THREE.Color(0xffffff), 0.7), hsl = { h: 0, s: 0, l: 0 }; c.getHSL(hsl); return new THREE.Vector4(c.r, c.g, c.b, hsl.l < 0.4 ? 0.2 : 0.9); })() },
     // how far it is grown: 0 nothing, 1.2 all of it (see `growth` in shell.ts)
     uGrow: { value: 2 },
     // while it grows it is soft (see embryo.ts): how far swelled, how much it quivers, how much fatter a soft rib is; its middle; and the colour of its skin
@@ -283,10 +295,10 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
   patch(mat, 'bone', (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aAO;\nvarying float vAO;\nvarying float vHard;\nvarying float vFresh;\nvarying float vUnder;\nvarying float vBorn;\nvarying vec3 vObj;\n' + GROW_PARS)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvAO = aAO;\nvBorn = aBorn;\nvUnder = -normal.y;\nvObj = position * ${GRAIN.toFixed(1)};\n{ ${GROW_VERT} vHard = bnH; vFresh = 1.0 - smoothstep(aBorn + 0.1, aBorn + 0.6, uGrow); }`);
+      .replace('#include <common>', '#include <common>\nattribute float aAO;\nattribute float aBead;\nvarying float vBead;\nvarying float vAO;\nvarying float vHard;\nvarying float vFresh;\nvarying float vUnder;\nvarying float vBorn;\nvarying vec3 vObj;\n' + GROW_PARS)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvAO = aAO;\nvBead = aBead;\nvBorn = aBorn;\nvUnder = -normal.y;\nvObj = position * ${GRAIN.toFixed(1)};\n{ ${GROW_VERT} vHard = bnH; vFresh = 1.0 - smoothstep(aBorn + 0.1, aBorn + 0.6, uGrow); }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uDetail;\nuniform float uStain;\nuniform float uRidge;\nuniform vec4 uPat;\nuniform vec3 uPatCol;\nuniform float uGill;\nuniform float uCore;\nuniform float uFade;\nuniform float uDew;\nuniform float uWet;\nuniform float uShine;\nuniform float uFilm;\nuniform vec3 uBlush;\nuniform vec3 uSoftCol;\nvarying float vBorn;\nvarying float vAO;\nvarying float vGrown;\nvarying float vHard;\nvarying float vFresh;\nvarying float vUnder;\nvarying vec3 vObj;' + NOISE + CELLS)
+      .replace('#include <common>', '#include <common>\nuniform float uDetail;\nuniform float uStain;\nuniform float uRidge;\nuniform vec4 uPat;\nuniform vec3 uPatCol;\nuniform float uGill;\nuniform float uCore;\nuniform float uFade;\nuniform float uDew;\nuniform float uWet;\nuniform float uShine;\nuniform float uFilm;\nuniform vec3 uBlush;\nuniform vec4 uBead;\nuniform vec3 uSoftCol;\nvarying float vBead;\nvarying float vBorn;\nvarying float vAO;\nvarying float vGrown;\nvarying float vHard;\nvarying float vFresh;\nvarying float vUnder;\nvarying vec3 vObj;' + NOISE + CELLS)
       // (what the growing has not reached is not there at all)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vGrown < 0.004) discard;')
       // it mottles, and it stains warm and dark down in its pores
@@ -332,6 +344,9 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
         // (the canes are not all one weight)
         '  cn *= 0.55 + 0.45 * step(0.66, fract(floor(cu) / 3.0 + 0.1));\n' +
         '  diffuseColor.rgb = mix(diffuseColor.rgb, uPatCol, cn); bnMark = max(bnMark, cn); }\n' +
+        // pearls standing on it: each all of the one colour, whatever is drawn through the bone under it; and solid, where the rest is clear
+        'bnBead = smoothstep(0.3, 0.75, vBead);\n' +
+        'if (bnBead > 0.0) { diffuseColor.rgb = mix(diffuseColor.rgb, uBead.rgb, bnBead); bnMark = max(bnMark * (1.0 - bnBead), bnBead); }\n' +
         // slime stands on it in beads, no two one size; each is a little lens, and brighter than what it lies on
         'if (uDew > 0.0) { vec3 q = vObj * 0.5 + 11.3; float fw = length(fwidth(q)); vec2 c = bnCells(q);\n' +
         '  float r = 0.14 + 0.34 * bnNoise(q * 0.6 + 2.0);\n' +
@@ -350,10 +365,15 @@ export function boneMaterial(finish: FinishName | Finish = 'raw', o: { tint?: st
       // (it is damp in patches, and wettest at the edge it grew last; a bead of slime is as smooth as water)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' +
         'roughnessFactor *= mix(0.6, 1.22, bnNoise(vObj * 0.3 + 5.0)) * mix(1.0, 0.72, uFade * (1.0 - bnAge));\n' +
-        'roughnessFactor = mix(0.24, clamp(mix(mix(mix(roughnessFactor, 0.14, 0.85 * uFilm), 0.12, 0.92 * bnWet), 0.03, bnDew), 0.03, 1.0), vHard);')
+        'roughnessFactor = mix(0.24, clamp(mix(mix(mix(roughnessFactor, 0.14, 0.85 * uFilm), 0.12, 0.92 * bnWet), 0.03, bnDew), 0.03, 1.0), vHard);\n' +
+        // (a pearl is smooth as a drop)
+        'roughnessFactor = mix(roughnessFactor, 0.07, bnBead * vHard);')
       // (where it is wet the water on it is a glaze, whatever its own: but nothing dead is wet. See `lit` for `ltDead`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' +
-        '#ifdef USE_CLEARCOAT\n{ float bnGl = bnWet * (1.0 - ltDead); material.clearcoat = max(material.clearcoat, bnGl); material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.1, bnGl); }\n#endif')
+        '#ifdef USE_CLEARCOAT\n{ float bnGl = bnWet * (1.0 - ltDead); material.clearcoat = max(material.clearcoat, bnGl); material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.1, bnGl);\n' +
+        // (and a pearl is glazed, whatever it stands on; where the finish has any mother-of-pearl in it at all, a pale pearl has much)
+        '  material.clearcoat = max(material.clearcoat, bnBead); material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.05, bnBead); }\n#endif\n' +
+        '#ifdef USE_IRIDESCENCE\nmaterial.iridescence = max(material.iridescence, bnBead * uBead.a);\n#endif')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mix(uSoftCol, vec3(1.0, 0.97, 0.93), 0.6) * (0.03 + 0.09 * vFresh) * (1.0 - vHard);')
       // the pits and grain tilt the surface (measured a pixel to either side); so do coils, gills, and whatever is drawn through it
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' +

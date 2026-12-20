@@ -155,6 +155,11 @@ export interface Grown {
 }
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+/**
+ * Bodies numbered from here on may be thrown as one of the builds that came after bodies were being kept (see `builds`).
+ * One numbered below it is thrown for among the builds there were, as it always was: so it is the body it was.
+ */
+export const NEWER = 100000;
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) % 9973; };
 const HUES: [number, string][] = [[20, 'rose'], [50, 'coral'], [85, 'amber'], [130, 'gold-green'], [200, 'teal'], [255, 'blue'], [290, 'blue-violet'], [325, 'violet'], [350, 'magenta'], [361, 'rose']];
 export const hueName = (h: number) => HUES.find(([to]) => (((h % 360) + 360) % 360) < to)![1];
@@ -235,10 +240,12 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   // (`wall`: what its build asks of its wall, where that is not a net of cells with spines drawn up from it)
   // (`is`: how far it has each of the characters a maker may push toward. `part`: 'wall' where it is a way of building
   // a wall, which any shape may be given; 'whole' where its shape and its wall are one design and are not parted)
-  type Build = { /** where it is the shape of one and the wall of another: the two */ cross?: [string, string]; /** a name for it, where a page may ask for one of this build */ id?: string; is?: Partial<Push>; part?: 'wall' | 'whole'; weight: number; says: string; loaded: string; form: Partial<Form>; stretch?: [number, number, number]; thorns?: number; /** how much of its kind's folding it keeps: armour does not crease deep */ crease?: number; wall?: Partial<Recipe> };
+  type Build = { /** where it is the shape of one and the wall of another: the two */ cross?: [string, string]; /** a name for it, where a page may ask for one of this build */ id?: string; is?: Partial<Push>; part?: 'wall' | 'whole'; weight: number; says: string; loaded: string; form: Partial<Form>; stretch?: [number, number, number]; thorns?: number; /** how much of its kind's folding it keeps: armour does not crease deep */ crease?: number; wall?: Partial<Recipe>; /** the sheets it holds out past its skeleton (see membranes.ts): how long, how open their film, how many rows of beads, how much more edge than span, and whether the beads are dark */ sheets?: { size: number; pores: number; rows: number; slack: number; dark: boolean } };
   const high = L ? clamp(L.height / 2200) : 0;
   // (the builds that came later draw their chances from a run of their own, so the ones before them are built as they were)
   const more = rng(hash(place.id) * 6151 + turn * 7727), span = (lo: number, hi: number) => lo + (hi - lo) * more();
+  // (and the ones that came after bodies were being kept, from another: see the end of the list)
+  const late = rng(hash(place.id) * 2713 + turn * 5381 + 29), lspan = (lo: number, hi: number) => lo + (hi - lo) * late(), newer = turn >= NEWER ? 1 : 0;
   const builds: Build[] = inner === 'strands' ? [
     { weight: 1.3, says: '', loaded: '', form: {} },
     { weight: 0.5 + sea, id: 'dome', is: { flat: 0.4 }, says: 'a dome, its arms hanging from it as scallops', loaded: 'Sea about a place makes that likelier.', form: { taper: -within(0.3, 0.45) }, stretch: [1, within(1.6, 2), 1] },
@@ -293,6 +300,15 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
       return { weight: 0.3 + 1.2 * wetYear, id: 'pillbox', is: { flat: 0.9, lacy: 0.5 }, part: 'whole' as const, says: `a pillbox, as a diatom is: two lids and a belt between them. Each lid is a lace of ${seeds} cells laid a golden angle apart, as the seeds of a sunflower are, with thirteen ribs sweeping out from a ring at its middle and twenty-one spines round its shoulder. The second lid is the first turned a golden angle, so the two never line up`, loaded: 'A wet year makes that likelier.', form: { lobes: 0, fold: 0, open: 0, twist: 0, bend: 0, taper: 0, bump: 0.02, drum: span(0.4, 0.6) }, stretch: [1.08, span(0.32, 0.4), 1.08] as [number, number, number], wall: { valves: seeds, rib: span(0.018, 0.021), flat: 1.7, web: 0.6, grade: 0, reach: span(0.12, 0.2), spikes: 0, ports: 0, inner: 0, order: 0 } };
     })(),
     { weight: 0.3 + 0.8 * (1 - rugged), id: 'dollar', is: { flat: 1 }, part: 'whole', says: 'a low dome in five like parts, as a sand dollar is: a flower of five petals on its back, each two rows of pores; five slots clean through it between the petals, each with a lip and pillars inside; and a fringe of short spines under its edge. Its back is nearly whole and its sole an open net', loaded: 'Flat ground makes that likelier.', form: { lobes: 5, fold: span(0.03, 0.06), spiral: 0, open: 0, twist: 0, bend: 0, taper: 0, bump: 0.03, sole: span(0.66, 0.76) }, stretch: [1.2, span(0.33, 0.4), 1.2], wall: { petals: 5, cells: 310 + Math.floor(more() * 50), rib: span(0.019, 0.021), flat: 1.7, web: 0.6, grade: 0, reach: span(0.1, 0.16), spikes: 0, ports: 0, inner: 0, order: 0 } },
+    // After Montse's four sheets and Mot's membrane studies (see the README): what a net may be made of, and what may
+    // stand on it. These came after bodies were being kept. A body numbered below `NEWER` is thrown for among the builds
+    // above only, as it always was; from that number on, these are thrown for with the rest. Any of them may be named
+    // for any body, whatever its number. Their chances are a run of their own, so nothing above is built otherwise.
+    { weight: newer * (0.3 + 1.2 * green), id: 'veined', is: { veined: 1 }, part: 'wall', says: 'veined, as a leaf is: its net is of two weights. A few heavy trunks, drawn smooth, part it into wide fields, and the ribs within each field are fine. It is swollen a little to one side, and its two sides are nearly images of one another but not quite', loaded: 'Green ground makes that likelier.', form: { mirror: lspan(0.6, 0.85), lop: lspan(0.12, 0.3) }, wall: { veined: lspan(0.8, 1), mixed: lspan(1.15, 1.45) } },
+    { weight: newer * (0.3 + 1.2 * wetYear), id: 'beaded', is: { pearled: 1, veined: 0.9 }, part: 'wall', says: 'beaded: rows of beads stand along its heavier ribs, each row small at its ends and large at its middle, the largest five times the smallest. Some of its cells are closed with a pierced sheet, set back behind the ribs', loaded: 'A wet year makes that likelier.', form: { mirror: lspan(0.7, 0.9) }, wall: { veined: lspan(0.85, 1), pearls: lspan(0.75, 0.95), veil: lspan(0.3, 0.5), pore: lspan(0.4, 0.6) } },
+    { weight: newer * (0.3 + 1.2 * snowy), id: 'veiled', is: { veiled: 1 }, part: 'wall', says: 'veiled: most of its cells are closed with fine work, a sheet pierced with pores that are small by the ribs and wide at its middle. Each is hung from the ribs round its cell and set back behind them, so the ribs stand over it as one layer over another', loaded: 'Snow in its year makes that likelier.', form: {}, wall: { veil: lspan(0.55, 0.75), pore: lspan(0.4, 0.7), veined: lspan(0.35, 0.6) } },
+    { weight: newer * (0.3 + 1.2 * windYear), id: 'crested', is: { fanned: 1, pearled: 0.7 }, part: 'whole', says: 'crested: two fans stand from a slim body, one to each side, and neither is quite the image of the other. A few rays leave the root of each and fork as they go, as the rays of a fin do, with lace between them whose holes are graded from pinholes by the root to windows at its edge. Pearls stand where the lace ends, and threads hang below the body, curled at their ends', loaded: 'A windy year makes that likelier.', form: { lobes: 0, fold: 0, open: 0, mirror: lspan(0.8, 0.95) }, stretch: [0.5, lspan(0.95, 1.1), 0.6], wall: { crests: 2, crest: lspan(1.1, 1.4), fingers: 7 + Math.floor(late() * 4), veil: lspan(0.45, 0.65), pearls: lspan(0.6, 0.85), strings: 4 + Math.floor(late() * 4), cells: 40 + Math.floor(late() * 12), ports: 0, spikes: 0, inner: 0, order: 0 } },
+    { weight: newer * (0.3 + 1.2 * damp), id: 'sheeted', is: { sheeted: 1, horned: 1 }, part: 'whole', says: 'hung with sheets: a slender body with wide windows, horns at its ends, and four frames standing from it as the bones of a hand do, an upper pair and a lower. From the ends of the fingers of each frame a thin sheet of its own tissue is held out: pleated as a fan is, pierced in rows, beaded along its free edge, and drawn out at each rib into a curled thread', loaded: 'Damp air makes that likelier.', form: { lobes: 0, fold: 0, open: 0, twist: 0, dimple: -lspan(0.2, 0.4), mirror: lspan(0.82, 0.95) }, stretch: [0.42, lspan(0.95, 1.1), 0.45], wall: { cells: 26 + Math.floor(late() * 10), rib: lspan(0.028, 0.032), flat: 1.2, web: 0.6, veined: lspan(0.6, 0.8), ports: Math.min(inner === 'chambers' ? 9 : 0, 2 + Math.floor(late() * 2)), spikes: 0, horns: late() < 0.7 ? 4 : 2, pearls: lspan(0.5, 0.7), crests: 4, crest: lspan(0.9, 1.15), fingers: 5 + Math.floor(late() * 2), mesh: 3, curl: 0, sheet: 1, pore: 1, inner: 0, order: 0 }, sheets: { size: lspan(1.15, 1.6), pores: lspan(0.3, 0.9), rows: 3 + Math.floor(late() * 7), slack: lspan(1.14, 1.28), dark: late() < 0.35 } },
   ];
   // The build is thrown for by the place alone. Nothing a maker pushes moves the throw: a push is an amount, laid over
   // the body afterwards (see "by hand", below), so the body under a slider is the same body all the way along it.
@@ -499,6 +515,22 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     ...(build.wall ?? {}),
     res: 256,
   };
+  // A build that is one design, shape and wall together, has cells, ports, spines and ends of its own. The readings
+  // above say what a net from here would have had of those. So, for the two designs that came after bodies were being
+  // kept, its build says what it has instead, as those stand at the last (whatever was laid over it by hand).
+  // (The crested one has no ports: on a slim body of forty or fifty cells a port, which is a cell and its whole ring,
+  // is a sixth of the wall, and two of them run into one. Its chambers would come out there as one cap over its veils
+  // and the roots of its fans. Without ports they stand in its open cells.)
+  const itsOwn = () => {
+    if (build.part !== 'whole' || (build.id !== 'crested' && build.id !== 'sheeted')) return '';
+    const has = [
+      build.wall?.cells !== undefined ? `${recipe.cells} cells in the wall of its body` : '',
+      build.wall?.ports !== undefined && inner === 'chambers' ? (recipe.ports > 0 ? `${recipe.ports} port${recipe.ports === 1 ? '' : 's'}` : 'no ports, its chambers standing in its open cells') : '',
+      build.wall?.spikes !== undefined ? (recipe.spikes > 0.005 ? `${(recipe.spikes * 100).toFixed(0)}% of its junctions drawn out into spines` : 'no spines') : '',
+      build.form.open !== undefined ? ((recipe.form.open ?? 0) > 0.02 ? 'one end opened' : 'both ends closed') : '',
+    ].filter(Boolean);
+    return has.length ? ` As one design it has figures of its own, whatever its readings would give a net from here: ${has.length > 1 ? `${has.slice(0, -1).join(', ')} and ${has.at(-1)}` : has[0]}.` : '';
+  };
   // (a wall that is not a net has a thickness of its own, which no month moves. A reading it is given moves it about that)
   const ownRib = build.wall?.rib !== undefined;
   if (ownRib && thickAt !== null) recipe.rib = build.wall!.rib! * ((0.0135 + 0.022 * thickAt) / 0.0245);
@@ -507,6 +539,8 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   // thing there is. Nothing here throws dice, and each moves its own figures and no others: so two of them together are
   // the two of them, and neither changes what the other does. Where a body has nothing for a push to act on, it says so.
   const deaf: Partial<Record<keyof Push, string>> = {};
+  // (the sheets it holds out past its skeleton: its build's own, which a maker may lengthen; or a maker's, from nothing)
+  let hung: (NonNullable<Build['sheets']> & { count: number }) | null = build.sheets ? { ...build.sheets, count: recipe.crests ?? 4 } : null;
   if (hand) {
     recipe.steady = true;
     recipe.form.even = true;
@@ -520,6 +554,8 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     // (figures that are this body's own, and the same whatever is asked of it: how many flutes, beads, limbs and sails it would have)
     const mine = rng(hash(place.id) * 4099 + turn * 9343 + 71);
     const flutes = 3 + Math.floor(mine() * 3), beads = 2 + Math.floor(mine() * 3), arms = 3 + Math.floor(mine() * 5), sharp = 3.5 + 5.5 * mine(), sails = 3 + Math.floor(mine() * 3);
+    // (and, drawn after those so that they fall as they fell: how many fans, horns and sheets it would have)
+    const fans = mine() < 0.6 ? 2 : 4, prongs = mine() < 0.55 ? 2 : 4, films = 3 + Math.floor(mine() * 3);
 
     // wound: a ball is drawn into a tube and the tube wound on itself, from a bent horn to a spire. More winds it further
     const w = p('shell'), had = F.coil ?? 0;
@@ -682,23 +718,78 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
       else { recipe.rib *= 1 + (design ? 0.4 : 0.5) * armour; if (plan === 'hoops' || plan === 'slats') recipe.flat *= 1 + 1.4 * armour; }
     }
 
+    // --- what a net may be made of, and what may stand on it: each an amount, as the others are, and each its own ---
+    const notNet = (what: string, has: string) => (design ? `${one} is one design, and ${has}.` : `${what} A wall of ${walled[plan]} is not a net.`);
+    // veined: its net parted into fields, the ribs between them made heavy trunks and the ribs within them fine
+    const veined = p('veined');
+    if (veined > 0) {
+      if (laced) recipe.veined = mix(recipe.veined ?? 0, 1, veined);
+      else deaf.veined = notNet('Trunks and fine work are the two weights of a net.', 'its lace is of one weight');
+    }
+    // veiled: more and more of its cells closed with fine work, set back behind the ribs
+    const veiled = p('veiled');
+    if (veiled > 0) {
+      if (laced) recipe.veil = mix(recipe.veil ?? 0, 0.85, veiled);
+      else deaf.veiled = notNet('A veil closes an open cell of a net.', 'its cells are left open');
+    }
+    // pearled: balls standing on its bone. On its junctions first, then in rows along its heavier ribs, then in rows beside those
+    const pearled = p('pearled');
+    if (pearled > 0) {
+      if (laced) recipe.pearls = mix(recipe.pearls ?? 0, 1, pearled);
+      else deaf.pearled = notNet('Pearls stand on the ribs of a net.', 'carries no pearls');
+    }
+    // fanned: fans of forking rays, with lace between them, stood from it. From nothing, and longer; one that has them has them longer
+    const fanned = p('fanned');
+    if (fanned > 0) {
+      if (!laced) deaf.fanned = notNet('Fans stand from the junctions of a net.', 'carries no fans');
+      else if (recipe.crests) recipe.crest = (recipe.crest ?? 1) * (1 + 0.5 * fanned);
+      else { recipe.crests = fans; recipe.crest = 1.4 * fanned; }
+    }
+    // horned: long prongs from its two ends, bowed out and back as the arms of a lyre are. From nothing, and longer
+    const horned = p('horned');
+    if (horned > 0) {
+      if (!laced) deaf.horned = notNet('Horns stand from the two ends of a net.', 'carries no horns');
+      else if (recipe.horns) recipe.horn = (recipe.horn ?? 1) * (1 + 0.6 * horned);
+      else { recipe.horns = prongs; recipe.horn = 1.5 * horned; }
+    }
+    // (closed over, its veils and the lace of its fans close as well: from threads, to a sheet pierced with pores, to nearly whole)
+    if (armour > 0 && laced && (recipe.veil || recipe.crests)) recipe.pore = mix(recipe.pore ?? 1, 0.12, armour);
+    // sheeted: thin sheets of its own tissue, held out past its skeleton (see membranes.ts). They are let out through
+    // the open cells of a net, or hung from its frames where it has frames. From nothing, and longer; a body that has
+    // them by its build has them longer. What else is asked of the body is asked of them too, since they are made of
+    // it: pearled, they carry more rows of beads; lacy, their pores are wider; armoured, their pores close.
+    const sheeted = p('sheeted');
+    if (sheeted > 0) {
+      if (!laced) deaf.sheeted = notNet('A sheet is let out through an open cell of a net.', 'lets no sheet out');
+      else if (inner === 'none') deaf.sheeted = 'A sheet is living tissue, and this body has no life inside to grow one.';
+      else hung = hung ? { ...hung, size: hung.size * (1 + 0.45 * sheeted) } : { count: films, size: 0.25 + 1.2 * sheeted, pores: 0.6, rows: 4, slack: 1.18, dark: false };
+    }
+    if (hung) { hung.pores = clamp(mix(hung.pores, 1, 0.7 * lacy) * (1 - 0.8 * armour)); hung.rows = Math.round(mix(hung.rows, 12, pearled)); }
+
     if (build.form.fold && build.form.lobes && !design) F.fold *= 1 + 0.6 * folds;
-    if (!closed(recipe) && inner !== 'core') {
-      F.open = clamp(F.open + 0.28 * n('open'), 0, 0.45);
-      if (inner === 'chambers' && net) recipe.ports = Math.max(0, recipe.ports + Math.round(2 * n('open')));
+    // (a build with horns of its own stands them on its two ends, and its upper frames beside them: opened, it would
+    // have to stand them somewhere else. So its ends stay as they are)
+    if (!closed(recipe) && inner !== 'core' && !build.wall?.horns) {
+      // (a build that has fans of its own is opened only a little way: its fans stand on junctions 0.3 to 0.7 of the way
+      // up it, and an end opened further than this would take the junction from under one of them in a body out of three)
+      F.open = clamp(F.open + (build.wall?.crests ? 0.15 : 0.28) * n('open'), 0, 0.45);
+      // (and a net has more ports with it, or fewer. Not a build that has fans or frames of its own: each of those stands
+      // on the junction that faces its way best, a port takes a ring of junctions with it, and on so slim a body one port
+      // more or fewer stands a frame somewhere else. Such a body is opened at its end, and keeps the ports it has)
+      if (inner === 'chambers' && net && !build.wall?.crests) recipe.ports = Math.max(0, recipe.ports + Math.round(2 * n('open')));
     }
     // (however it is drawn out, it is never longer than the room has place for)
     { const most = Math.max(...F.stretch); if (most > 1.5) F.stretch = F.stretch.map((x) => (x * 1.5) / most) as [number, number, number]; }
 
-    if (byName) reasons.push({ span: 'By hand', measure: 'Its build', figure: [named.shape, named.wall].filter(Boolean).join(', in '), gives: `${build.cross ? `Two kinds in one skeleton: its shape is ${build.says.split(':')[0]}.` : build.says ? `It is ${build.says.split(':')[0]}.` : 'It has the plain build of its kind.'} This was named by hand, and not thrown for.${unfit ? ` ${unfit}` : ''}` });
+    if (byName) reasons.push({ span: 'By hand', measure: 'Its build', figure: [named.shape, named.wall].filter(Boolean).join(', in '), gives: `${build.cross ? `Two kinds in one skeleton: its shape is ${build.says.split(':')[0]}.` : build.says ? `It is ${build.says.split(':')[0]}.` : 'It has the plain build of its kind.'} This was named by hand, and not thrown for.${unfit ? ` ${unfit}` : ''}${itsOwn()}` });
     const said = PUSHES.filter((k) => p(k.key) > 0).map((k) => `${k.name.toLowerCase()} ${p(k.key).toFixed(2)}${deaf[k.key] ? ' (nothing here for it to act on)' : ''}`);
     if (said.length > 0) reasons.push({ span: 'By hand', measure: 'Amounts laid over it', figure: said.join(', '), gives: 'Each of these is an amount, from none of a thing to all of it, laid over the body its place made. None of them throws dice: it is the same body under every one, and each moves only its own figures.' });
     const moved = (['size', 'length', 'folds', 'twist', 'open', 'thick', 'height', 'width', 'spines', 'lean', 'depth'] as const).filter((k) => Math.abs(n(k)) > 0.02).map((k) => `${k === 'thick' ? 'thickness' : k === 'open' ? 'openness' : k === 'lean' ? 'turn and lean' : k === 'depth' ? 'depth of colour' : k} ${n(k) > 0 ? '+' : '−'}${Math.abs(n(k)).toFixed(2)}`);
     if (moved.length > 0) reasons.push({ span: 'By hand', measure: 'Moved from what its place gave', figure: moved.join(', '), gives: 'Each of these was the place\'s figure first, and was moved a part of the way by hand.' });
   }
   if (free && !byName) {
-    const wall = build.wall?.plan ? '' : order ? 'Its cells stand in turning rows, as the seeds do in a seed head.' : mixed! > 1 ? 'Its cells are very unlike in size: wide windows in one part of the wall and a fine mesh in another.' : mixed! < 0.5 ? 'Its cells are much of a size all over.' : '';
-    reasons.push({ span: 'By chance', measure: 'Its build', figure: `no. ${turn}`, gives: `${build.says ? `Of the bodies its place could make, this one is ${build.says}. ${build.loaded}` : 'Of the bodies its place could make, this one has the plain build of its kind.'} ${wall} No reading decided these: another body from here would be built otherwise.`.replace(/\s+/g, ' ').trim() });
+    const wall = build.wall?.plan ? '' : order ? 'Its cells stand in turning rows, as the seeds do in a seed head.' : (recipe.mixed ?? mixed!) > 1 ? 'Its cells are very unlike in size: wide windows in one part of the wall and a fine mesh in another.' : (recipe.mixed ?? mixed!) < 0.5 ? 'Its cells are much of a size all over.' : '';
+    reasons.push({ span: 'By chance', measure: 'Its build', figure: `no. ${turn}`, gives: `${build.says ? `Of the bodies its place could make, this one is ${build.says}. ${build.loaded}${itsOwn()}` : 'Of the bodies its place could make, this one has the plain build of its kind.'} ${wall} No reading decided these: another body from here would be built otherwise.`.replace(/\s+/g, ' ').trim() });
   }
 
   // --- the smaller things, each grown by this hour ---
@@ -914,6 +1005,19 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     return { key: kind.key, given: was.n, now: sum(mine), gave: was.by, by: mine[0] ? mine[0].by ?? 'always' : null, off: !!asked[kind.key]?.off, why: whys[kind.key] ?? '' };
   });
   const reaching = (() => { const now = tally(); return { hairs: { given: gave.hairs, now: now.hairs }, vines: { given: gave.vines, now: now.vines }, threads: { given: gave.threads, now: now.threads }, arms: { given: 0, now: now.arms } }; })();
+  // --- its sheets: thin films of its own tissue, held out past its skeleton (see membranes.ts). They are the last thing
+  // added to it, and no chance is drawn for them: so everything else on the body is as it was without them. A film is
+  // the pale of the colour across the wheel from its life, washed nearly to grey; its edge and its pearls are near white;
+  // and on inked bone its beads are black glass, as the beads of that bone are ---
+  if (hung && inner !== 'none') {
+    // (hung from the rims of its fans or frames where its build has them, and any more than those let out through its
+    // wall; on a net all of them are let out through the wall, whatever fans are stood on it by hand: so the one weight
+    // never moves what the other made)
+    elements.push({ kind: 'membranes', on: build.wall?.crests ? 'edge' : 'wall', colour: css(lch(0.76, 0.025 + 0.04 * clamp(strength), hue + 172)), tip: css(lch(0.95, 0.012, hue + 62)), count: hung.count, size: hung.size, slack: hung.slack, pores: hung.pores, rows: hung.rows, ...(hung.dark || made?.bone === 'ink' ? { band: '#15161b' } : {}) });
+    const told = grows.find((g) => g.by === 'damp'), what = 'Its sheets hold a fold longer before they let it go';
+    if (told) told.what += `. ${what}`; else grows.push({ by: 'damp', what });
+    reasons.push({ span: days, measure: 'Mean humidity', figure: `${humid.toFixed(0)}%`, gives: 'At each beat a fold is sent out along its sheets, from where they are held to their free edge. Damp air holds a sheet curled, and dry air lets it go.' });
+  }
   // its hairs: beaded where the sea is about it, banded where the year swings hard, ringed where it is wet most days
   for (const e of elements) if (e.kind === 'cilia') {
     if (sea > 0.15 && e.on === 'shell') e.bead = true;

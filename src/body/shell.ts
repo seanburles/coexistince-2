@@ -79,6 +79,13 @@ export interface Form {
    * the whole. Everything else of the form is laid over it, as it is over the ball; left out, it is the ball.
    */
   cast?: { w: number; h: number; r: Float32Array };
+  /**
+   * Mirrored: how far one side of it is the image of the other, as an animal's two sides are, 0 to 1. The glass
+   * stands in the plane its length and its lean lie in (x and y), so its two sides are +z and -z. What turns it about
+   * its length gives way as it is mirrored, since a thing wrung one way has no image of itself. Left out, not at all.
+   * (This is the form's part of it; the wall's is laid out to match: see `network`.)
+   */
+  mirror?: number;
 }
 
 export interface Recipe {
@@ -185,6 +192,71 @@ export interface Recipe {
    * nothing is dropped with the other crumbs.
    */
   carve?: { at: [number, number, number]; r: [number, number, number] }[];
+  /**
+   * A net of two weights of rib, 0 to 1. The wall is parted into a few wide fields of many cells each. The ribs that
+   * run between one field and the next are its trunks: heavy, rounder, and drawn smooth where they ran crooked. The ribs
+   * within a field are made finer. Nothing is added or taken away, and at 0 it is the net it was.
+   */
+  veined?: number;
+  /**
+   * Veils: the share of its cells, 0 to 1, that are closed with fine work: a honeycomb far finer than the net, hung
+   * from the ribs round the cell and set back behind them at its middle by `sag` (left out, 0.055), so the ribs stand
+   * over it as an outer layer over an inner one. `pore` is how open a veil is. At 1 (or left out) it is a lace of
+   * threads from rib to rib; lower, a sheet pierced with pores, small by the ribs and large at its middle; at 0, a
+   * sheet. Each cell has a lot of its own, so more veil is added to the veils it had. On a net only.
+   */
+  veil?: number;
+  pore?: number;
+  sag?: number;
+  /**
+   * Pearls: balls standing on the bone. `pearls`, 0 to 1, is how many, and `pearl` how large the largest are, in ribs
+   * (left out, 1.7). They come first on its junctions and at the points of its spines; then in rows along its heavier
+   * ribs, each row small at its ends and large at its middle, the largest five times the smallest; then in a second
+   * and third row beside those. Every one overlaps the bone it stands on, so it is one piece with it.
+   */
+  pearls?: number;
+  pearl?: number;
+  /**
+   * Crests: fans standing off the body, as a fin's rays stand, or a sea fan. `crests` is how many, `crest` how long
+   * (left out, 1). A few rays leave a crest's root and fork as they go, and fork again, until there are `fingers` of
+   * them (left out, 9); each is drawn out to a thread. `curl` (0 to 1; left out, a half) is how far they bend over as
+   * they go and how tightly their ends are rolled. Between the rays is a sheet, as far along them as `sheet` (0, none,
+   * and the crest is a comb; left out, 0.8), its free edge drawn in between each two rays. Its honeycomb is laid in
+   * rings about the root, each ring's cells larger than the last's, so its holes are graded from pinholes to windows;
+   * and it is as open as a veil is (`pore`): lace, or a sheet whose pores close toward the rays, or whole. `ruffle`
+   * (0 to 1; left out, a half) is how much more edge the sheet has than it has room for: at 1, a quarter again. A
+   * pearled body's rays each carry a pearl where the sheet ends on them, and small ones stand along its free edge; a
+   * whole sheet carries them in rows. No two crests are alike. The first two stand from its upper half and the next
+   * two from its lower, and so on by twos. On a mirrored body the two of a pair stand one to each side of the glass,
+   * and well out to its sides: so an upper pair and a lower open in nearly the one plane, as the wings of a moth do.
+   * `uneven` (0 to 1; left out, a half) is how unlike the two of a pair are: one broad and open, the other narrow and
+   * curled over.
+   */
+  crests?: number;
+  crest?: number;
+  fingers?: number;
+  sheet?: number;
+  /**
+   * How coarse a crest's sheet is, 1 to 4: its cells are so many times as wide as lace's. Left out, 1: lace. From 2 it
+   * is a frame and no longer a sheet. Every ray leaves the root, as the fingers of a hand do, and none forks; the rays
+   * are heavier and taper less; and between each two stand a few long windows, closed by bars as heavy as the rays'
+   * ends. A frame is what a soft sheet is hung from (see `membranes.ts`): the sheet's ribs go on from the rays' ends.
+   */
+  mesh?: number;
+  curl?: number;
+  uneven?: number;
+  ruffle?: number;
+  /** threads hanging from its lower side, each drawn to nothing and curled at its end: how many. A pearled body's are strung with pearls */
+  strings?: number;
+  /**
+   * Horns: long prongs standing from its two ends, heavy where they leave it and drawn to a hair, each bowed out to its
+   * own side and back in toward its end, as the two arms of a lyre are. How many: the first two stand from its upper
+   * end and the next two from its lower, and on a mirrored body the two of a pair are images of one another. They are
+   * as long as `reach` makes them, times `horn` (left out, 1). A pearled body's are strung with pearls, large at the
+   * root and small at the end.
+   */
+  horns?: number;
+  horn?: number;
   form: Form;
   /** how finely the field is sampled along the body's longest side */
   res: number;
@@ -209,6 +281,23 @@ export interface Wall {
   /** the middles of the cells of the second wall, where there is one, and how far in it stands */
   inner: THREE.Vector3[];
   depth: number;
+  /** the cells that are closed with a veil, where any are: nothing passes through those */
+  veiled?: number[];
+  /**
+   * The rims of its crests, where it has any: for each, where its rays end (x, y, z, one after another, in order across
+   * the crest) and the way each is going there; the side of the crest that is its face; and how long the crest is.
+   * A soft sheet may be hung along one (see src/body/membranes.ts).
+   */
+  margins?: { at: number[]; way: number[]; face: [number, number, number]; long: number }[];
+  /**
+   * What stands in the way of anything let out through a cell: places along its ribs, a twenty-fifth of a unit apart,
+   * as they would lie without its spines, needles and thorns, and without its fine work (veils, pearls, the lace of a
+   * crest). Four numbers to a place: x, y, z, and what it counts for. A place on a rib that stands off the wall (a fan,
+   * a frame, a horn, a thread, a sail) counts whole; one on the wall's own ribs counts a quarter, since the wall is in
+   * the way only where it rises steeply, in a deep fold or the next turn of a coil. So its fans and horns are in it,
+   * which stand where they stand; and a spine or a pearl, which may be on any junction, is not.
+   */
+  stands?: Float32Array;
 }
 
 export interface Shell {
@@ -230,6 +319,10 @@ interface Node {
   deg: number;
   /** where it stands, for one that is not on the wall: a place in the body's own space */
   at?: THREE.Vector3;
+  /** it stands on the rib between these two junctions, so far along it from the first (0 to 1), and not at the end of one: the growing reaches it from them */
+  host?: [number, number, number];
+  /** the growing never starts here: it is fine work, or hangs from the body */
+  late?: boolean;
 }
 
 interface Rib {
@@ -244,6 +337,8 @@ interface Rib {
   r2?: number;
   /** how flat it is, where that is not the wall's own measure; and which way its flat side faces, for one that stands off the wall */
   f?: number;
+  /** how flat it is at its far end, where that is not how flat it is at its near one */
+  f2?: number;
   face?: THREE.Vector3;
   /** it keeps its thickness to both ends: it is part of a plate or a vein, not a rib that gives way where it meets others */
   whole?: boolean;
@@ -255,6 +350,15 @@ interface Rib {
   arc?: boolean;
   /** a thorn: it rises nearly evenly and narrows evenly, from its whole thickness at the foot to a point, as a cone does */
   cone?: boolean;
+  /**
+   * Fine work: a thread of a veil, or (its two ends the one junction) a pearl. It is laid into the field after the ribs
+   * are blended, and joined to them with next to no webbing: so a pearl stays a ball, and threads a hair apart stay threads.
+   */
+  fine?: boolean;
+  /** the growing runs along it so many times slower than along a rib: a veil fills in after the ribs that frame it */
+  slow?: number;
+  /** a pearl that is longer than it is wide, as a drop is (one that is a ball has its two ends the one junction) */
+  bead?: boolean;
 }
 
 /** One rib as a run of points, each with a thickness, a facing and a flatness. */
@@ -266,6 +370,10 @@ interface Line {
   fl: Float32Array;
   /** a slab: as thick at its edges as at its middle, and rounded there. A rib is not: it thins to its edges, as a lens does */
   slab: boolean;
+  /** fine work (see `Rib.fine`) */
+  fine?: boolean;
+  /** a pearl */
+  bead?: boolean;
 }
 
 const SEG = 7;
@@ -299,11 +407,15 @@ export function former(form: Form, seed: number) {
     const a = ((x0 % w) + w) % w, b = (a + 1) % w, i = y0 * w, j = i + w;
     return (r[i + a] * (1 - fx) + r[i + b] * fx) * (1 - fy) + (r[j + a] * (1 - fx) + r[j + b] * fx) * fy;
   } : null;
-  const plain = (d: THREE.Vector3) => {
+  // (never quite the whole way: no living thing is the same on both its sides)
+  const mir = 0.92 * Math.min(1, Math.max(0, form.mirror ?? 0));
+  // (its folds are turned to where a fold or a furrow lies on the seam, and wind less round it: so they keep their depth, and are the same on both sides)
+  const set = mir ? phase + (Math.round(phase / Math.PI) * Math.PI - phase) * mir : phase, wound0 = mir ? wind * (1 - mir) : wind;
+  const core = (d: THREE.Vector3) => {
     const az = Math.atan2(d.z, d.x);
     const band = Math.pow(Math.max(0, 1 - d.y * d.y), 0.6);
     const uneven = 0.72 + 0.28 * noise3(Math.cos(az) * 1.3 + 7, Math.sin(az) * 1.3 + 7, 0.5, seed);
-    const lobe = form.lobes > 0 ? Math.cos(form.lobes * az + phase + d.y * wind) * band * uneven : 0;
+    const lobe = form.lobes > 0 ? Math.cos(form.lobes * az + set + d.y * wound0) * band * uneven : 0;
     let r = 1 + form.fold * lobe + form.bump * noise3(d.x * 1.6 + 11, d.y * 1.6 + 11, d.z * 1.6 + 11, seed + 1);
     if (chart) r *= chart(d);
     if (form.waist) { const t = (d.y - (form.waistAt ?? 0)) / 0.36; r *= 1 - form.waist * Math.exp(-t * t); }
@@ -312,9 +424,21 @@ export function former(form: Form, seed: number) {
     // (what is to be wound is a tube with rounded ends, not a ball drawn out: it is as thick near its ends as at its middle)
     if (form.coil) { const c2 = d.y * d.y, s2 = 1 - c2; r *= Math.pow(c2 * c2 + s2 * s2, -0.25 * (form.tube ?? 1)); }
     if (form.lop) { const c = d.dot(heavy); r *= 1 + form.lop * (c > 0 ? c * c : -0.4 * c * c); }
+    return r;
+  };
+  // Mirrored, it stands as far from its middle one way as the other way's image does: the mean of the two, come to
+  // by degrees. Its limbs are not halved by that: each is given its image, so a limb on one side has its fellow on the other.
+  const image = new THREE.Vector3();
+  const plain = (d: THREE.Vector3) => {
+    let r = core(d);
+    if (mir) r += (0.5 * (r + core(image.set(d.x, d.y, -d.z))) - r) * mir;
     if (limbs.length) {
       let most = 0;
-      for (const l of limbs) { const c = d.dot(l); if (c > most) most = c; }
+      for (const l of limbs) {
+        let c = d.dot(l);
+        if (mir) { const c2 = d.x * l.x + d.y * l.y - d.z * l.z; if (c2 > c) c += (c2 - c) * mir; }
+        if (c > most) most = c;
+      }
       r *= 1 + form.armReach! * Math.pow(most, sharp);
     }
     return Math.max(0.2, r);
@@ -393,6 +517,7 @@ export function former(form: Form, seed: number) {
     let a = form.twist * u;
     if (form.wring && strung) a -= form.wring * Math.sin(strung * Math.PI * (u / long + 1));
     if (form.swirl) { const over = Math.max(0, Math.hypot(d.x, d.z) * rr - 0.85); a += (form.swirl * over * over) / (over + 0.25); }
+    if (mir) a *= 1 - mir;
     const ca = Math.cos(a), sa = Math.sin(a);
     const tx = x * ca - z * sa;
     z = x * sa + z * ca;
@@ -503,7 +628,7 @@ function rows(n: number, rand: Rand, order: number, grade: number): THREE.Vector
 }
 
 /** One wall: the cells, the junctions where three cells meet, and the ribs between junctions. */
-function wall(sites: THREE.Vector3[], s: number, nodes: Node[], ribs: Rib[], cell0: number, shape?: ReturnType<typeof former>) {
+function wall(sites: THREE.Vector3[], s: number, nodes: Node[], ribs: Rib[], cell0: number, shape?: ReturnType<typeof former>, meet?: number[][]) {
   // (a wound body's cells are found on the ball its wall is even on, and its junctions brought back from there)
   const even = shape?.round ? sites.map((p) => shape.round!(p, new THREE.Vector3())) : sites;
   const hull = new ConvexHull().setFromPoints(even);
@@ -515,6 +640,7 @@ function wall(sites: THREE.Vector3[], s: number, nodes: Node[], ribs: Rib[], cel
   for (const f of hull.faces) {
     const dir = f.normal.clone().normalize();
     nodes.push({ dir: shape?.back ? shape.back(dir, dir).normalize() : dir, s, lift: 0, tip: false, gone: false, deg: 0 });
+    if (meet) meet.push([cell0 + siteId.get(f.edge.tail().point)!, cell0 + siteId.get(f.edge.head().point)!, cell0 + siteId.get(f.edge.next.head().point)!]);
   }
   hull.faces.forEach((f, i) => {
     let e = f.edge;
@@ -920,6 +1046,277 @@ function winged(R: Recipe, rand: Rand, shape: ReturnType<typeof former>, nodes: 
   }
 }
 
+/**
+ * Its horns (see `Recipe.horns`): each leaves an end of the body along the body's length, leaning to its own side,
+ * bows out that way and comes back in toward its end. Gives back the junctions of each, its root first.
+ */
+function horned(R: Recipe, rand: Rand, shape: ReturnType<typeof former>, nodes: Node[], ribs: Rib[], outerNodes: number, mirror: number): number[][] {
+  const K = Math.max(1, Math.round(R.horns!)), taken = new Set<number>(), all: number[][] = [], M = 20;
+  const axis = new THREE.Vector3(), side = new THREE.Vector3(), pole = new THREE.Vector3();
+  let fellow: number[] | null = null;
+  for (let k = 0; k < K; k++) {
+    // (each has chances of its own, all drawn before it is made; on a mirrored body the second of a pair is made as the first was, so far as it is mirrored)
+    let ch = Array.from({ length: 8 }, () => rand());
+    if (mirror > 0 && k % 2 === 1 && fellow) ch = ch.map((x, i) => x + (fellow![i] - x) * mirror);
+    if (k % 2 === 0) fellow = ch;
+    const low = Math.floor(k / 2) % 2 === 1, z = k % 2 ? -1 : 1, y = (low ? -1 : 1) * (0.86 + 0.1 * ch[1]), c0 = Math.sqrt(1 - y * y);
+    // (unmirrored, they stand a golden angle round from one another; mirrored, one to each side of the glass)
+    const az = mirror > 0 ? z * (1.0 + 0.5 * ch[0]) : k * 2.399963 + ch[0] * 0.8, want = new THREE.Vector3(Math.cos(az) * c0, y, Math.sin(az) * c0);
+    let root = -1, best = -2;
+    for (let i = 0; i < outerNodes; i++) {
+      const nd = nodes[i];
+      if (nd.gone || nd.tip || nd.deg < 3 || nd.s !== 1 || taken.has(i)) continue;
+      const c = nd.dir.dot(want);
+      if (c > best) { best = c; root = i; }
+    }
+    if (root < 0) continue;
+    taken.add(root);
+    const p = shape.place(nodes[root].dir, 1, 0, new THREE.Vector3()), head = facing(shape, nodes[root].dir, new THREE.Vector3());
+    pole.set(0, low ? -1 : 1, 0);
+    // the side it bows out to: away from the body's length, on its own side
+    side.copy(p).setY(0);
+    if (side.lengthSq() < 1e-4) side.set(Math.cos(az), 0, Math.sin(az));
+    side.normalize();
+    axis.crossVectors(pole, side).normalize();
+    // (it leaves along the body's length, leaning out a little; bows out; and from a third of the way turns back in, more and more)
+    head.lerp(pole, 0.7).addScaledVector(side, 0.35 + 0.3 * ch[2]).normalize();
+    const long = (0.55 + 0.45 * ch[3]) * (0.7 + R.reach * 0.9) * (R.horn ?? 1), bow = 0.9 + 0.7 * ch[4], back = 2.2 + 1.4 * ch[5];
+    const thin = R.rib * 0.28, heavy = (m: number) => Math.max(thin, R.rib * 1.2 * Math.pow(1 - m / M, 2));
+    const ids = [root];
+    for (let m = 1; m <= M; m++) {
+      const t = m / M;
+      head.applyAxisAngle(axis, (t < 0.3 ? bow : -back * (0.4 + 1.2 * (t - 0.3))) / M).normalize();
+      p.addScaledVector(head, long / M);
+      nodes.push({ ...on(nodes[root].dir.clone()), at: p.clone(), late: true });
+      ribs.push({ a: ids[m - 1], b: nodes.length - 1, r: heavy(m - 1), r2: heavy(m), whole: true, seg: 1, l: -1, q: -1, cut: false });
+      ids.push(nodes.length - 1);
+    }
+    nodes[nodes.length - 1].tip = true;
+    all.push(ids);
+  }
+  return all;
+}
+
+/**
+ * Threads hanging from its lower side (see `Recipe.strings`): each leaves the wall squarely and falls away, wandering
+ * from side to side as it goes; it is hair-thin the whole way, thinner still toward its end, and its end is rolled up.
+ * Gives back the junctions of each, its root first.
+ */
+function strung(R: Recipe, rand: Rand, shape: ReturnType<typeof former>, nodes: Node[], ribs: Rib[], outerNodes: number): number[][] {
+  const K = Math.max(1, Math.round(R.strings!)), taken = new Set<number>(), all: number[][] = [], M = 22;
+  const down = new THREE.Vector3(0, -1, 0), axis = new THREE.Vector3();
+  for (let k = 0; k < K; k++) {
+    // (each has chances of its own, all drawn before it is made: so one more thread is one more, and the others hang as they did)
+    const ch = Array.from({ length: 8 }, () => rand());
+    const az = k * 2.399963 + ch[0] * 0.6, y = -0.45 - 0.5 * ch[1], c0 = Math.sqrt(1 - y * y), want = new THREE.Vector3(Math.cos(az) * c0, y, Math.sin(az) * c0);
+    const long = (0.7 + 1.5 * ch[2] * ch[2]) * (0.8 + R.reach * 0.8), swing = (ch[3] - 0.5) * 2, roll = 0.32 + 0.2 * ch[4], sway = 1.2 + 1.6 * ch[5], ph = ch[6] * 6.283;
+    let root = -1, best = -2;
+    for (let i = 0; i < outerNodes; i++) {
+      const nd = nodes[i];
+      if (nd.gone || nd.tip || nd.deg < 3 || nd.s !== 1 || taken.has(i)) continue;
+      const c = nd.dir.dot(want);
+      if (c > best) { best = c; root = i; }
+    }
+    if (root < 0) continue;
+    taken.add(root);
+    const p = shape.place(nodes[root].dir, 1, 0, new THREE.Vector3()), head = facing(shape, nodes[root].dir, new THREE.Vector3());
+    axis.crossVectors(head, down);
+    if (axis.lengthSq() < 1e-4) axis.set(1, 0, 0);
+    axis.normalize();
+    // (it hangs: it leaves the wall already falling)
+    head.addScaledVector(down, 0.9).normalize();
+    const thin = R.rib * 0.3, heavy = (m: number) => Math.max(thin, R.rib * 0.55 * (1 - 0.6 * Math.sqrt(m / M)));
+    const ids = [root], curled = Math.round(M * 0.72);
+    for (let m = 1; m <= M; m++) {
+      // (it falls, wanders from side to side, and for its last quarter is rolled up, each turn tighter than the last)
+      head.addScaledVector(down, 0.22).addScaledVector(axis, 0.26 * Math.sin(ph + (sway * 6.283 * m) / M) + swing * 0.05).normalize();
+      if (m > curled) head.applyAxisAngle(axis, -roll * (1 + (m - curled) * 0.12));
+      p.addScaledVector(head, (long / M) * (m > curled ? Math.pow(0.86, m - curled) : 1));
+      nodes.push({ ...on(nodes[root].dir.clone()), at: p.clone(), late: true });
+      ribs.push({ a: ids[m - 1], b: nodes.length - 1, r: heavy(m - 1), r2: heavy(m), whole: true, seg: 1, l: -1, q: -1, cut: false });
+      ids.push(nodes.length - 1);
+    }
+    nodes[nodes.length - 1].tip = true;
+    all.push(ids);
+  }
+  return all;
+}
+
+/** One crest, once its rays are laid: what the sheet between them is hung on. */
+interface Crest {
+  /** a place of the crest's own flat plan, where it stands in the body */
+  put: (x: number, y: number, out: THREE.Vector3) => THREE.Vector3;
+  /**
+   * each ray, from the crest's root out to its own end: the angle it runs at so far out (below a fork, that of the ray
+   * it parts from there), how far out it is on its own, how long it is, how far along it the sheet reaches, and its
+   * junctions with how far out each stands
+   */
+  rays: { at: (rho: number) => number; own: number; long: number; web: number; ids: number[]; out: number[] }[];
+  /** where each ray ends, before any roll, and the way it is going there: in order across the crest */
+  rim: { at: THREE.Vector3; way: THREE.Vector3 }[];
+  long: number;
+  bend: number;
+  dir: THREE.Vector3;
+  /** the side of the sheet that is its face */
+  n: THREE.Vector3;
+  root: number;
+}
+
+/**
+ * The rays of its crests (see `Recipe.crests`). A crest is laid out flat, as a fan is, and then stood in the body:
+ * cupped a little, and ruffled toward its free edge, where a thing that grows at its edge has more edge than it has
+ * room for. A few rays leave its root and fork as they go, and fork again, as the rays of a fin do: so they are few
+ * and heavy where there is little room for them, and many and fine where there is much. They are of uneven lengths,
+ * the longest toward its leading side, and all bend over the same way as they go. Each is drawn out to a thread, and
+ * where it is curled, its end is rolled up as a fern's is. A crest leaves the wall squarely, and is never spread so
+ * wide that its outermost rays would lie back into the body.
+ */
+function crested(R: Recipe, rand: Rand, shape: ReturnType<typeof former>, nodes: Node[], ribs: Rib[], outerNodes: number, mirror: number): Crest[] {
+  const unit = (x: number) => Math.min(1, Math.max(0, x));
+  const W = Math.max(1, Math.round(R.crests!)), long0 = R.crest ?? 1, curl0 = unit(R.curl ?? 0.5), odd = unit(R.uneven ?? 0.5), wavy = unit(R.ruffle ?? 0.5);
+  const up = new THREE.Vector3(0, 1, 0), crests: Crest[] = [], taken = new Set<number>();
+  type Stand = { root: number; s: THREE.Vector3; c: THREE.Vector3; n: THREE.Vector3; el: number; chance: number[] };
+  const stands: (Stand | null)[] = [];
+  const img = (v: THREE.Vector3) => new THREE.Vector3(v.x, v.y, -v.z);
+  for (let w = 0; w < W; w++) {
+    // (each crest has chances of its own, all drawn before it is made: so one more crest is one more, and the others stand as they did)
+    const chance = Array.from({ length: 108 }, () => rand());
+    // (the first two stand above its middle and the next two below, and so on by twos: so four are an upper pair and a lower)
+    const low = Math.floor(w / 2) % 2 === 1;
+    const az = w * 2.399963 + chance[0] * 0.5, y = (0.3 + 0.4 * chance[1]) * (low ? -1 : 1), c0 = Math.sqrt(1 - y * y);
+    const want = new THREE.Vector3(Math.cos(az) * c0, y, Math.sin(az) * c0);
+    const fellow = mirror > 0 && w % 2 === 1 ? stands[w - 1] : null;
+    // (mirrored, one of a pair keeps to its own side, and the other comes to stand as its image)
+    // (and well to its side: so the two of a pair, and the pair above with the pair below, open in nearly the one plane, as wings do)
+    if (mirror > 0 && w % 2 === 0) { const z = Math.max(Math.abs(want.z), 0.9 * mirror) * (want.z < 0 ? -1 : 1); want.set(want.x * (1 - 0.75 * mirror), want.y, z).normalize(); }
+    if (fellow) want.lerp(img(nodes[fellow.root].dir), mirror).normalize();
+    let root = -1, best = -2;
+    for (let i = 0; i < outerNodes; i++) {
+      const nd = nodes[i];
+      if (nd.gone || nd.tip || nd.deg < 3 || nd.s !== 1 || taken.has(i)) continue;
+      const k = nd.dir.dot(want);
+      if (k > best) { best = k; root = i; }
+    }
+    if (root < 0) { stands.push(null); continue; }
+    taken.add(root);
+    // along it, across it and through it: it leaves the wall squarely, tipped a little upward (or downward, below the middle), and stands on edge
+    const out = facing(shape, nodes[root].dir, new THREE.Vector3()), lift = low ? up.clone().negate() : up, rise = lift.clone().addScaledVector(out, -out.dot(lift));
+    if (rise.lengthSq() < 1e-4) rise.set(1, 0, 0).addScaledVector(out, -out.x);
+    rise.normalize();
+    const el = 0.15 + 0.3 * chance[2], lean = (chance[3] - 0.5) * 0.9;
+    const s = out.clone().multiplyScalar(Math.cos(el)).addScaledVector(rise, Math.sin(el)).normalize();
+    const flat = rise.clone().addScaledVector(s, -s.dot(rise)).normalize();
+    const c = flat.clone().multiplyScalar(Math.cos(lean)).addScaledVector(new THREE.Vector3().crossVectors(s, flat), Math.sin(lean)).normalize(), n = new THREE.Vector3().crossVectors(s, c);
+    const st: Stand = { root, s, c, n, el, chance };
+    if (fellow) {
+      st.s.lerp(img(fellow.s), mirror).normalize();
+      st.c.lerp(img(fellow.c), mirror); st.c.addScaledVector(st.s, -st.c.dot(st.s)).normalize();
+      st.n.lerp(img(fellow.n), mirror); st.n.addScaledVector(st.s, -st.n.dot(st.s)).addScaledVector(st.c, -st.n.dot(st.c)).normalize();
+      // (and is made as its fellow is, but for how unlike the two are)
+      st.chance = st.chance.map((x, i) => x + (fellow.chance[i] - x) * mirror * (i < 4 ? 1 : 1 - 0.5 * odd));
+      st.el += (fellow.el - st.el) * mirror;
+    }
+    stands.push(st);
+  }
+  stands.forEach((st, w) => {
+    if (!st) return;
+    const ch = st.chance, pool = (i: number) => ch[12 + (i % 96)], root = st.root, from = shape.place(nodes[root].dir, 1, 0, new THREE.Vector3());
+    // (a ray's own lot: by which ray it is, and not by how many there are)
+    const lotOf = (key: string, k: number) => { let x = 7 + k * 31; for (let i = 0; i < key.length; i++) x = (x * 131 + key.charCodeAt(i)) >>> 0; return pool(40 + (x % 56)); };
+    // one of a pair is the broad one, and the other the narrow one that is curled over
+    const narrow = mirror > 0 ? (w % 2 ? 1 : 0) * odd * mirror : 0;
+    const L = long0 * (0.85 + 0.3 * ch[4]) * (1 - 0.22 * narrow), curl = Math.min(1.5, curl0 * (0.7 + 0.6 * ch[6]) * (1 + 1.1 * narrow));
+    const bend = 0.75 * curl;
+    // How far round its rays are spread. Never so far that the outermost would lie back along the wall; and one of a
+    // pair keeps to its own side of the body, so the two open away from one another and do not cross over its back.
+    let hi = Math.min(0.54 * (2.0 + 0.7 * ch[5]) * (1 - 0.42 * narrow), 1.4 - st.el);
+    if (mirror > 0) { const side = from.z < 0 ? -1 : 1; while (hi > -0.2 && (st.s.z * Math.cos(hi + bend) + st.c.z * Math.sin(hi + bend)) * side < 0.12 * mirror) hi -= 0.03; }
+    const lo = Math.max(hi - (2.0 + 0.7 * ch[5]) * (1 - 0.42 * narrow), -1.4 - st.el), fan = hi - lo;
+    const F = Math.max(3, Math.round((R.fingers ?? 9) * (1 - 0.3 * narrow))), reach = unit((R.sheet ?? 0.8) * (1 - 0.3 * narrow));
+    const cup = (0.14 + 0.2 * ch[7]) * (ch[8] < 0.5 ? 1 : -1) * (1 + narrow), waves = 4 + 3 * ch[9], ph = ch[10] * 6.283;
+    // (ruffled: where the sheet ends its edge is, at the most, a quarter again as long as it would be flat)
+    const ruffle = ((2 * Math.sqrt(0.24 * wavy)) / waves) * (0.85 + 0.3 * ch[11]), ur = 0.75;
+    const swell = (u: number) => (u < ur ? (u / ur) * (u / ur) : 1 + (0.6 * (u - ur)) / ur);
+    const put = (x: number, y: number, o: THREE.Vector3) => {
+      const rho = Math.hypot(x, y), u = rho / L;
+      return o.copy(from).addScaledVector(st.s, x).addScaledVector(st.c, y).addScaledVector(st.n, cup * rho * u + ruffle * rho * swell(u) * Math.sin(waves * Math.atan2(y, x) + ph));
+    };
+    // Its rays: a few from the root, each with a share of the fan of its own; then the one with the widest share forks,
+    // and again, until there are rays enough. None forks more than twice.
+    type Ray = { a: number[]; f: number[]; lo: number; hi: number; key: string[] };
+    // (in a frame of a few great windows none forks: every ray leaves the root, as the fingers of a hand do)
+    const P = (R.mesh ?? 1) >= 2 ? F : Math.max(2, Math.min(F, Math.round(F / 2.6))), cuts = [0], rays: Ray[] = [];
+    for (let p = 0; p < P; p++) cuts.push(cuts[p] + 0.7 + 0.6 * pool(p));
+    for (let p = 0; p < P; p++) { const a0 = lo + (fan * cuts[p]) / cuts[P], a1 = lo + (fan * cuts[p + 1]) / cuts[P]; rays.push({ a: [(a0 + a1) / 2], f: [], lo: a0, hi: a1, key: ['' + p] }); }
+    for (let it = 0; rays.length < F; it++) {
+      let pick = -1, wide = 0;
+      rays.forEach((t, i) => { if (t.f.length < 2 && t.hi - t.lo > wide) { wide = t.hi - t.lo; pick = i; } });
+      if (pick < 0) break;
+      const t = rays[pick], m = t.lo + (t.hi - t.lo) * (0.4 + 0.2 * pool(8 + 2 * it));
+      const at = t.f.length ? Math.max(t.f[0] + 0.14, 0.3 + 0.12 * pool(9 + 2 * it)) : 0.15 + 0.1 * pool(9 + 2 * it);
+      const kid = (lo: number, hi: number, tag: string): Ray => ({ a: [...t.a, (lo + hi) / 2], f: [...t.f, at], lo, hi, key: [...t.key, t.key[t.key.length - 1] + tag] });
+      rays.splice(pick, 1, kid(t.lo, m, 'a'), kid(m, t.hi, 'b'));
+    }
+    // (a fork opens over so much of the crest's length, and smoothly: the two leave one another as the arms of a tuning fork do)
+    const span = 0.3, ease = (x: number) => { const t = unit(x); return t * t * (3 - 2 * t); };
+    const angle = (t: Ray) => (rho: number) => { let a = t.a[0]; for (let k = 0; k < t.f.length; k++) a += (t.a[k + 1] - t.a[k]) * ease((rho / L - t.f[k]) / span); return a; };
+    // (how many rays a stretch of one feeds: it is as heavy as that asks, and thinner the further out)
+    const fed = new Map<string, number>();
+    for (const t of rays) for (const k of t.key) fed.set(k, (fed.get(k) ?? 0) + 1);
+    // (a crest of a few great windows is a frame, and its rays are as much the heavier: see `Recipe.mesh`)
+    const coarse = Math.min(4, Math.max(1, R.mesh ?? 1)), stout = 1 + 0.5 * (coarse - 1), taper = 0.66 - 0.08 * (coarse - 1);
+    const thin = R.rib * 0.3, heavy = (rho: number, long: number, k: number) => Math.max(thin, R.rib * 0.95 * stout * Math.pow(k, 0.4) * (1 - taper * Math.pow(unit(rho / long), 0.8)));
+    const made = new Map<string, number>();
+    const mk = (x: number, y: number) => { nodes.push({ ...on(nodes[root].dir.clone()), at: put(x, y, new THREE.Vector3()), late: true }); return nodes.length - 1; };
+    const laid: Crest['rays'] = [], rim: Crest['rim'] = [];
+    for (const t of rays) {
+      const at = angle(t), last = t.key[t.key.length - 1], u = unit((t.a[t.a.length - 1] - lo) / fan);
+      // (uneven lengths: longest a third of the way from its leading side)
+      const long = L * (0.62 + 0.38 * Math.pow(Math.sin(Math.PI * unit(0.12 + 0.8 * Math.pow(u, 0.8))), 0.7)) * (0.9 + 0.2 * lotOf(last, 1));
+      const own = (t.f.length ? t.f[t.f.length - 1] : 0) * L;
+      // where its junctions stand: at even steps, and at each of its forks
+      const stops = t.f.map((f) => f * L);
+      for (let m = 1; m <= 12; m++) { const rho = (L * m) / 12; if (rho < long - 0.045 * L && !t.f.some((f) => Math.abs(f * L - rho) < 0.04 * L)) stops.push(rho); }
+      stops.sort((a, b) => a - b);
+      stops.push(long);
+      const ids = [root], far = [0];
+      let px = 0, py = 0, hx = 1, hy = 0;
+      for (const rho of stops) {
+        const d = t.f.filter((f) => f * L < rho - 1e-9).length, key = t.key[d] + '@' + Math.round(rho * 1e5), a = at(rho) + bend * Math.pow(rho / L, 3), x = rho * Math.cos(a), y = rho * Math.sin(a);
+        let id = made.get(key);
+        if (id === undefined) {
+          id = mk(x, y);
+          made.set(key, id);
+          const k = fed.get(t.key[d])!, of = k > 1 ? L : long;
+          ribs.push({ a: ids[ids.length - 1], b: id, r: heavy(far[far.length - 1], of, k), r2: heavy(rho, of, k), seg: 1, l: -1, q: -1, cut: false });
+        }
+        ids.push(id); far.push(rho);
+        hx = x - px; hy = y - py; px = x; py = y;
+      }
+      {
+        const tip = nodes[ids[ids.length - 1]].at!, was = ids.length > 2 ? nodes[ids[ids.length - 2]].at! : from;
+        rim.push({ at: tip.clone(), way: tip.clone().sub(was).normalize() });
+      }
+      // its end rolled up
+      let end = ids[ids.length - 1];
+      if (curl > 0.15) {
+        // (the roll is fine work: laid after the ribs, so that it stays a roll and is not filled in)
+        let turn = Math.atan2(hy, hx), step = 0.06 * L * (0.7 + 0.5 * curl);
+        for (let i = 0; i < 8; i++) {
+          turn += 0.55 + 0.25 * curl; px += step * Math.cos(turn); py += step * Math.sin(turn); step *= 0.88;
+          const id = mk(px, py);
+          ribs.push({ a: end, b: id, r: thin, whole: true, seg: 1, fine: true, l: -1, q: -1, cut: false });
+          end = id;
+        }
+      }
+      nodes[end].tip = true;
+      laid.push({ at, own, long, web: reach > 0.02 ? long * reach * (0.85 + 0.2 * lotOf(last, 2)) : 0, ids, out: far });
+    }
+    crests.push({ put, rays: laid, rim, long: L, bend, dir: nodes[root].dir, n: st.n, root });
+  });
+  return crests;
+}
+
 /** How far a point of the wall moves for each unit it is lifted off it: the form is drawn out more one way than another. */
 function lifts(shape: ReturnType<typeof former>, d: THREE.Vector3) {
   return Math.max(0.05, shape.place(d, 1, 0.1, new THREE.Vector3()).distanceTo(shape.place(d, 1, 0, new THREE.Vector3())) / 0.1);
@@ -1209,15 +1606,131 @@ function rayRibs(R: Recipe, rand: Rand, shape: ReturnType<typeof former>, nodes:
   }
 }
 
+/**
+ * One cell of a net as it lies on the wall itself, flattened where it stands (as `plated` flattens a plate's): its
+ * corners in order round it, the way in from each of its sides, how far its nearest side and its farthest corner are
+ * from its middle; and for a place in the flattened cell, which two corners it lies between and how much of each it is.
+ */
+function flattened(shape: ReturnType<typeof former>, site: THREE.Vector3, corners: THREE.Vector3[]) {
+  const q = new THREE.Vector3();
+  const t1 = new THREE.Vector3().crossVectors(site, Math.abs(site.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize(), t2 = new THREE.Vector3().crossVectors(site, t1);
+  const at = shape.place(site, 1, 0, new THREE.Vector3());
+  const e1 = shape.place(q.copy(site).addScaledVector(t1, 0.03).normalize(), 1, 0, new THREE.Vector3()).sub(at).divideScalar(0.03);
+  const e2 = shape.place(q.copy(site).addScaledVector(t2, 0.03).normalize(), 1, 0, new THREE.Vector3()).sub(at).divideScalar(0.03);
+  const b1 = e1.clone().normalize(), b2 = e2.clone().addScaledVector(b1, -e2.dot(b1)).normalize();
+  const pts = corners.map((d): [number, number] => { shape.place(d, 1, 0, q).sub(at); const x = q.dot(b1), y = q.dot(b2), k = q.length() / (Math.hypot(x, y) || 1e-9); return [x * k, y * k]; });
+  const norm: [number, number][] = [];
+  let inr = Infinity, far = 0;
+  pts.forEach((a, i) => {
+    const b = pts[(i + 1) % pts.length], ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey) || 1e-9;
+    let nx = -ey / l, ny = ex / l;
+    if (a[0] * nx + a[1] * ny > 0) { nx = -nx; ny = -ny; }
+    norm.push([nx, ny]);
+    inr = Math.min(inr, -(a[0] * nx + a[1] * ny));
+    far = Math.max(far, Math.hypot(a[0], a[1]));
+  });
+  const where = (x: number, y: number): [number, number, number] => {
+    let best = -Infinity, bi = 0, ba = 0, bb = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const u = pts[i], v = pts[(i + 1) % pts.length], det = u[0] * v[1] - u[1] * v[0];
+      if (Math.abs(det) < 1e-12) continue;
+      const al = (x * v[1] - y * v[0]) / det, be = (u[0] * y - u[1] * x) / det, fit = Math.min(al, be);
+      if (fit > best) { best = fit; bi = i; ba = al; bb = be; }
+    }
+    return [bi, ba, bb];
+  };
+  return { pts, norm, inr, far, where };
+}
+
+/**
+ * Where the cells of a wall stand on a body whose two sides are images of one another (see `Form.mirror`). A row of
+ * them is set along the seam between its sides, as many as it has room for. The rest are parted in two: those of the
+ * near side keep their places, clear of the seam; and each of the far side's goes to the image of one of the near
+ * side's, whichever is nearest it, so none travels further than it must. Then the far side's are each put a little out
+ * of true, since no living thing is quite the same on both its sides. Gives back where each is to stand, which cell
+ * is its image (itself, on the seam), and which side it is on: 1 the near, -1 the far, 0 the seam.
+ */
+function imaged(sites: THREE.Vector3[], apart: (d: THREE.Vector3) => number) {
+  const n = sites.length, to = sites.map((p) => p.clone()), twin = new Int32Array(n).map((_, i) => i), side = new Int8Array(n);
+  // the seam: the great ring between its sides, in as many places as it has room for, closer where the cells are closer
+  const N = 360, w = new Float64Array(N + 1), d = new THREE.Vector3();
+  for (let i = 0; i < N; i++) { const a = ((i + 0.5) / N) * 6.283185307; w[i + 1] = w[i] + 6.283185307 / N / (1.2 * apart(d.set(Math.sin(a), Math.cos(a), 0))); }
+  let K = Math.min(n, Math.max(2, Math.round(w[N])));
+  if ((n - K) % 2) K += K + 1 <= n && K < w[N] ? 1 : -1;
+  const slots: THREE.Vector3[] = [];
+  for (let k = 0, i = 0; k < K; k++) {
+    const want = ((k + 0.5) / K) * w[N];
+    while (i < N - 1 && w[i + 1] < want) i++;
+    const a = ((i + (want - w[i]) / Math.max(1e-12, w[i + 1] - w[i])) / N) * 6.283185307;
+    slots.push(new THREE.Vector3(Math.sin(a), Math.cos(a), 0));
+  }
+  // (each place on the seam takes the cell nearest it; the nearest pair first)
+  const order = (x: number[], y: number[]) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  const pairs: number[][] = [];
+  slots.forEach((sl, k) => sites.forEach((p, i) => pairs.push([sl.distanceToSquared(p), k, i])));
+  pairs.sort(order);
+  const taken = new Uint8Array(K), set = new Uint8Array(n), seam: number[] = [];
+  for (const [, k, i] of pairs) { if (taken[k] || set[i]) continue; taken[k] = 1; set[i] = 1; to[i].copy(slots[k]); seam.push(i); }
+  const rest: number[] = [];
+  for (let i = 0; i < n; i++) if (!set[i]) rest.push(i);
+  rest.sort((x, y) => sites[y].z - sites[x].z || x - y);
+  const near = rest.slice(0, rest.length >> 1), far = rest.slice(rest.length >> 1);
+  // the near side's: clear of the seam, and of one another
+  const clear = (p: THREE.Vector3) => {
+    const z = Math.min(0.9, 0.62 * apart(p));
+    if (p.z < z) { const k = Math.sqrt((1 - z * z) / Math.max(1e-9, p.x * p.x + p.y * p.y)); p.set(p.x * k, p.y * k, z); }
+  };
+  for (const i of near) { side[i] = 1; clear(to[i]); }
+  for (let round = 0; round < 6; round++) {
+    for (let x = 0; x < near.length; x++) {
+      const p = to[near[x]], g = 0.82 * apart(p);
+      for (const j of seam) { const l = p.distanceTo(to[j]); if (l < g && l > 1e-9) p.addScaledVector(d.copy(p).sub(to[j]), (g - l) / l); }
+      for (let y = x + 1; y < near.length; y++) {
+        const q = to[near[y]], l = p.distanceTo(q);
+        if (l >= g || l < 1e-9) continue;
+        d.copy(p).sub(q).multiplyScalar((0.5 * (g - l)) / l);
+        p.add(d); q.sub(d); q.normalize();
+      }
+      p.normalize(); clear(p);
+    }
+  }
+  // the far side's: each to the image of one of the near side's
+  const image = near.map((i) => new THREE.Vector3(to[i].x, to[i].y, -to[i].z)), match: number[][] = [];
+  far.forEach((i, x) => image.forEach((q, y) => match.push([sites[i].distanceToSquared(q), x, y])));
+  match.sort(order);
+  const got = new Uint8Array(far.length), used = new Uint8Array(near.length), t1 = new THREE.Vector3(), t2 = new THREE.Vector3();
+  for (const [, x, y] of match) {
+    if (got[x] || used[y]) continue;
+    got[x] = 1; used[y] = 1;
+    const i = far[x], j = near[y], q = to[i].copy(image[y]);
+    twin[i] = j; twin[j] = i; side[i] = -1;
+    // (out of true by a little, its own way)
+    const turn = (Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1) * 6.283185307, by = 0.09 * apart(q);
+    t1.crossVectors(q, Math.abs(q.y) < 0.9 ? d.set(0, 1, 0) : d.set(1, 0, 0)).normalize(); t2.crossVectors(q, t1);
+    q.addScaledVector(t1, Math.cos(turn) * by).addScaledVector(t2, Math.sin(turn) * by).normalize();
+  }
+  return { to, twin, side };
+}
+
+/** How wide the ribs of a wall are webbed where they meet (the field's own measure of it: see `rasterise`). */
+const webbing = (R: Recipe) => Math.max(1e-4, Math.min(R.web, R.plan === 'plates' ? 0.16 : R.plan === 'bands' || R.plan === 'blades' ? 0.3 : R.plan === 'pleats' ? 0.25 : R.plan === 'scales' ? 0.4 : 9) * R.rib);
+
 function network(R: Recipe) {
   const rand = rng(R.seed);
   // (a steady body: see `Recipe.steady`. `run` is a part's own run of chances; `lot` is a junction's own, the same whatever is asked)
-  const steady = !!R.steady, run = (k: number) => (steady ? rng(R.seed * 31 + k * 7919 + 17) : rand);
+  let steady = !!R.steady;
+  const run = (k: number) => (steady ? rng(R.seed * 31 + k * 7919 + 17) : rand);
   const lot = (i: number, k: number) => {
     let h = (Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(R.seed + 1, 0x85ebca6b) ^ Math.imul(k + 1, 0xc2b2ae35)) | 0;
     h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
     return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
   };
+  // (the lots of a junction, of a rib and of a cell, for the fine work)
+  let nlot = (i: number, k: number) => lot(i, k), rlot = (i: number, k: number) => lot(i, k), clot = (c: number, k: number) => lot(c, k);
+  // (and for what leans its own way, how far it leans toward one side of the body or the other)
+  let zlot = (i: number, k: number) => lot(i, k);
+  // (a junction's lot for its spines, needles and thorns: its own, unless the body is mirrored)
+  const jlot = (i: number, k: number) => (im && meet ? nlot(i, k) : lot(i, k));
   const nodes: Node[] = [];
   const ribs: Rib[] = [];
   const dense = (d: THREE.Vector3) => {
@@ -1228,6 +1741,8 @@ function network(R: Recipe) {
 
   const joined: [number, number][] = [];
   const ports: number[] = [];
+  // (which of its ribs are trunks, where it is veined)
+  let trunk: Uint8Array | null = null;
   // (a wound body has as many cells as its wall has room for at their usual size, whatever it was asked for)
   const shape = former(R.form, R.seed);
   // (one that lies flat and widens fast, as a nautilus does, is many times larger at its mouth than at its middle: it has
@@ -1245,16 +1760,59 @@ function network(R: Recipe) {
   // (a diatom's cells and a sand dollar's are laid out by their own rules)
   const rays = net && R.petals && !shape.flat ? rayed(R, rand, shape) : null;
   const outer = gaps ?? (plan === 'scales' ? rows(R.cells, rand, 0.96, 0) : net && R.valves && !shape.flat ? valved(R, rand) : rays ? rays.sites : R.order && !shape.flat ? rows(R.cells, rand, Math.min(1, R.order), R.grade) : sow(many));
+  // Mirrored (see `Form.mirror`): the cells of a net, or of a wall of plates, are moved toward places that are the
+  // same on both its sides, by as much as it is mirrored. On a net, every junction and rib is then known by the cells
+  // it lies between, and has the lots it had before anything moved: so a body is mirrored by degrees, and its spines,
+  // its heavier ribs and its pearls stay where they were on the side that keeps its place, and come to match on the other.
+  const mirror = Math.min(1, Math.max(0, R.form.mirror ?? 0)), sown = !gaps && plan !== 'scales' && !(R.valves && net) && !rays && !R.order && !shape.flat;
+  const mirroring = mirror > 0 && net && sown, over = 0.94 * mirror, part = 0.9 * mirror;
+  if (mirroring) steady = true;
+  const spaced = (n: number) => { const base = Math.sqrt((4 * Math.PI) / n) * 0.82; return (d: THREE.Vector3) => base / Math.sqrt(dense(d)); };
+  type Image = ReturnType<typeof imaged>;
+  let im: Image | null = null, im2: Image | null = null;
+  const outer0 = mirroring ? outer.map((p) => p.clone()) : null, meet: number[][] | undefined = mirroring ? [] : undefined;
+  if (mirror > 0 && sown && (net || plan === 'plates')) { im = imaged(outer, spaced(outer.length)); outer.forEach((p, i) => p.lerp(im!.to[i], over).normalize()); }
   // (what stands for cells to whatever lives inside, where that is not the cells themselves; and where a needle may stand, where that is not anywhere)
   let holes: THREE.Vector3[] | null = null, stems: Set<number> | null = null;
-  if (net) wall(outer, 1, nodes, ribs, 0, shape);
+  if (net) wall(outer, 1, nodes, ribs, 0, shape, meet);
   else if (plan === 'plates') ({ holes, stems } = plated(R, shape, outer, nodes, ribs, edge, low));
   else if (plan === 'scales') holes = scaled(R, shape, outer, nodes, ribs, edge, low);
   const outerNodes = nodes.length, outerRibs = ribs.length;
   let inner: THREE.Vector3[] = [];
+  // (the body as it was before it was mirrored: its junctions and its ribs in the order they were made in, by the cells each lies between)
+  const was: { nodes: Node[]; ribs: Rib[]; meet: number[][] } | null = mirroring ? { nodes: [], ribs: [], meet: [] } : null;
+  if (was) wall(outer0!, 1, was.nodes, was.ribs, 0, shape, was.meet);
   if (R.inner > 0 && net) {
     inner = sow(Math.max(24, Math.round(many * 0.55)));
-    wall(inner, R.inner, nodes, ribs, outer.length, shape);
+    if (was) {
+      wall(inner.map((p) => p.clone()), R.inner, was.nodes, was.ribs, outer.length, shape, was.meet);
+      im2 = imaged(inner, spaced(inner.length));
+      inner.forEach((p, i) => p.lerp(im2!.to[i], over).normalize());
+    }
+    wall(inner, R.inner, nodes, ribs, outer.length, shape, meet);
+  }
+  // (a cell's image, among both walls' cells; and each junction and rib's place in the body as it was, and its image's)
+  const tw = (c: number) => (c < outer.length ? im!.twin[c] : outer.length + im2!.twin[c - outer.length]);
+  let own: ((l: number, q: number) => number) | null = null, draws: number[] = [];
+  if (was && meet) {
+    const C = outer.length + inner.length + 1;
+    const k3 = (t: number[]) => { const [a, b, c] = [...t].sort((x, y) => x - y); return (a * C + b) * C + c; };
+    const k2 = (l: number, q: number) => (l < q ? l * C + q : q * C + l);
+    // (one that was not there before has a place of its own, past all that were)
+    const odd = (key: number) => 1000003 + ((Math.imul(key | 0, 0x9e3779b1) ^ Math.imul(Math.floor(key / 4294967296), 0x85ebca6b)) >>> 0) % 1000003;
+    const jmap = new Map<number, number>(), pmap = new Map<number, number>();
+    was.meet.forEach((t, i) => jmap.set(k3(t), i));
+    was.ribs.forEach((e, i) => pmap.set(k2(e.l, e.q), i));
+    const hull = nodes.length, home = new Int32Array(hull), thome = new Int32Array(hull);
+    meet.forEach((t, i) => { const k = k3(t), kt = k3(t.map(tw)); home[i] = jmap.get(k) ?? odd(k); thome[i] = jmap.get(kt) ?? odd(kt); });
+    const laid = ribs.length, rhome = new Int32Array(laid), rthome = new Int32Array(laid);
+    ribs.forEach((e, i) => { const k = k2(e.l, e.q), kt = k2(tw(e.l), tw(e.q)); rhome[i] = pmap.get(k) ?? odd(k); rthome[i] = pmap.get(kt) ?? odd(kt); });
+    nlot = (i, k) => { if (i >= hull) return lot(i, k); const a = lot(home[i], k); return nodes[i].dir.z < 0 ? a + (lot(thome[i], k) - a) * part : a; };
+    zlot = (i, k) => { if (i >= hull) return lot(i, k); const a = lot(home[i], k); return nodes[i].dir.z < 0 ? a + (1 - lot(thome[i], k) - a) * part : a; };
+    rlot = (i, k) => { if (i >= laid) return lot(i, k); const a = lot(rhome[i], k); return nodes[ribs[i].a].dir.z + nodes[ribs[i].b].dir.z < 0 ? a + (lot(rthome[i], k) - a) * part : a; };
+    clot = (c, k) => { const a = lot(c, k); return im!.side[c] < 0 ? a + (lot(im!.twin[c], k) - a) * part : a; };
+    // (how heavy a rib is: as heavy as the rib between those cells was; one that was not there before, by a lot of its own)
+    own = (l, q) => { const k = k2(l, q), i = pmap.get(k); return i !== undefined ? draws[i] : lot(odd(k), 30); };
   }
 
   // a sand dollar's slots: the cells of each are opened into one
@@ -1278,12 +1836,41 @@ function network(R: Recipe) {
     // a few ribs carry the body; they follow two or three great rings and are heavier
     const great = [0, 1, 2].map(() => new THREE.Vector3(rand() - 0.5, (rand() - 0.5) * 0.5, rand() - 0.5).normalize());
     const mid = new THREE.Vector3();
+    // (mirrored, the rings turn toward the nearest ring that is its own image: the seam itself, or one that crosses it squarely)
+    if (mirroring) for (const ring of great) ring.lerp(ring.z * ring.z > 0.5 ? mid.set(0, 0, Math.sign(ring.z)) : mid.set(ring.x, ring.y, 0).normalize(), mirror).normalize();
+    if (was) draws = was.ribs.map(() => rand());
     ribs.forEach((e, i) => {
-      e.r = R.rib * (0.72 + 0.5 * rand());
+      if (own) { const a = own(e.l, e.q); e.r = R.rib * (0.72 + 0.5 * (nodes[e.a].dir.z + nodes[e.b].dir.z < 0 ? a + (own(tw(e.l), tw(e.q)) - a) * part : a)); }
+      else e.r = R.rib * (0.72 + 0.5 * rand());
       if (i >= outerRibs) { e.r *= 0.8; return; }
       mid.addVectors(nodes[e.a].dir, nodes[e.b].dir).normalize();
       for (const ring of great) if (Math.abs(mid.dot(ring)) < 0.07) { e.r *= 1.7; break; }
     });
+
+    // Veined (see `Recipe.veined`): the wall parted into a few wide fields, and the ribs between them made its trunks
+    if (R.veined && !shape.flat && !R.valves && !rays) {
+      const t = Math.min(1, Math.max(0, R.veined));
+      const lead = scatter(Math.max(5, Math.round(outer.length / 11)), rng(R.seed * 13 + 4517), () => 1);
+      if (mirroring) { const gap = Math.sqrt((4 * Math.PI) / lead.length) * 0.82, lm = imaged(lead, () => gap); lead.forEach((p, i) => p.lerp(lm.to[i], over).normalize()); }
+      const of = outer.map((p) => { let best = 0, most = -2; lead.forEach((c, j) => { const d = c.dot(p); if (d > most) { most = d; best = j; } }); return best; });
+      trunk = new Uint8Array(ribs.length);
+      for (let i = 0; i < outerRibs; i++) {
+        const e = ribs[i];
+        if (e.cut) continue;
+        // (the rings that carried the body give way to the trunks, which carry it now)
+        mid.addVectors(nodes[e.a].dir, nodes[e.b].dir).normalize();
+        if (great.some((ring) => Math.abs(mid.dot(ring)) < 0.07)) e.r /= 1 + 0.7 * t;
+        if (of[e.l] !== of[e.q]) { trunk[i] = 1; e.r *= 1 + 1.6 * t; e.f = R.flat + (1.25 - R.flat) * t; }
+        else e.r *= 1 - 0.36 * t;
+      }
+      // drawn smooth: a junction a trunk only passes through is moved toward the middle of the two it runs between
+      const along: number[][] = nodes.map(() => []);
+      for (let i = 0; i < outerRibs; i++) if (trunk[i]) { along[ribs[i].a].push(ribs[i].b); along[ribs[i].b].push(ribs[i].a); }
+      for (let pass = 0; pass < 2; pass++) {
+        const to = along.map((n, i) => (n.length === 2 && !nodes[i].gone ? nodes[n[0]].dir.clone().add(nodes[n[1]].dir).normalize() : null));
+        to.forEach((m, i) => { if (m) nodes[i].dir.lerp(m, 0.55 * t).normalize(); });
+      }
+    }
   }
 
   const next: number[][] = nodes.map(() => []);
@@ -1311,7 +1898,7 @@ function network(R: Recipe) {
   } else nodes.forEach((nd, i) => {
     if (!nd.gone || nd.deg === 0) return;
     nd.tip = true;
-    nd.lift = R.reach * (0.25 + 0.6 * (steady ? lot(i, 10) : rand()));
+    nd.lift = R.reach * (0.25 + 0.6 * (steady ? jlot(i, 10) : rand()));
   });
   // spines: a junction is drawn outward, and the ribs that met there follow it to a point
   const gather = R.crown ?? 0;
@@ -1321,7 +1908,7 @@ function network(R: Recipe) {
     for (let i = 0; i < outerNodes; i++) {
       const nd = nodes[i];
       if (nd.gone || nd.deg < 3) continue;
-      const k = lot(i, 1) / Math.max(0.04, Math.min(3, 1 + gather * 2.4 * nd.dir.y));
+      const k = jlot(i, 1) / Math.max(0.04, Math.min(3, 1 + gather * 2.4 * nd.dir.y));
       if (k <= R.spikes) drawn.push([k, i]);
     }
     drawn.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -1329,7 +1916,7 @@ function network(R: Recipe) {
       const nd = nodes[i];
       if (next[i].some((j) => nodes[j].tip)) continue;
       nd.tip = true;
-      nd.lift = R.reach * (0.45 + 0.9 * lot(i, 2)) * (1 + 0.7 * Math.max(0, gather * nd.dir.y));
+      nd.lift = R.reach * (0.45 + 0.9 * jlot(i, 2)) * (1 + 0.7 * Math.max(0, gather * nd.dir.y));
     }
   } else for (let i = 0; (net || plan === 'hoops' || plan === 'slats') && i < outerNodes; i++) {
     const nd = nodes[i];
@@ -1346,9 +1933,9 @@ function network(R: Recipe) {
     for (let i = 0; i < outerNodes; i++) {
       const nd = nodes[i];
       if (stems && !stems.has(i)) continue;
-      const roll = (k: number) => (steady ? lot(i, k) : rand());
+      const roll = (k: number) => (steady ? jlot(i, k) : rand());
       if (nd.gone || nd.tip || nd.deg < 3 || roll(3) > R.needles) continue;
-      const dir = nd.dir.clone().add(new THREE.Vector3(roll(4) - 0.5, roll(5) - 0.5, roll(6) - 0.5).multiplyScalar(0.22)).normalize(), long = roll(7);
+      const dir = nd.dir.clone().add(new THREE.Vector3(roll(4) - 0.5, roll(5) - 0.5, (mirroring ? zlot(i, 6) : roll(6)) - 0.5).multiplyScalar(0.22)).normalize(), long = roll(7);
       nodes.push({ dir, s: nd.s, lift: R.reach * (0.3 + 1.1 * long * long + 0.25 * roll(8)), tip: true, gone: false, deg: 1 });
       nd.deg++;
       ribs.push({ a: i, b: nodes.length - 1, r: R.rib * (1.25 + 0.6 * roll(9)), l: -1, q: -1, cut: false });
@@ -1363,13 +1950,13 @@ function network(R: Recipe) {
     for (let i = 0; i < outerNodes; i++) {
       const nd = nodes[i];
       if (nd.gone || nd.tip || nd.at || nd.deg < 2 || (stems && !stems.has(i))) continue;
-      const k = lot(i, 11);
+      const k = jlot(i, 11);
       if (k <= R.thorns) stood.push([k, i]);
     }
     stood.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     for (const [, i] of stood) {
-      const nd = nodes[i], long = lot(i, 12), big = long * long;
-      const dir = nd.dir.clone().add(new THREE.Vector3(lot(i, 13) - 0.5, lot(i, 14) - 0.5, lot(i, 15) - 0.5).multiplyScalar(0.1 + 1.6 * hook * big)).normalize();
+      const nd = nodes[i], long = jlot(i, 12), big = long * long;
+      const dir = nd.dir.clone().add(new THREE.Vector3(jlot(i, 13) - 0.5, jlot(i, 14) - 0.5, (mirroring ? zlot(i, 15) : lot(i, 15)) - 0.5).multiplyScalar(0.1 + 1.6 * hook * big)).normalize();
       nodes.push({ dir, s: nd.s, lift: nd.lift + (far * (0.3 + 0.7 * big)) / lifts(shape, nd.dir), tip: true, gone: false, deg: 1 });
       nd.deg++;
       ribs.push({ a: i, b: nodes.length - 1, r: R.rib * stout * (0.65 + 0.75 * big), r2: R.rib * 0.3, whole: true, cone: true, seg: 7, l: -1, q: -1, cut: false });
@@ -1380,7 +1967,7 @@ function network(R: Recipe) {
   if (R.inner > 0 && net) {
     const strutRand = run(2);
     for (let i = outerNodes; i < nodes.length; i++) {
-      if (nodes[i].gone || strutRand() > 0.16) continue;
+      if (nodes[i].gone || (mirroring ? nlot(i, 16) : strutRand()) > 0.16) continue;
       let best = -1, bd = -1;
       for (let j = 0; j < outerNodes; j++) {
         if (nodes[j].gone || nodes[j].tip) continue;
@@ -1395,9 +1982,343 @@ function network(R: Recipe) {
   const before = ribs.length;
   if (net && R.septa && R.form.coil) septate(R, shape, nodes, ribs);
   if (net && R.wings) winged(R, run(3), shape, nodes, ribs, outerNodes);
+  const crests = net && R.crests && !shape.flat ? crested(R, steady ? run(5) : rng(R.seed * 31 + 39612), shape, nodes, ribs, outerNodes, im ? mirror : 0) : [];
+  const strings = net && R.strings && !shape.flat ? strung(R, steady ? run(6) : rng(R.seed * 31 + 47531), shape, nodes, ribs, outerNodes) : [];
+  // (its horns are strung with pearls as its threads are)
+  if (net && R.horns && !shape.flat) strings.push(...horned(R, steady ? run(7) : rng(R.seed * 31 + 52391), shape, nodes, ribs, outerNodes, im ? mirror : 0));
   if (net && R.valves && !shape.flat) valveRibs(R, rand, shape, nodes, ribs, outerRibs);
   if (rays) rayRibs(R, rand, shape, nodes, ribs, outerNodes, outerRibs, rays.slots, rays.first, rays.pores);
   for (let i = before; i < ribs.length; i++) { nodes[ribs[i].a].deg++; nodes[ribs[i].b].deg++; }
+
+  // Fine work: veils and pearls (see `Recipe.veil`, `Recipe.pearls`). It is laid last and counted at no junction, so
+  // the bone it hangs from is the bone it would have been without it.
+  const veiled: number[] = [];
+  if ((R.veil && net && !shape.flat) || R.pearls || crests.length) {
+    const unit = (x: number) => Math.min(1, Math.max(0, x));
+    const sway = (t: number) => Math.pow(t, 1.8);
+    // (how far off the wall a rib stands, so far along it: as `lines` draws it)
+    const liftOn = (a: number, b: number, t: number) => { const A = nodes[a], B = nodes[b]; return (A.tip ? A.lift * sway(1 - t) : A.lift * (1 - t)) + (B.tip ? B.lift * sway(t) : B.lift * t); };
+    const stand = (i: number, out: THREE.Vector3) => (nodes[i].at ? out.copy(nodes[i].at!) : shape.place(nodes[i].dir, nodes[i].s, nodes[i].lift, out));
+    const pa = new THREE.Vector3(), pb = new THREE.Vector3();
+    // how fine the field will be (see `rasterise`): fine work is measured in its steps
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (const e of ribs) {
+      if (e.cut) continue;
+      for (const q of [stand(e.a, pa), stand(e.b, pb)]) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
+    }
+    const h = (Math.max(x1 - x0, y1 - y0, z1 - z0) + 2 * (R.rib * 3 + webbing(R) * 5)) / R.res;
+
+    if (R.veil && net && !shape.flat) {
+      const share = unit(R.veil), poreAll = unit(R.pore ?? 1);
+      const pitch = 4.8 * h, a = pitch / Math.sqrt(3), T = 0.9 * h, Wt = 0.95 * h, g = 0.08;
+      // (a cell's lot for a veil; on a mirrored body the cells that stand in pairs are veiled first and the cells of its
+      // seam last: so its windows are a row down its middle, and never two side by side)
+      const vlot = (c: number) => { const k = clot(c, 40); return !im ? k : im.side[c] === 0 ? k + (0.75 + 0.25 * k - k) * mirror : k * (1 - 0.45 * mirror); };
+      const round: number[][] = outer.map(() => []), broken = new Uint8Array(outer.length);
+      for (let i = 0; i < outerRibs; i++) { const e = ribs[i]; if (e.cut) { broken[e.l] = 1; broken[e.q] = 1; } else { round[e.l].push(i); round[e.q].push(i); } }
+      for (let c = 0; c < outer.length; c++) {
+        if (broken[c] || round[c].length < 3 || vlot(c) > share) continue;
+        const es = round[c], ring = [ribs[es[0]].a], used = new Set<number>([es[0]]);
+        let ok = true;
+        for (let cur = ribs[es[0]].b; cur !== ring[0]; ) {
+          ring.push(cur);
+          const nx = es.find((i) => !used.has(i) && (ribs[i].a === cur || ribs[i].b === cur));
+          if (nx === undefined) { ok = false; break; }
+          used.add(nx);
+          cur = ribs[nx].a === cur ? ribs[nx].b : ribs[nx].a;
+        }
+        if (!ok || ring.length !== es.length || ring.some((j) => nodes[j].gone)) continue;
+        // (a cell with a spine at one of its corners is left a window, until nearly all are veiled: a veil hung from a spine is a tent)
+        if (ring.some((j) => nodes[j].tip) && vlot(c) > share * 0.3) continue;
+        const site = outer[c], m = ring.length, F = flattened(shape, site, ring.map((j) => nodes[j].dir));
+        if (F.inr < 1.2 * pitch) continue;
+        veiled.push(c);
+        // (a cell too small to show a sheet with pores in it is lace)
+        const pore = F.inr < 3 * pitch ? 1 : poreAll, spread = 2 * Math.min(pore, 1 - pore);
+        // the honeycomb, laid in the flattened cell: turned and set off as the cell's own lots have it, and drawn out a
+        // little toward its middle, so its holes are largest there
+        const rot = clot(c, 41) * 1.0472, cr = Math.cos(rot), sr = Math.sin(rot), ox = (clot(c, 42) - 0.5) * pitch, oy = (clot(c, 43) - 0.5) * pitch;
+        const back = Math.min(R.sag ?? 0.055, 0.3 * F.inr) / lifts(shape, site);
+        type V = { x: number; y: number; depth: number; node: number; w: number };
+        const made = new Map<number, V>();
+        const depthAt = (x: number, y: number) => { let d = Infinity; for (let i = 0; i < m; i++) d = Math.min(d, (x - F.pts[i][0]) * F.norm[i][0] + (y - F.pts[i][1]) * F.norm[i][1]); return d; };
+        // (how wide a bar of it is at a place: a thread where the veil is open, and wide enough to close on its neighbours where it is not)
+        const width = (depth: number, k: number) => { const shut = 0.52 * pitch * k; return shut + (Wt - shut) * unit(pore + (Math.min(1, depth / F.inr) - 0.5) * 2 * spread); };
+        const vert = (X: number, Y: number): V => {
+          const key = (X + 4096) * 8192 + Y + 4096;
+          let v = made.get(key);
+          if (v) return v;
+          const u = (X * pitch) / 2 + ox, w = (Y * a) / 2 + oy, xa = u * cr - w * sr, ya = u * sr + w * cr;
+          const k = (1 + g * (1 - Math.min(1, (xa * xa + ya * ya) / (F.far * F.far)))) / (1 - 2 * g), x = xa * k, y = ya * k, depth = depthAt(x, y);
+          v = { x, y, depth, node: -1, w: width(Math.max(0, depth), k) };
+          made.set(key, v);
+          return v;
+        };
+        const node = (v: V) => {
+          if (v.node >= 0) return v.node;
+          const [wi, al, be] = F.where(v.x, v.y), sum = unit(al + be), ja = ring[wi], jb = ring[(wi + 1) % m];
+          const dir = site.clone().multiplyScalar(1 - al - be).addScaledVector(nodes[ja].dir, al).addScaledVector(nodes[jb].dir, be).normalize();
+          nodes.push({ ...on(dir, sum * sum * liftOn(ja, jb, al + be > 1e-9 ? be / (al + be) : 0.5) - back * (1 - sum * sum)), late: true });
+          return (v.node = nodes.length - 1);
+        };
+        const bar = (n0: number, w0: number, n1: number, w1: number) => {
+          if (w0 <= Wt * 1.06 && w1 <= Wt * 1.06) ribs.push({ a: n0, b: n1, r: Wt, whole: true, seg: 1, fine: true, slow: 3, l: -1, q: -1, cut: false });
+          else ribs.push({ a: n0, b: n1, r: Math.sqrt(w0 * T), r2: Math.sqrt(w1 * T), f: Math.max(1, w0 / T), f2: Math.max(1, w1 / T), whole: true, seg: 1, fine: true, slow: 3, l: -1, q: -1, cut: false });
+        };
+        const link = (v0: V, v1: V) => {
+          const in0 = v0.depth >= 0, in1 = v1.depth >= 0;
+          if (!in0 && !in1) return;
+          if (in0 && in1) { bar(node(v0), v0.w, node(v1), v1.w); return; }
+          // (one that crosses a side of the cell ends on it: on the middle line of the rib that runs there)
+          const vin = in0 ? v0 : v1, vout = in0 ? v1 : v0;
+          let t = 1, side = -1;
+          for (let i = 0; i < m; i++) {
+            const d1 = (vout.x - F.pts[i][0]) * F.norm[i][0] + (vout.y - F.pts[i][1]) * F.norm[i][1];
+            if (d1 >= 0) continue;
+            const d0 = (vin.x - F.pts[i][0]) * F.norm[i][0] + (vin.y - F.pts[i][1]) * F.norm[i][1], ti = d0 / (d0 - d1);
+            if (ti < t) { t = ti; side = i; }
+          }
+          const bx = vin.x + (vout.x - vin.x) * t, by = vin.y + (vout.y - vin.y) * t;
+          if (side < 0 || Math.hypot(bx - vin.x, by - vin.y) < 0.2 * a) return;
+          const p0 = F.pts[side], p1 = F.pts[(side + 1) % m], ja = ring[side], jb = ring[(side + 1) % m];
+          const s = unit(Math.hypot(bx - p0[0], by - p0[1]) / (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1e-9));
+          nodes.push({ ...on(nodes[ja].dir.clone().lerp(nodes[jb].dir, s).normalize(), liftOn(ja, jb, s)), late: true, host: [ja, jb, s] });
+          bar(node(vin), vin.w, nodes.length - 1, width(0, 1 / (1 - 2 * g)));
+        };
+        const span = Math.ceil(F.far / pitch) + 1, tall = Math.ceil(F.far / (1.5 * a)) + 1;
+        for (let j = -tall; j <= tall; j++) for (let i = -span; i <= span; i++) {
+          const X = 2 * i + (j & 1), Y = 3 * j, top = vert(X, Y + 2), ur = vert(X + 1, Y + 1), lr = vert(X + 1, Y - 1);
+          link(top, ur); link(ur, lr); link(lr, vert(X, Y - 2));
+        }
+      }
+    }
+
+    // The sheets of its crests (see `Recipe.crests`): a honeycomb laid on each crest's flat plan between its rays, as
+    // far out as its scalloped edge, and stood in the body with it.
+    const pearled = R.pearls ? unit(R.pearls) : 0, big = R.rib * (R.pearl ?? 1.7), least = 1.15 * h;
+    const bead = (n: number, r: number) => ribs.push({ a: n, b: n, r, whole: true, fine: true, l: -1, q: -1, cut: false });
+    crests.forEach((cr, w) => {
+      const F = cr.rays, L = cr.long, poreAll = unit(R.pore ?? 1), spread = 2 * Math.min(poreAll, 1 - poreAll);
+      const coarse = Math.max(1, R.mesh ?? 1), T = 1.35 * h, Wt = 0.95 * h * (1 + 0.45 * (coarse - 1)), reach = Math.max(...F.map((f) => f.web));
+      const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), e3 = new THREE.Vector3(), e4 = new THREE.Vector3();
+      // (which way the sheet faces at a place of it)
+      const facingAt = (x: number, y: number) => { const f = new THREE.Vector3().crossVectors(cr.put(x + 0.01, y, e1).sub(cr.put(x - 0.01, y, e2)), cr.put(x, y + 0.01, e3).sub(cr.put(x, y - 0.01, e4))).normalize(); return f.dot(cr.n) < 0 ? f.negate() : f; };
+      const mk = (x: number, y: number, host?: [number, number, number], off = 0) => {
+        const at = cr.put(x, y, new THREE.Vector3());
+        if (off) at.addScaledVector(facingAt(x, y), off);
+        nodes.push({ ...on(cr.dir.clone()), at, late: true, ...(host ? { host } : {}) });
+        return nodes.length - 1;
+      };
+      // (a place of the plan, by how far out it is and at what angle before the crest is bent over)
+      const flatAt = (rho: number, at: number): [number, number] => { const an = at + cr.bend * Math.pow(rho / L, 3); return [rho * Math.cos(an), rho * Math.sin(an)]; };
+      // (where on a ray a place so far out lies: between which two of its junctions, and how far from the first)
+      const onRay = (j: number, rho: number): [number, number, number] => {
+        const f = F[j];
+        let m = 0;
+        while (m + 2 < f.out.length && f.out[m + 1] < rho) m++;
+        return [f.ids[m], f.ids[m + 1], unit((rho - f.out[m]) / Math.max(1e-9, f.out[m + 1] - f.out[m]))];
+      };
+      if (F.length > 1 && reach > 12 * h) {
+        // The sheet between each two rays is hung as a spider hangs hers: threads from the one ray to the other, row
+        // after row, each drawn in toward the root a little more than the last, and the last of them the sheet's free
+        // edge. Where the two rays stand far enough apart, short threads run from row to row between them, in one band
+        // against the gaps of the next. So its holes are cells: small by the root, where the rays are close and the
+        // rows are close, and large toward the edge. Nearer the root than a cell would fit, there is no sheet.
+        const scallop = 0.5, fine = 5 * h, small = fine * coarse, large = 10 * h * coarse;
+        // (a coarse sheet is a few great windows: it starts as near the root as a fine one would, and the threads that close
+        // its windows are bars, nearly as heavy as the ends of the rays they join)
+        const begin = fine * Math.min(coarse, 1.6), barR = coarse > 1 ? R.rib * Math.min(0.95, 0.32 * coarse) : 0;
+        // (and its windows are long ones, as the gaps between the fingers of a hand are: its rows stand further apart than its cells are wide)
+        const stride = 1 + 0.6 * (coarse - 1);
+        // (a junction of a thread laid with the ribs: it is one of a chain, and gives at its joints as a rib does)
+        const chain = (x: number, y: number, host?: [number, number, number]) => { const id = mk(x, y, host); nodes[id].deg = 2; return id; };
+        for (let j = 0; j + 1 < F.length; j++) {
+          const A = F[j], B = F[j + 1], wideAt = (rho: number) => B.at(rho) - A.at(rho), far = Math.min(A.web, B.web);
+          let rin = 0.1 * L;
+          while (rin < far && rin * wideAt(rin) < begin) rin += 0.01 * L;
+          if (rin > far - 2 * begin) continue;
+          const edge = (u: number) => { const m = A.web + (B.web - A.web) * u; return Math.max(rin + begin, m - scallop * Math.sin(Math.PI * u) * Math.min(m * wideAt(m), 0.34 * L)); };
+          const c1 = edge(0.5), part = (rho: number) => unit((rho - rin) / Math.max(1e-9, c1 - rin)), cell = (rho: number) => small + (large - small) * part(rho);
+          // its rows, by how far each stands between the sheet's inner edge and its free one
+          const ts = [0];
+          for (let rho = rin; rho + 1.6 * stride * cell(rho) < c1; ) { rho += stride * cell(rho); ts.push((rho - rin) / (c1 - rin)); }
+          ts.push(1);
+          const last = ts.length - 1;
+          // (how many cells stand side by side in each band between two rows: one fewer in every other band, so that no thread runs on into the next)
+          const cuts: number[][] = [];
+          for (let i = 0; i < last; i++) {
+            const rho = rin + ((c1 - rin) * (ts[i] + ts[i + 1])) / 2, x = (rho * wideAt(rho)) / (1.1 * cell(rho));
+            const n = x < 1.5 ? 1 : Math.max(1, Math.round(x + 0.25) - (i & 1));
+            cuts.push(Array.from({ length: n - 1 }, (_, k) => (k + 1) / n));
+          }
+          // (how wide a bar of it is at a place: a thread where the sheet is open, and wide enough to close on the next where it is not)
+          const wideOf = (rho: number) => { if (poreAll >= 1) return Wt; const shut = 0.55 * cell(rho); return Math.max(Wt, shut + (Wt - shut) * unit(poreAll + (part(rho) - 0.5) * 2 * spread)); };
+          type J = { u: number; id: number; x: number; y: number; rho: number };
+          const bar = (p: J, q: J) => {
+            if (barR > 0) { ribs.push({ a: p.id, b: q.id, r: barR * 0.85, seg: 1, l: -1, q: -1, cut: false }); return; }
+            const w0 = wideOf(p.rho), w1 = wideOf(q.rho);
+            if (w0 <= Wt * 1.06 && w1 <= Wt * 1.06) ribs.push({ a: p.id, b: q.id, r: Wt, whole: true, seg: 1, fine: true, slow: 2, l: -1, q: -1, cut: false });
+            else ribs.push({ a: p.id, b: q.id, r: Math.sqrt(w0 * T), r2: Math.sqrt(w1 * T), f: Math.max(1, w0 / T), f2: Math.max(1, w1 / T), face: facingAt((p.x + q.x) / 2, (p.y + q.y) / 2), whole: true, seg: 1, fine: true, slow: 2, l: -1, q: -1, cut: false });
+          };
+          const rows: J[][] = [];
+          for (let i = 0; i <= last; i++) {
+            const t = ts[i], below = i > 0 ? cuts[i - 1] : [], above = i < last ? cuts[i] : [];
+            const rc = rin + (c1 - rin) * t, arc = rc * wideAt(rc), tall = (c1 - rin) * (i < last ? ts[i + 1] - ts[i] : ts[i] - ts[i - 1]);
+            // (where a thread joins it from the row before, it is drawn toward the root; where one leaves it for the next, toward the edge: so three meet evenly)
+            const pulls: [number, number][] = [[0, 0], ...below.map((u): [number, number] => [u, -0.2 * tall]), ...above.map((u): [number, number] => [u, 0.2 * tall]), [1, 0]];
+            pulls.sort((p, q) => p[0] - q[0]);
+            const kept: [number, number][] = [];
+            for (const p of pulls) {
+              const b = kept[kept.length - 1];
+              if (b && b[0] > 0 && p[0] < 1 && (p[0] - b[0]) * arc < 2.4 * h) { b[0] = (b[0] + p[0]) / 2; b[1] += p[1]; } else kept.push([p[0], p[1]]);
+            }
+            const row: J[] = [];
+            for (let k = 0; k < kept.length; k++) {
+              const [u, pull] = kept[k];
+              if (k > 0) {
+                // (and between its junctions, as many more as keep it a curve)
+                const [u0, pull0] = kept[k - 1], more = Math.max(0, Math.ceil(((u - u0) * arc) / (5 * h)) - 1);
+                for (let m = 1; m <= more; m++) {
+                  const f = m / (more + 1), um = u0 + (u - u0) * f, rho = rin + (edge(um) - rin) * t + pull0 + (pull - pull0) * f, [x, y] = flatAt(rho, A.at(rho) + wideAt(rho) * um);
+                  row.push({ u: um, id: chain(x, y), x, y, rho });
+                }
+              }
+              const rho = rin + (edge(u) - rin) * t + pull, [x, y] = flatAt(rho, A.at(rho) + wideAt(rho) * u);
+              row.push({ u, id: chain(x, y, k === 0 ? onRay(j, rho) : k === kept.length - 1 ? onRay(j + 1, rho) : undefined), x, y, rho });
+            }
+            for (let k = 1; k < row.length; k++) {
+              if (i === 0) ribs.push({ a: row[k - 1].id, b: row[k].id, r: Math.max(1.1 * h, R.rib * 0.32, barR), seg: 1, l: -1, q: -1, cut: false });
+              else if (i === last) {
+                ribs.push({ a: row[k - 1].id, b: row[k].id, r: Math.max(1.2 * h, R.rib * 0.36, barR * 0.8), seg: 1, l: -1, q: -1, cut: false });
+                // (pearls along the free edge, small ones)
+                if (pearled > 0.2 && k + 1 < row.length && k % 2 === 0 && lot(w * 977 + j * 31 + k, 26) <= pearled) bead(row[k].id, Math.max(least, big * 0.3));
+              } else bar(row[k - 1], row[k]);
+            }
+            rows.push(row);
+          }
+          const nearest = (row: J[], u: number) => row.reduce((b, q) => (Math.abs(q.u - u) < Math.abs(b.u - u) ? q : b));
+          for (let i = 0; i < last; i++) for (const u of cuts[i]) bar(nearest(rows[i], u), nearest(rows[i + 1], u));
+          // Where the sheet is whole, or nearly, pearls stand on it in rows, along its own rows: larger toward the free
+          // edge, and the rows as much further apart.
+          // (a frame has no sheet for them to stand on)
+          if (pearled > 0.3 && poreAll < 0.45 && barR === 0) {
+            const most = Math.min(5 * least, big);
+            for (let i = 1, done = -1; i < last; i++) {
+              const rc = rin + (c1 - rin) * ts[i], r = least + (most - least) * Math.pow(ts[i], 1.5), arc = rc * wideAt(rc), n = Math.floor((arc - 2.4 * r) / (2.7 * r));
+              if (rc - done < 2.7 * r || n < 0) continue;
+              done = rc;
+              for (let k = 0; k <= n; k++) {
+                const u = n > 0 ? 0.5 + ((k - n / 2) * 2.7 * r) / arc : 0.5;
+                if (lot(w * 977 + j * 131 + i * 7 + k, 27) > (pearled - 0.3) * 2.2) continue;
+                const rho = rin + (edge(u) - rin) * ts[i], [x, y] = flatAt(rho, A.at(rho) + wideAt(rho) * u);
+                bead(mk(x, y, onRay(u < 0.5 ? j : j + 1, rho), T + 0.4 * r), r);
+              }
+            }
+          }
+        }
+      }
+      // A pearled body's rays each carry a pearl where the sheet ends on them, long as a drop is; and some a smaller one before it.
+      if (pearled) F.forEach((f, j) => {
+        if (lot(w * 977 + j, 25) > pearled) return;
+        const at = f.web > f.own + 0.05 * L ? f.web : 0.62 * f.long, r = Math.max(least, big * (0.5 + 0.25 * lot(w * 977 + j, 30)));
+        if (at <= f.own + 2 * r) return;
+        const drop = (rho: number, r: number) => {
+          const [x0, y0] = flatAt(rho - 0.7 * r, f.at(rho - 0.7 * r)), [x1, y1] = flatAt(rho + 0.7 * r, f.at(rho + 0.7 * r));
+          ribs.push({ a: mk(x0, y0, onRay(j, rho - 0.7 * r)), b: mk(x1, y1, onRay(j, rho + 0.7 * r)), r, whole: true, seg: 1, fine: true, bead: true, l: -1, q: -1, cut: false });
+        };
+        drop(at, r);
+        if (lot(w * 977 + j, 31) < 0.4 * pearled && at - 3.4 * r > f.own) drop(at - 2.6 * r, Math.max(least, 0.6 * r));
+      });
+    });
+    // pearls strung on its threads, as drops stand on a thread: one to every other junction, smaller toward its end
+    if (pearled) strings.forEach((ids, k) => {
+      if (lot(k, 28) > pearled * 1.5) return;
+      for (let m = 3; m < ids.length - 3; m += 2) bead(ids[m], Math.max(1.7 * h, big * 0.62 * (1 - 0.5 * (m / ids.length))));
+    });
+
+    if (R.pearls) {
+      const amount = pearled;
+      const live = nodes.length;
+      // at the points of its spines, and of the fringe at its open end
+      // (the end of a crest's ray or of a hanging thread carries a small one: it is a thread, and a large one would be a club)
+      for (let i = 0; i < live; i++) { const nd = nodes[i]; if (nd.tip && nd.deg > 0 && nlot(i, 21) <= amount * 1.4) bead(i, nd.late ? Math.max(1.3 * h, big * 0.3) : Math.max(least, big * (0.6 + 0.3 * nlot(i, 22)))); }
+      // on its junctions: on the rims of its wide openings first, then on its trunks, then anywhere
+      const rimmed = new Uint8Array(outerNodes), carried = new Uint8Array(outerNodes), stout = new Float32Array(outerNodes);
+      for (let i = 0; i < outerRibs; i++) {
+        const e = ribs[i];
+        if (e.cut) { rimmed[e.a] = 1; rimmed[e.b] = 1; continue; }
+        if (trunk ? trunk[i] : e.r > R.rib * 1.45) { carried[e.a] = 1; carried[e.b] = 1; }
+        // (how thick the bone is at a junction, through the wall: the thickest of the ribs that meet there)
+        const through = e.r / Math.sqrt(e.f ?? R.flat);
+        stout[e.a] = Math.max(stout[e.a], through); stout[e.b] = Math.max(stout[e.b], through);
+      }
+      for (let i = 0; i < outerNodes; i++) {
+        const nd = nodes[i];
+        if (nd.gone || nd.tip || nd.deg < 2 || !next[i].length) continue;
+        const k = nlot(i, 21) / (rimmed[i] ? 3 : carried[i] ? 1.4 : 0.45);
+        if (k > amount) continue;
+        const r = Math.max(least, big * (0.55 + 0.35 * nlot(i, 22)) * (rimmed[i] || carried[i] ? 1 : 0.8));
+        const to = next[i].find((j) => !nodes[j].gone) ?? next[i][0];
+        nodes.push({ ...on(nd.dir.clone(), nd.lift + (0.85 * stout[i] + 0.5 * r) / lifts(shape, nd.dir)), late: true, host: [i, to, 0] });
+        bead(nodes.length - 1, r);
+      }
+      // In rows along its heavier ribs. A row follows a whole run of them, from one place where they part to the next:
+      // small at its ends and large at its middle, and each pearl as far from the last as the two are large.
+      if (amount > 0.25) {
+        const fit = (i: number) => { const e = ribs[i]; return !e.cut && (trunk ? trunk[i] === 1 : e.r > R.rib * 1.45) && !nodes[e.a].gone && !nodes[e.b].gone && !nodes[e.a].tip && !nodes[e.b].tip; };
+        const at: number[][] = nodes.map(() => []);
+        for (let i = 0; i < outerRibs; i++) if (fit(i)) { at[ribs[i].a].push(i); at[ribs[i].b].push(i); }
+        const done = new Uint8Array(outerRibs), runs: [number, boolean][][] = [];
+        const walk = (from: number, first: number) => {
+          const run: [number, boolean][] = [];
+          for (let here = from, i = first; ; ) {
+            done[i] = 1;
+            const fwd = ribs[i].a === here;
+            run.push([i, fwd]);
+            here = fwd ? ribs[i].b : ribs[i].a;
+            if (at[here].length !== 2) break;
+            const nx = at[here][0] === i ? at[here][1] : at[here][0];
+            if (done[nx]) break;
+            i = nx;
+          }
+          runs.push(run);
+        };
+        for (let n = 0; n < outerNodes; n++) if (at[n].length && at[n].length !== 2) for (const i of at[n]) if (!done[i]) walk(n, i);
+        for (let i = 0; i < outerRibs; i++) if (!done[i] && fit(i)) walk(ribs[i].a, i);
+        const tan = new THREE.Vector3(), side = new THREE.Vector3(), d = new THREE.Vector3();
+        for (const run of runs) {
+          const key = run[0][0];
+          if (rlot(key, 23) > (amount - 0.25) * 1.5) continue;
+          const lens = run.map(([i]) => stand(ribs[i].a, pa).distanceTo(stand(ribs[i].b, pb))), total = lens.reduce((x, y) => x + y, 0);
+          const rowsHere = rlot(key, 24) <= (amount - 0.7) * 3 ? 3 : 1;
+          for (let row = 0; row < rowsHere; row++) {
+            const off = row === 0 ? 0 : row === 1 ? 1 : -1, most = big * (row === 0 ? 0.9 : 0.55);
+            for (let sAt = 1.6 * big; sAt < total - 1.6 * big; ) {
+              const r = most * (0.2 + 0.8 * Math.pow(Math.sin((Math.PI * sAt) / total), 1.3));
+              if (r >= least) {
+                let k = 0, left = sAt;
+                while (k + 1 < run.length && left > lens[k]) left -= lens[k++];
+                const [i, fwd] = run[k], e = ribs[i], t = unit(fwd ? left / lens[k] : 1 - left / lens[k]), A = nodes[e.a], B = nodes[e.b];
+                const flat = e.f ?? R.flat, wide = e.r * Math.sqrt(flat), thick = e.r / Math.sqrt(flat);
+                d.copy(A.dir).lerp(B.dir, t).normalize();
+                let lift = liftOn(e.a, e.b, t);
+                if (off) {
+                  // (a row beside the first: on the shoulder of the rib, to one side of it)
+                  tan.copy(B.dir).sub(A.dir).normalize(); side.crossVectors(d, tan).normalize();
+                  const step = Math.max(0.05, shape.place(tan.copy(d).addScaledVector(side, 0.03).normalize(), 1, lift, pa).distanceTo(shape.place(d, 1, lift, pb)) / 0.03);
+                  d.addScaledVector(side, (off * (wide * 0.85 + r * 0.45)) / step).normalize();
+                  lift += (0.3 * r) / lifts(shape, d);
+                } else lift += (0.9 * thick + 0.5 * r) / lifts(shape, d);
+                nodes.push({ ...on(d.clone(), lift), late: true, host: [e.a, e.b, t] });
+                bead(nodes.length - 1, r);
+              }
+              sAt += 2.6 * Math.max(r, least);
+            }
+          }
+        }
+      }
+    }
+  }
 
   // which opening each cell belongs to: its own, or a port's, or the open end's
   const seen = holes ?? outer;
@@ -1413,7 +2334,21 @@ function network(R: Recipe) {
   }
   for (let i = 0; i < group.length; i++) group[i] = find(i);
 
-  return { nodes, ribs: ribs.filter((e) => !e.cut), cells: outer.length, sites: seen, inner, group, ports };
+  const margins = crests.map((cr) => ({ at: cr.rim.flatMap((r) => [r.at.x, r.at.y, r.at.z]), way: cr.rim.flatMap((r) => [r.way.x, r.way.y, r.way.z]), face: [cr.n.x, cr.n.y, cr.n.z] as [number, number, number], long: cr.long }));
+  // what stands off it (see `Wall.stands`): a junction drawn out to a spine is taken as lying on the wall
+  const stood: number[] = [];
+  {
+    const A = new THREE.Vector3(), B = new THREE.Vector3();
+    const lies = (i: number, out: THREE.Vector3) => (nodes[i].at ? out.copy(nodes[i].at!) : shape.place(nodes[i].dir, nodes[i].s, nodes[i].tip ? 0 : nodes[i].lift, out));
+    const needle = (i: number) => nodes[i].tip && nodes[i].deg === 1 && !nodes[i].at;
+    for (const e of ribs) {
+      if (e.cut || e.fine || e.cone || e.a === e.b || needle(e.a) || needle(e.b)) continue;
+      lies(e.a, A); lies(e.b, B);
+      const n = Math.max(1, Math.round(A.distanceTo(B) / 0.04)), counts = nodes[e.a].at || nodes[e.b].at ? 1 : 0.25;
+      for (let k = 0; k < n; k++) { const t = (k + 0.5) / n; stood.push(A.x + (B.x - A.x) * t, A.y + (B.y - A.y) * t, A.z + (B.z - A.z) * t, counts); }
+    }
+  }
+  return { nodes, ribs: ribs.filter((e) => !e.cut), cells: outer.length, sites: seen, inner, group, ports, veiled, margins, stands: new Float32Array(stood) };
 }
 
 function lines(R: Recipe, nodes: Node[], ribs: Rib[]): Line[] {
@@ -1431,10 +2366,18 @@ function lines(R: Recipe, nodes: Node[], ribs: Rib[]): Line[] {
 
   for (const e of ribs) {
     const A = nodes[e.a], B = nodes[e.b];
+    if (e.a === e.b) {
+      // a pearl: a ball, where its junction stands
+      if (A.at) p.copy(A.at); else place(A.dir, A.s, A.lift, p);
+      const r = e.r * (A.at && A.late ? 1 : Math.min(1.3, Math.max(0.55, Math.pow(scale(A.dir), 0.75))));
+      out.push({ n: 2, p: new Float32Array([p.x, p.y, p.z, p.x, p.y, p.z]), nrm: new Float32Array([0, 1, 0, 0, 1, 0]), r: new Float32Array([r, r]), fl: new Float32Array([1, 1]), slab: false, fine: true, bead: true });
+      continue;
+    }
     const m = e.seg ?? (A.tip || B.tip ? SEG + 3 : SEG);
     const needle = (A.tip && A.deg === 1) || (B.tip && B.deg === 1);
-    // (one that leaves the wall runs straight between its two ends)
-    const off = !!(A.at || B.at);
+    // (one that leaves the wall runs straight between its two ends; and a crest's or a thread's is as thick as it was
+    // asked to be, wherever on the body it hangs: the wall's own measure there is nothing to it)
+    const off = !!(A.at || B.at), free = off && !!B.late;
     if (off) {
       if (A.at) pa.copy(A.at); else place(A.dir, A.s, A.lift, pa);
       if (B.at) pb.copy(B.at); else place(B.dir, B.s, B.lift, pb);
@@ -1444,6 +2387,8 @@ function lines(R: Recipe, nodes: Node[], ribs: Rib[]): Line[] {
       p: new Float32Array((m + 1) * 3), nrm: new Float32Array((m + 1) * 3),
       r: new Float32Array(m + 1), fl: new Float32Array(m + 1), slab: !!e.whole && e.f !== undefined,
     };
+    if (e.fine) L.fine = true;
+    if (e.bead) L.bead = true;
     const ra = e.arc ? round(A) : null, rb = e.arc ? round(B) : null;
     for (let i = 0; i <= m; i++) {
       const t = i / m;
@@ -1485,8 +2430,8 @@ function lines(R: Recipe, nodes: Node[], ribs: Rib[]): Line[] {
       // (where a wound body is narrower its ribs are finer, and where it is wider, heavier: though never by as much)
       // (a needle, which stands alone, keeps more of its thickness to its point than a spine drawn up from several ribs: it has to be made)
       const thick = e.r + ((e.r2 ?? e.r) - e.r) * t;
-      L.r[i] = (e.whole ? thick : Math.max(thick * 0.45, thick - give)) * (e.cone ? 1 : 1 - (needle ? 0.66 : 0.92) * drawn) * Math.min(1.3, Math.max(0.55, Math.pow(scale(d), 0.75)));
-      L.fl[i] = e.f ?? (e.l < 0 ? 1 : R.flat + (1 - R.flat) * drawn);
+      L.r[i] = (e.whole ? thick : Math.max(thick * 0.45, thick - give)) * (e.cone ? 1 : 1 - (needle ? 0.66 : 0.92) * drawn) * (free ? 1 : Math.min(1.3, Math.max(0.55, Math.pow(scale(d), 0.75))));
+      L.fl[i] = e.f2 !== undefined && e.f !== undefined ? e.f + (e.f2 - e.f) * t : e.f ?? (e.l < 0 ? 1 : R.flat + (1 - R.flat) * drawn);
     }
     // leaned about its own length: its flat side is turned, so one edge lies on the wall and the other stands off it
     if (e.pitch) {
@@ -1543,9 +2488,12 @@ function rasterise(all: Line[], R: Recipe, spare = 0): Field {
   const S = new Float32Array(sxy * nz);
   let scratch = new Float32Array(1 << 15);
 
-  for (const L of all) {
+  // One rib laid into `scratch`: how far each point of the box it can reach is from it. (`far` is how far off it is still told.)
+  let ax = 0, ay = 0, az = 0, wx = 0, wy = 0, wz = 0;
+  const lay = (L: Line, far: number): boolean => {
     // the box this rib can reach
-    let ax = nx, ay = ny, az = nz, bx = 0, by = 0, bz = 0;
+    let bx = 0, by = 0, bz = 0;
+    ax = nx; ay = ny; az = nz;
     for (let i = 0; i < L.n; i++) {
       const reach = L.r[i] * Math.sqrt(L.fl[i]) + far;
       ax = Math.min(ax, Math.floor((L.p[i * 3] - reach - ox) / h));
@@ -1557,8 +2505,8 @@ function rasterise(all: Line[], R: Recipe, spare = 0): Field {
     }
     ax = Math.max(0, ax); ay = Math.max(0, ay); az = Math.max(0, az);
     bx = Math.min(nx - 1, bx); by = Math.min(ny - 1, by); bz = Math.min(nz - 1, bz);
-    const wx = bx - ax + 1, wy = by - ay + 1, wz = bz - az + 1;
-    if (wx <= 0 || wy <= 0 || wz <= 0) continue;
+    wx = bx - ax + 1; wy = by - ay + 1; wz = bz - az + 1;
+    if (wx <= 0 || wy <= 0 || wz <= 0) return false;
     const size = wx * wy * wz;
     if (scratch.length < size) scratch = new Float32Array(size * 2);
     scratch.fill(1e9, 0, size);
@@ -1611,7 +2559,13 @@ function rasterise(all: Line[], R: Recipe, spare = 0): Field {
         }
       }
     }
+    return true;
+  };
 
+  let fine = false;
+  for (const L of all) {
+    if (L.fine) { fine = true; continue; }
+    if (!lay(L, far)) continue;
     for (let z = 0, k = 0; z < wz; z++) {
       for (let y = 0; y < wy; y++) {
         let g = ax + (y + ay) * nx + (z + az) * sxy;
@@ -1624,6 +2578,26 @@ function rasterise(all: Line[], R: Recipe, spare = 0): Field {
   }
 
   for (let i = 0; i < S.length; i++) S[i] = S[i] > 0 ? Math.min(far, -blend * Math.log(S[i])) : far;
+  // Fine work (see `Rib.fine`), laid over what the ribs have made: each piece is joined to whatever is there by the
+  // least of the two distances, rounded only where they are within half a step of the field of one another. So a
+  // pearl on a rib is a ball standing on it, and the threads of a veil do not fill the holes between them.
+  if (fine) {
+    const kk = 0.45 * h, near = Math.min(far, 3 * h);
+    for (const L of all) {
+      if (!L.fine || !lay(L, near)) continue;
+      for (let z = 0, k = 0; z < wz; z++) {
+        for (let y = 0; y < wy; y++) {
+          let g = ax + (y + ay) * nx + (z + az) * sxy;
+          for (let x = 0; x < wx; x++, k++, g++) {
+            const dist = scratch[k];
+            if (dist >= near) continue;
+            const was = S[g], least = dist < was ? dist : was, gap = Math.abs(dist - was);
+            S[g] = gap > 6 * kk ? least : least - kk * Math.log(1 + Math.exp(-gap / kk));
+          }
+        }
+      }
+    }
+  }
   // Openings (see `Recipe.carve`). Inside one the field is made air, by as much as the point is inside it; so its
   // edge is cut as round as the hollow is, and the skin still closes over what is left.
   for (const c of R.carve ?? []) {
@@ -1655,6 +2629,47 @@ function rasterise(all: Line[], R: Recipe, spare = 0): Field {
   }
   if (cut && spare < h * 64) return rasterise(all, R, spare > 0 ? spare * 2 : h * 4);
   return { data: S, nx, ny, nz, h, ox, oy, oz };
+}
+
+/**
+ * Which of the skin is pearl (see `Recipe.pearls`): 1 on a pearl, 0 on the bone it stands on, and between the two
+ * round its foot. So whatever finishes the bone can finish its pearls otherwise: a drop of ink on porcelain, a pearl on
+ * glass. Nothing, where the body has no pearls.
+ */
+function beaded(all: Line[], pos: Float32Array, h: number): Float32Array | null {
+  const beads = all.filter((L) => L.bead);
+  if (!beads.length) return null;
+  const n = pos.length / 3, out = new Float32Array(n);
+  // the skin's points, sorted into boxes, so that each pearl is held against only the points near it
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < n; i++) { const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  const box = 4 * h, nx = Math.max(1, Math.ceil((x1 - x0) / box) + 1), ny = Math.max(1, Math.ceil((y1 - y0) / box) + 1), nz = Math.max(1, Math.ceil((z1 - z0) / box) + 1);
+  const of = (i: number) => Math.floor((pos[i * 3] - x0) / box) + nx * (Math.floor((pos[i * 3 + 1] - y0) / box) + ny * Math.floor((pos[i * 3 + 2] - z0) / box));
+  const start = new Uint32Array(nx * ny * nz + 1), held = new Uint32Array(n);
+  for (let i = 0; i < n; i++) start[of(i) + 1]++;
+  for (let c = 0; c < nx * ny * nz; c++) start[c + 1] += start[c];
+  const at = start.slice(0, nx * ny * nz);
+  for (let i = 0; i < n; i++) held[at[of(i)]++] = i;
+  const lim = (v: number, m: number) => Math.min(m - 1, Math.max(0, v));
+  for (const L of beads) {
+    const ax = L.p[0], ay = L.p[1], az = L.p[2], ex = L.p[3] - ax, ey = L.p[4] - ay, ez = L.p[5] - az, e2 = ex * ex + ey * ey + ez * ez;
+    const r = Math.max(L.r[0], 0.8 * h), far = r * 1.35 + h;
+    const i0 = lim(Math.floor((Math.min(ax, ax + ex) - far - x0) / box), nx), i1 = lim(Math.floor((Math.max(ax, ax + ex) + far - x0) / box), nx);
+    const j0 = lim(Math.floor((Math.min(ay, ay + ey) - far - y0) / box), ny), j1 = lim(Math.floor((Math.max(ay, ay + ey) + far - y0) / box), ny);
+    const k0 = lim(Math.floor((Math.min(az, az + ez) - far - z0) / box), nz), k1 = lim(Math.floor((Math.max(az, az + ez) + far - z0) / box), nz);
+    for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const c = i + nx * (j + ny * k);
+      for (let m = start[c]; m < start[c + 1]; m++) {
+        const v = held[m], px = pos[v * 3] - ax, py = pos[v * 3 + 1] - ay, pz = pos[v * 3 + 2] - az;
+        const t = e2 > 1e-12 ? Math.min(1, Math.max(0, (px * ex + py * ey + pz * ez) / e2)) : 0;
+        const d = Math.hypot(px - ex * t, py - ey * t, pz - ez * t) - r;
+        // (on it, and for a little way off it: round its foot the one runs into the other)
+        const on = d <= 0.02 * r ? 1 : d >= 0.3 * r ? 0 : 1 - (d - 0.02 * r) / (0.28 * r);
+        if (on > out[v]) out[v] = on;
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -1776,11 +2791,27 @@ function growth(nodes: Node[], ribs: Rib[], all: Line[], position: Float32Array)
     at[e.a].push(i); at[e.b].push(i);
     low[e.a] = Math.min(low[e.a], all[i].p[1]); low[e.b] = Math.min(low[e.b], all[i].p[(all[i].n - 1) * 3 + 1]);
   });
+  // what stands on a rib and not at the end of one (see `Node.host`) is reached from the two ends of that rib
+  let links: [number, number][][] | null = null;
+  if (nodes.some((nd) => nd.host)) {
+    const N = nodes.length, of = new Map<number, number>();
+    ribs.forEach((e, i) => { if (!e.fine && e.a !== e.b) of.set(Math.min(e.a, e.b) * N + Math.max(e.a, e.b), i); });
+    const ls: [number, number][][] = nodes.map(() => []);
+    nodes.forEach((nd, v) => {
+      if (!nd.host) return;
+      const [a, b, t] = nd.host, i = of.get(Math.min(a, b) * N + Math.max(a, b));
+      if (i === undefined) return;
+      const len = far[i][all[i].n - 1];
+      ls[v].push([a, len * t], [b, len * (1 - t)]); ls[a].push([v, len * t]); ls[b].push([v, len * (1 - t)]);
+    });
+    links = ls;
+  }
   // from the lowest junction outward; a part that no rib joins to the rest starts later, from its own lowest
   let most = 0;
   for (;;) {
     let root = -1;
-    for (let i = 0; i < nodes.length; i++) if (reach[i] === Infinity && at[i].length > 0 && (root < 0 || low[i] < low[root])) root = i;
+    for (let i = 0; i < nodes.length; i++) if (reach[i] === Infinity && at[i].length > 0 && !nodes[i].late && (root < 0 || low[i] < low[root])) root = i;
+    if (root < 0) for (let i = 0; i < nodes.length; i++) if (reach[i] === Infinity && at[i].length > 0 && (root < 0 || low[i] < low[root])) root = i;
     if (root < 0) break;
     reach[root] = most * 0.3;
     const open = new Set<number>([root]);
@@ -1789,17 +2820,19 @@ function growth(nodes: Node[], ribs: Rib[], all: Line[], position: Float32Array)
       for (const k of open) if (u < 0 || reach[k] < reach[u]) u = k;
       open.delete(u);
       for (const i of at[u]) {
-        const v = ribs[i].a === u ? ribs[i].b : ribs[i].a, d = reach[u] + far[i][all[i].n - 1];
+        const v = ribs[i].a === u ? ribs[i].b : ribs[i].a, d = reach[u] + far[i][all[i].n - 1] * (ribs[i].slow ?? 1);
         if (d < reach[v]) { reach[v] = d; open.add(v); }
       }
+      if (links) for (const [v, len] of links[u]) { const d = reach[u] + len; if (d < reach[v]) { reach[v] = d; open.add(v); } }
     }
     for (let i = 0; i < nodes.length; i++) if (reach[i] !== Infinity) most = Math.max(most, reach[i]);
   }
   most = Math.max(most, 1e-6);
   // when the growing reaches each point of each rib: from whichever end it comes to first
   const when: Float32Array[] = all.map((L, i) => {
-    const w = new Float32Array(L.n), len = far[i][L.n - 1];
-    for (let k = 0; k < L.n; k++) w[k] = Math.min(reach[ribs[i].a] + far[i][k], reach[ribs[i].b] + len - far[i][k]) / most;
+    const w = new Float32Array(L.n), len = far[i][L.n - 1], slow = ribs[i].slow;
+    if (slow) for (let k = 0; k < L.n; k++) w[k] = Math.min(reach[ribs[i].a] + far[i][k] * slow, reach[ribs[i].b] + (len - far[i][k]) * slow) / most;
+    else for (let k = 0; k < L.n; k++) w[k] = Math.min(reach[ribs[i].a] + far[i][k], reach[ribs[i].b] + len - far[i][k]) / most;
     return w;
   });
   // the points of every rib, kept by where they are, so the nearest to a point of the skin is found without looking at them all
@@ -1864,11 +2897,13 @@ export function growShell(R: Recipe): Shell {
   const grown = growth(net.nodes, net.ribs, all, skin.position);
   geometry.setAttribute('aAxis', new THREE.BufferAttribute(grown.axis, 3));
   geometry.setAttribute('aBorn', new THREE.BufferAttribute(grown.born, 1));
+  const pearl = beaded(all, skin.position, field.h);
+  if (pearl) geometry.setAttribute('aBead', new THREE.BufferAttribute(pearl, 1));
   const t4 = performance.now();
 
   return {
     geometry, field,
-    wall: { sites: net.sites, group: net.group, ports: net.ports, inner: net.inner, depth: R.inner },
+    wall: { sites: net.sites, group: net.group, ports: net.ports, inner: net.inner, depth: R.inner, ...(net.veiled.length ? { veiled: net.veiled } : {}), ...(net.margins.length ? { margins: net.margins } : {}), ...(net.stands.length ? { stands: net.stands } : {}) },
     counts: { cells: net.cells, ribs: net.ribs.length, points: skin.position.length / 3, faces: skin.index.length / 3 },
     ms: { network: t1 - t0, field: t2 - t1, skin: t3 - t2, shade: t4 - t3 },
   };
@@ -1937,5 +2972,32 @@ export const STUDIES: Record<string, Recipe> = {
   'sand dollar': {
     ...BASE, seed: 10, cells: 330, petals: 5, rib: 0.02, flat: 1.7, web: 0.6, grade: 0, reach: 0.13,
     form: { ...FORM, stretch: [1.2, 0.36, 1.2], bump: 0.03, lobes: 5, fold: 0.045, spiral: 0, sole: 0.72 },
+  },
+  // after Montse's four sheets and Mot's membrane studies: what a net may be made of, and what may stand on it
+  // (03, the asymmetric lattice: trunks and fine work, cells of very unlike sizes, nearly but not quite two-sided)
+  veined: {
+    ...BASE, seed: 31, cells: 120, grade: 0.45, mixed: 1.3, rib: 0.024, flat: 1.9, web: 0.6, veined: 0.9, spikes: 0.05, reach: 0.35, steady: true,
+    form: { ...FORM, stretch: [0.9, 1.05, 0.85], bump: 0.08, mirror: 0.75, lop: 0.3 },
+  },
+  // (01, the beaded ridges: rows of beads along its heavier ribs, the largest five times the smallest)
+  beaded: {
+    ...BASE, seed: 11, cells: 110, grade: 0.25, rib: 0.026, flat: 2, web: 0.6, inner: 0.66, spikes: 0.2, reach: 0.4, veined: 1, pearls: 0.9, veil: 0.5, steady: true,
+    form: { ...FORM, stretch: [1, 0.94, 1], bump: 0.09, mirror: 0.8 },
+  },
+  // (04, the layered core: two walls, and its cells closed with pierced sheets set back behind the ribs)
+  veiled: {
+    ...BASE, seed: 17, cells: 90, grade: 0.2, rib: 0.027, flat: 1.9, web: 0.6, inner: 0.66, spikes: 0.06, reach: 0.35, veined: 0.5, veil: 0.65, pore: 0.55, steady: true,
+    form: { ...FORM, stretch: [1, 0.96, 1], bump: 0.08 },
+  },
+  // (the ivory with two lace fans: fans of forking rays with lace between them, threads hanging below)
+  fans: {
+    ...BASE, seed: 12, cells: 44, rib: 0.03, veil: 0.6, pearls: 0.8, strings: 6, crests: 2, crest: 1.3, steady: true,
+    form: { ...FORM, stretch: [0.5, 1.0, 0.6], bump: 0.07, twist: 0.2, mirror: 0.9 },
+  },
+  // (02, the suspended membranes: a slender body with windows, horns at its ends, and four frames to hang sheets from)
+  sheets: {
+    ...BASE, seed: 12, cells: 30, rib: 0.03, flat: 1.2, web: 0.6, veined: 0.7, ports: 3, reach: 0.5, pearls: 0.6, horns: 4,
+    crests: 4, crest: 1.1, fingers: 5, mesh: 3, curl: 0, sheet: 1, pore: 1, steady: true,
+    form: { ...FORM, stretch: [0.42, 1.0, 0.45], bump: 0.07, dimple: -0.3, mirror: 0.9 },
   },
 };

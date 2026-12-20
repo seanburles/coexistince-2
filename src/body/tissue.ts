@@ -13,6 +13,10 @@
 // fluid between the two. Touched, it draws back from the touch, and the drawing back travels
 // through it and passes.
 //
+// A cell that is closed with a veil (see `Wall.veiled`) is not a pore. The skin under one rises
+// as far as the veil, which is set back behind the ribs, and is held there: it has no cap, and
+// nothing rooted in it may leave by that cell.
+//
 // And it has a heart (see pulse.ts). Lying back, each of its bladders swells a little on the beat and sinks again, one
 // after another, from the one behind its first port round to the far side: so the body is never still, and never all
 // of it moving at once. A cap that stands out through a port throbs with it.
@@ -59,8 +63,8 @@ export interface Tissue {
   apex(k: number, out: THREE.Vector3): THREE.Vector3;
   /** the skin as it is just now, for smaller things to ride on */
   skin: Skin;
-  /** points of the skin that keep away from the ports: in the creases between bladders, or on their crowns */
-  spots(where: 'creases' | 'crowns', count: number, seed: number, apart: number): number[];
+  /** points of the skin that keep away from the ports: in the creases between bladders, or on their crowns. With `open`, only points that lie under an open cell of the wall: where a thing may leave the body */
+  spots(where: 'creases' | 'crowns', count: number, seed: number, apart: number, open?: boolean): number[];
   step(dt: number, secs: number): void;
   dispose(): void;
 }
@@ -183,6 +187,19 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
   // (a rib is as thick on a narrow body as on a wide one: so it takes up more of a narrow one)
   const margin = (R.rib * Math.sqrt(R.flat) * 1.6 + 0.006) * form.fine;
   const underside = Math.max(0.72, 1 - ((R.rib / Math.sqrt(R.flat)) * 1.5 + 0.012) * form.fine);
+  // The cells that are closed with a veil, and how high the skin may rise under each: to the veil's own underside at
+  // its middle, where it is set back the furthest (see `Recipe.sag`), less the veil's thickness and a little air; and
+  // less again by as much as the whole body may be swollen (see `swell` in stage.ts), so that swollen it is still under.
+  const roofOf = new Map<number, number>();
+  if (wall.veiled?.length) {
+    const p0 = new THREE.Vector3(), p1 = new THREE.Vector3();
+    for (const c of wall.veiled) {
+      const s = wall.sites[c], lifted = Math.max(0.05, form.place(s, 1, 0.1, p1).distanceTo(form.place(s, 1, 0, p0)) / 0.1);
+      roofOf.set(wall.group[c], Math.min(underside, (1 - ((R.sag ?? 0.055) + 0.022) / lifted / form.radius(s)) / 1.075));
+    }
+  }
+  // (how high each point may rise: to the underside of the ribs, or of a veil)
+  const roofAt = new Float64Array(n).fill(underside), shut = new Uint8Array(n);
   for (let v = 0; v < n; v++) {
     const x = dirs[v * 3], y = dirs[v * 3 + 1], z = dirs[v * 3 + 2];
     let most = 0;
@@ -199,6 +216,8 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
     cap[v] = Math.sqrt(1 - (1 - t) * (1 - t));
     dome[v] = Math.min(wide, 0.36) * cap[v] * (ports.includes(under[v]) ? 1.05 : 0.85);
     lean[v] = dome[v] * (1 - t);
+    const veil = roofOf.get(under[v]);
+    if (veil !== undefined) { shut[v] = 1; roofAt[v] = Math.max(rest[v], veil); cap[v] = dome[v] = lean[v] = 0; }
   }
   // Its heart. The beat starts behind its first port and crosses the body from there. Each bladder takes it whole, as
   // late as its own middle is: its crown rises, and the creases where it meets its neighbours do not, so it is seen
@@ -214,7 +233,7 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
     sacs.forEach((q, i) => { form.put(q, form.radius(q) * lying, p); lateSac[i] = heart.late(p.x, p.y, p.z); });
     lateMid = heart.spread / 2;
     const roof = (R.inner > 0 ? R.inner : underside) - 0.02;
-    for (let v = 0; v < n; v++) rise[v] = Math.max(0, Math.min(0.1 * lying, 0.85 * (roof - rest[v]))) * sac[v];
+    for (let v = 0; v < n; v++) rise[v] = Math.max(0, Math.min(0.1 * lying, 0.85 * ((shut[v] ? Math.min(roof, roofAt[v] - 0.02) : roof) - rest[v]))) * sac[v];
   }
 
   const colour = new Float32Array(n * 3);
@@ -375,14 +394,14 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
       return to.set(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]);
     },
     skin: { pos, normals: () => normal },
-    spots(where, count, seed, apart) {
+    spots(where, count, seed, apart, open = false) {
       // taken in a shuffled order, so they fall in loose clumps and not in rows
       const pick = rng(seed), order = Array.from({ length: n }, (_, i) => i);
       for (let i = n - 1; i > 0; i--) { const j = Math.floor(pick() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
       const got: number[] = [], near = Math.cos(apart);
       for (const v of order) {
         if (got.length >= count) break;
-        if (most[v] > 0.08) continue;
+        if (most[v] > 0.08 || (open && shut[v])) continue;
         if (where === 'creases' ? sac[v] > 0.3 : sac[v] < 0.72) continue;
         const x = dirs[v * 3], y = dirs[v * 3 + 1], z = dirs[v * 3 + 2];
         if (noise3(x * 3.2 + 1, y * 3.2 + 1, z * 3.2 + 1, seed) < 0) continue;
@@ -436,7 +455,7 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
         } else {
           a = sm(0, 0.5, f);
           b = f > 1 ? 1 + (f - 1) * 0.8 : sm(0.35, 1, f);
-          rho = rest[v] + (breath + up) * (1 - a) + a * (underside - rest[v]) + b * dome[v] * (1 + 0.06 * beat);
+          rho = rest[v] + (breath + up) * (1 - a) + a * (roofAt[v] - rest[v]) + b * dome[v] * (1 + 0.06 * beat);
         }
         rho *= 1 - 0.15 * drawn;
         // above the wall a cap spreads wider than the opening it came through

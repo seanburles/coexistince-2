@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { createStage, growBody, type Body, type Inner, type Levels, type Look, type Stage } from '../stage/stage';
-import { creature, hueName, levelsAt, type Creature, type Place, type Weather } from '../model/creature';
+import { creature, hueName, levelsAt, NEWER, type Creature, type Place, type Weather } from '../model/creature';
 import { plain, whole, ARM_OF, ARMS, GROWS, SHAPES, WALLS, type Bind, type Design, type Grow, type Growth, type Nudge, type Push, type Surface } from '../model/design';
 import { ATTRS, CLOCKS, GROWS_BY, GROWTHS, LAYERS, SOURCES, handFor, movedTo, source, stands as standsAt, usual, type Attr, type AttrId, type GrowthKey, type GrowthKind } from '../model/layers';
 import type { ArmKind } from '../body/arms';
@@ -40,7 +40,8 @@ const all = <T extends HTMLElement = HTMLElement>(q: string, root: ParentNode = 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const list = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
-const fresh = () => 1 + Math.floor(Math.random() * 99990);
+// (a new body is numbered from `NEWER` on, so that it may be any of the builds there are now: see creature.ts)
+const fresh = () => NEWER + Math.floor(Math.random() * 899990);
 const query = new URLSearchParams(location.search);
 const host = $('stage');
 
@@ -48,6 +49,8 @@ const host = $('stage');
 // (`?turn=` asks for one body of the place by its number, so the same one can be looked at twice)
 let design: Design = plain(placeOf(query.get('place') ?? '').id, Math.floor(Number(query.get('turn'))) > 0 ? Math.floor(Number(query.get('turn'))) : fresh());
 let shown: Shown | null = null, made: Creature | null = null, body: Body | null = null, kept: Kept | null = null;
+/** the nudges that move nothing on this body, the way each was moved (see `show`) */
+const still = new Set<keyof Nudge>();
 let weather: Weather | null = null, readAt: string | null = null;
 let life: Life = { carries: 'water', needs: ['food', 'charge'], harmed: [], reaches: 'drop', hunts: false };
 const words: Words = { signal: '', action: '', innerName: '', exoskeleton: '', innerBody: '', response: '', encounter: '' };
@@ -277,7 +280,7 @@ const LIFE: Record<Inner, string> = { chambers: 'pressure chambers', strands: 'c
 const ACTS: Record<Inner, string> = { chambers: 'Its chambers press against', strands: 'Its strands carry gel from arm to arm inside', mantle: 'Its mantle sends a wave along its seam inside', core: 'Its core draws in and lets go inside', ferro: 'Its dark fluid stands up in spines inside', none: 'Nothing lives inside' };
 const STUFF: Record<Stuff, string> = { water: 'moisture', food: 'nutrients', charge: 'charge', spores: 'spores' };
 const STUFFS: Stuff[] = ['water', 'food', 'charge', 'spores'];
-const THING: Record<string, string> = { nuclei: 'nuclei', cilia: 'hairs', vines: 'vines', drape: 'threads that hang from its bone', fungus: 'fungi on its bone', suckers: 'cups on its ribs', arms: 'arms' };
+const THING: Record<string, string> = { nuclei: 'nuclei', cilia: 'hairs', vines: 'vines', drape: 'threads that hang from its bone', fungus: 'fungi on its bone', suckers: 'cups on its ribs', arms: 'arms', membranes: 'thin sheets held out past its skeleton' };
 /** how it would meet another, by its kind of body and how it carries itself, where the maker has not said */
 function lifeFor(): Life {
   const inner = shown?.inner ?? 'chambers', t = design.temper;
@@ -309,14 +312,14 @@ function write(every = false) {
   // (its arms are named for the kind they are: tendrils, tentacles with cups, clubs)
   const armed = (e: { arm?: ArmKind }) => (e.arm === 'tentacle' ? 'tentacles with cups along them' : e.arm === 'tendril' ? 'long lit tendrils' : 'clubbed arms');
   const things = [...new Set((s.look.elements ?? []).filter((e) => e.kind !== 'mist').map((e) => (e.kind === 'arms' ? armed(e) : THING[e.kind])))];
-  const tendrils = [...new Set((s.look.elements ?? []).filter((e) => e.kind === 'cilia' || e.kind === 'vines' || e.kind === 'drape' || e.kind === 'arms').map((e) => (e.kind === 'arms' ? ARMS[e.arm ?? 'club'].name.toLowerCase() : e.kind === 'cilia' ? 'hairs' : e.kind === 'vines' ? 'vines' : 'threads')))];
+  const tendrils = [...new Set((s.look.elements ?? []).filter((e) => e.kind === 'cilia' || e.kind === 'vines' || e.kind === 'drape' || e.kind === 'arms' || e.kind === 'membranes').map((e) => (e.kind === 'arms' ? ARMS[e.arm ?? 'club'].name.toLowerCase() : e.kind === 'cilia' ? 'hairs' : e.kind === 'vines' ? 'vines' : e.kind === 'membranes' ? 'sheets' : 'threads')))];
   const says = made?.says ?? '';
   const W: Words = {
     signal: m ? cap(m.world ? m.the : heardOf(mass!, m)) : r ? cap(r.world ? r.the : heardOf(reach!, r)) : `The weather of ${at.name}`,
     action: m?.event ? 'At every earthquake its soft body starts out through its skeleton, and falls back.'
       : m ? `Its soft body swells out through its skeleton as ${m.the} rises, and draws back inside as it falls.`
       : r && !r.event ? `Its ${list(tendrils) || 'tendrils'} reach out as ${r.the} rises, and draw back as it falls.`
-      : `${ACTS[s.inner]} ${says ? says.split(/[:,]/)[0].replace(/^(plated|scaled|banded|hooped|slatted|winged|bladed|pleated|lopsided|wrung)\b.*/, 'its $1 skeleton') : 'a net of bone'}.`,
+      : `${ACTS[s.inner]} ${says ? says.split(/[:,]/)[0].replace(/^(plated|scaled|banded|hooped|slatted|winged|bladed|pleated|lopsided|wrung|veined|beaded|veiled|crested)\b.*/, 'its $1 skeleton').replace(/^hung with sheets\b.*/, 'a skeleton hung with sheets') : 'a net of bone'}.`,
     innerName: LIFE[s.inner].replace(/^a /, ''),
     exoskeleton: `${says ? `${cap(says)}.` : `A net of ${s.recipe.cells} cells${s.recipe.form.lobes ? `, in ${s.recipe.form.lobes} folds` : ''}.`}${s.recipe.needles ? ' Needles stand from it.' : s.recipe.spikes > 0.18 ? ' Many of its junctions are drawn out into spines.' : ''} Its bone is ${bone}. It was made from ${at.name}, ${at.region}.`,
     innerBody: `${cap(LIFE[s.inner])}${hue ? `, ${hue}` : ''}.${things.length ? ` It carries ${list(things)}.` : ''}`,
@@ -610,7 +613,14 @@ function paint() {
     out.textContent = Math.abs(v) < 0.03 ? zero : less && more ? `${v < 0 ? less : more} · ${Math.abs(v).toFixed(2)}` : `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`;
     out.classList.toggle('on', Math.abs(v) >= 0.03);
   };
-  for (const el of all<HTMLInputElement>('[data-nudge]')) two(el, design.nudge[el.dataset.nudge as keyof Nudge] ?? 0, document.querySelector(`[data-out="nudge-${el.dataset.nudge}"]`)!, 'as given');
+  for (const el of all<HTMLInputElement>('[data-nudge]')) {
+    const k = el.dataset.nudge as keyof Nudge, out = document.querySelector(`[data-out="nudge-${k}"]`)!;
+    two(el, design.nudge[k] ?? 0, out, 'as given');
+    // (where nothing on this body moves with it, that way, it says so in place of how far it was moved)
+    const dead = !frozen && still.has(k);
+    if (dead) out.textContent = 'Nothing here to move';
+    el.closest('.slide')!.classList.toggle('deaf', dead);
+  }
   const armed = (design.grow.arms ?? 0) > 0, reach = made?.reach;
   for (const el of all<HTMLInputElement>('[data-grow]')) {
     const k = el.dataset.grow as keyof Grow, v = design.grow[k] ?? 0, out = document.querySelector(`[data-out="grow-${k}"]`)!;
@@ -723,6 +733,16 @@ async function show(how: 'design' | 'kept', sprout: boolean) {
   if (design.frozen) made = null;
   else {
     made = creature(at, design.turn, weather, hand);
+    // A nudge that moves nothing on this body, the way it was moved, says so (see `paint`). The body is made with none
+    // of it and with all of it that way: where those two are one body, nothing between moves it either.
+    still.clear();
+    const bodyOf = (c: Creature) => JSON.stringify([c.recipe, c.inner, c.look, c.scale]);
+    for (const k of Object.keys(design.nudge) as (keyof Nudge)[]) {
+      const v = design.nudge[k] ?? 0;
+      if (Math.abs(v) < 0.03) continue;
+      const with_ = (x: number) => bodyOf(creature(at, design.turn, weather, { ...hand, nudge: { ...design.nudge, [k]: x } }));
+      if (with_(0) === with_(Math.sign(v))) still.add(k);
+    }
     if (how === 'design' || !shown) shown = { recipe: made.recipe, inner: made.inner, look: made.look, scale: made.scale, build: made.build, ...(made.cross ? { cross: made.cross } : {}) };
   }
   if (!shown) return;

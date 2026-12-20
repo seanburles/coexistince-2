@@ -14,6 +14,8 @@ export const form = z.object({
   lop: z.number().optional(), coil: z.number().optional(), coilGrow: z.number().optional(), coilRise: z.number().optional(),
   drum: z.number().optional(), sole: z.number().optional(),
   tube: z.number().optional(), wring: z.number().optional(), swirl: z.number().optional(), even: z.boolean().optional(),
+  // (how nearly its two sides are images of one another)
+  mirror: z.number().optional(),
 });
 
 export const recipe = z.object({
@@ -27,12 +29,18 @@ export const recipe = z.object({
   valves: z.number().optional(), petals: z.number().optional(), septa: z.number().optional(), wings: z.number().optional(), span: z.number().optional(),
   furl: z.number().optional(), steady: z.boolean().optional(),
   thorns: z.number().optional(), thorn: z.number().optional(), stout: z.number().optional(), hook: z.number().optional(),
+  // (what a net may be made of, and what may stand on it: trunks, veils, pearls, crests, threads and horns)
+  veined: z.number().optional(), veil: z.number().optional(), pore: z.number().optional(), sag: z.number().optional(),
+  pearls: z.number().optional(), pearl: z.number().optional(),
+  crests: z.number().optional(), crest: z.number().optional(), fingers: z.number().optional(), sheet: z.number().optional(), mesh: z.number().optional(),
+  curl: z.number().optional(), uneven: z.number().optional(), ruffle: z.number().optional(),
+  strings: z.number().optional(), horns: z.number().optional(), horn: z.number().optional(),
   res: z.number(), form,
 });
 
 /** One of the smaller things that live on a body. */
 export const element = z.object({
-  kind: z.enum(['nuclei', 'cilia', 'fungus', 'vines', 'drape', 'mist', 'suckers', 'arms']),
+  kind: z.enum(['nuclei', 'cilia', 'fungus', 'vines', 'drape', 'mist', 'suckers', 'arms', 'membranes']),
   on: z.enum(['creases', 'crowns', 'nodes', 'core', 'edge', 'sheet', 'shell', 'wall', 'air']),
   colour: z.string(),
   /** a second colour, for the tips of hairs and vines */
@@ -41,6 +49,10 @@ export const element = z.object({
   /** a nucleus's or cap's width, a hair's length, or a vine's thickness, as a part of the body's size */
   size: z.number(),
   thick: z.number().optional(),
+  /** on membranes: the rest length of a sheet's free edge over the span it crosses, how open its film is, and how many rows of beads follow its free edge */
+  slack: z.number().min(1).max(2).optional(),
+  pores: z.number().min(0).max(1).optional(),
+  rows: z.number().int().min(0).max(14).optional(),
   /** on arms: which kind they are; and how far out a thing is at the least, however its reading stands */
   arm: z.enum(['tendril', 'tentacle', 'club']).optional(),
   least: z.number().min(0).max(1).optional(),
@@ -58,7 +70,7 @@ export const element = z.object({
 export const stuff = z.enum(['water', 'food', 'charge', 'spores']);
 
 const around0 = () => z.number().min(-1).max(1).default(0);
-export const bone = z.enum(['raw', 'porcelain', 'coiled', 'pearl', 'chitin', 'glazed', 'gilled', 'reef', 'dotted', 'glass', 'lace', 'web', 'blown', 'foam', 'slime', 'opal', 'gristle', 'roe']);
+export const bone = z.enum(['raw', 'porcelain', 'coiled', 'pearl', 'chitin', 'glazed', 'gilled', 'reef', 'dotted', 'glass', 'lace', 'web', 'blown', 'foam', 'slime', 'opal', 'gristle', 'roe', 'ink', 'milk']);
 
 /** The colours of the inner body, and the smaller things that live on it. */
 export const look = z.object({
@@ -97,7 +109,7 @@ export const design = z.object({
   place: id,
   turn: z.number().int().min(0).max(1e9),
   // (a body kept before a push was offered has none of it)
-  push: z.object({ spiky: unit, lacy: unit, shell: unit, armour: unit, finned: unit, flat: unit, long: unit, twist: unit.default(0), bulbs: unit.default(0), limbs: unit.default(0), thorny: unit.default(0) }),
+  push: z.object({ spiky: unit, lacy: unit, shell: unit, armour: unit, finned: unit, flat: unit, long: unit, twist: unit.default(0), bulbs: unit.default(0), limbs: unit.default(0), thorny: unit.default(0), veined: unit.default(0), veiled: unit.default(0), pearled: unit.default(0), fanned: unit.default(0), horned: unit.default(0), sheeted: unit.default(0) }),
   nudge: z.object({ size: around, folds: around, open: around, thick: around, length: around.optional(), twist: around.optional(), height: around.optional(), width: around.optional(), spines: around.optional(), lean: around.optional(), depth: around.optional() }),
   // readings given to its attributes, the surface of its skeleton, and what grows on it (see layers.ts): a body kept before these has none
   ties: z.array(z.object({ attr: z.enum(['height', 'width', 'thickness', 'spines', 'lean', 'polish', 'clear', 'glass', 'slime', 'wet', 'colour', 'size', 'hue', 'depth']), from: z.string().regex(/^[a-zA-Z]{0,24}$/), much: around })).max(14).default([]),

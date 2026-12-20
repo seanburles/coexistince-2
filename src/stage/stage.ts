@@ -11,10 +11,11 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { LensPass } from './lens';
 import { growShellAside } from '../body/grow';
-import { growTissue, type Tissue } from '../body/tissue';
+import { growTissue, type Skin, type Tissue } from '../body/tissue';
 import { growStrands, type Strands } from '../body/strands';
 import { atRest, growBoils, growCilia, growFungus, growMist, growNuclei, growSuckers, growVines, weave, type Extra, type FungusForm, type Urge } from '../body/elements';
 import { growArms, type ArmKind } from '../body/arms';
+import { growMembranes, type Seat } from '../body/membranes';
 import { SKINS, type Dress, type SkinName } from '../body/skin';
 import { LIGHT, TOUCH, redress, setMode, type Mode } from '../body/light';
 import { quiet, shown as signalled, type Signal } from '../body/signal';
@@ -52,8 +53,12 @@ export type Levels = Partial<Record<By, number>>;
 export type Inner = 'chambers' | 'strands' | 'mantle' | 'core' | 'ferro' | 'none';
 
 export interface Element {
-  kind: 'nuclei' | 'cilia' | 'fungus' | 'vines' | 'drape' | 'mist' | 'suckers' | 'arms';
-  /** what it is rooted in: a part of the inner body, the bone itself, or under the wall */
+  kind: 'nuclei' | 'cilia' | 'fungus' | 'vines' | 'drape' | 'mist' | 'suckers' | 'arms' | 'membranes';
+  /**
+   * What it is rooted in: a part of the inner body, the bone itself, or under the wall. (Membranes on the `wall` are let
+   * out through it wherever it is open. On the `edge` they are hung along the rims of its crests first, and any more
+   * than it has crests are let out through the wall.)
+   */
   on: 'creases' | 'crowns' | 'nodes' | 'core' | 'edge' | 'sheet' | 'shell' | 'wall' | 'air';
   colour: string;
   /** a second colour, for the tips of hairs and vines */
@@ -63,6 +68,14 @@ export interface Element {
   size: number;
   /** how fat a hair is, as a part of its length; how thick an arm is where it leaves the body, as a part of the body's size */
   thick?: number;
+  /**
+   * On membranes (see src/body/membranes.ts): the rest length of a sheet's free edge over the span it crosses (left out,
+   * 1.18); how open its film is, 0 to 1 (left out, 0.6); and how many rows of beads follow its free edge (left out, 4).
+   * `band`, on these, is the colour of those beads: left out, they are pearls.
+   */
+  slack?: number;
+  pores?: number;
+  rows?: number;
   /** on arms: which kind they are (see src/body/arms.ts) */
   arm?: ArmKind;
   /** how far out it is at the least, 0 to 1, however its reading stands: what a maker gave it by hand is never drawn back to nothing */
@@ -201,6 +214,8 @@ export interface Body {
   /** the middle of the body and how far it reaches, in its own space */
   centre: THREE.Vector3;
   radius: number;
+  /** how far it reaches from its middle with what it holds out past its skeleton, its sheets: what a camera must take in. Never less than `radius`, which is its skeleton's alone, and is what it bumps with */
+  span: number;
   /** the place on it a label should point to: its leading port, or where it reaches furthest */
   mark: THREE.Vector3;
   show(part: Part): void;
@@ -208,6 +223,15 @@ export interface Body {
 }
 
 /** A whole body from a recipe: the shell is grown aside, the inner body once the shell is back. */
+/** How much of what the wall says stands off it (see `Wall.stands`) may be in a sheet's way, and the cell still count as clear. */
+const CLEAR = 12;
+/**
+ * How far a sheet opens: it is a fan about the way out of its cell, some 65 degrees to either side at its widest (see
+ * membranes.ts), so a thing is in its way only where it stands higher off the wall than this much of how far to the
+ * side it is (the tangent of 25 degrees).
+ */
+const OPENS = 0.47;
+
 export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Look = {}): Promise<Body> {
   if (LITE && recipe.res > 176) recipe = { ...recipe, res: 176 };
   const shell = await growShellAside(recipe);
@@ -278,10 +302,95 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     }
     return got;
   };
-  // cells a vine must keep out of: the ports and the open end belong to the inner body
-  const size = new Map<number, number>();
+  // cells a vine must keep out of: the ports and the open end belong to the inner body, and a veiled cell is closed
+  const size = new Map<number, number>(), veiled = new Set(shell.wall.veiled ?? []);
   shell.wall.group.forEach((g) => size.set(g, (size.get(g) ?? 0) + 1));
-  const barred = (i: number) => (size.get(shell.wall.group[i]) ?? 1) > 1;
+  const barred = (i: number) => (size.get(shell.wall.group[i]) ?? 1) > 1 || veiled.has(i);
+
+  // Where its membranes may leave it (see membranes.ts): each through the middle of an open cell of the wall, rooted
+  // in the nearest of its soft skin, and turned the way it has most room. A place is the better the less stands in the
+  // space a sheet would open into; and each sheet has a part of the wall to itself, so they stand all round it.
+  // A sheet keeps its cell, and the way it lies, while anything else about the body is changed a little. Four things
+  // see to that.
+  // What stands in its way is measured as for a sheet as long as the body is wide, whatever length is asked: so its
+  // sheets stay where they are as they are made longer.
+  // It is measured on the wall's own account of what stands off it (`Wall.stands`: its fans, horns and threads, and
+  // for a quarter as much its own ribs, without its spines or its fine work), only within the fan a sheet opens into,
+  // and in steps that each double the last: so a spine, a row of pearls, a little more of a fan or a body drawn out a
+  // little moves none of them, and a fan stood where a sheet was does.
+  // Each cell has lots of its own, by its number: so a cell closed with a veil gives up its sheet and no other's.
+  // And the parts of the wall are laid out on its own layout of cells, which is the same whatever shape the body is
+  // drawn into, and each sheet chooses within its own: so what becomes of one sheet's cell moves no other sheet.
+  type Through = Extract<Seat, { root: number }>;
+  const seated = (skin: Skin, count: number, seed: number): Through[] => {
+    const sp = skin.pos, n = sp.length / 3, sites = shell.wall.sites, st = shell.wall.stands ?? new Float32Array(0);
+    // (the cells it may come through: the open ones. Those of a port are the inner body's, and count as two steps fuller than they are)
+    const open = sites.map((_, i) => i).filter((i) => !veiled.has(i));
+    const ways = open.length >= 6 ? open.map((i) => ({ i, w: sites[i], port: barred(i) })) : Array.from({ length: 48 }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / 48, c = Math.sqrt(1 - y * y), a = i * 2.399963; return { i, w: new THREE.Vector3(Math.cos(a) * c, y, Math.sin(a) * c), port: false }; });
+    const at = new THREE.Vector3(), q = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), W = new THREE.Vector3();
+    const far2 = 1.15 ** 2, slab = 0.22;
+    // (clear; and then four steps, each twice as full as the one before)
+    const full = (hits: number) => (hits < CLEAR ? 0 : Math.min(4, 1 + Math.floor(Math.log2(hits / CLEAR))));
+    const found: { w: THREE.Vector3; at: THREE.Vector3; out: THREE.Vector3; side: THREE.Vector3; busy: number; k: number }[] = [];
+    for (const { i, w, port } of ways) {
+      const own = rng(seed + (i + 1) * 7919);
+      form.place(w, 1, recipe.rib * 1.5, at);
+      const out = at.clone().sub(form.place(w, 0.88, 0, q)).normalize();
+      // what stands out past the wall here, within reach
+      const near: number[] = [];
+      for (let v = 0; v < st.length; v += 4) {
+        const x = st[v] - at.x, y = st[v + 1] - at.y, z = st[v + 2] - at.z;
+        const up = x * out.x + y * out.y + z * out.z;
+        if (up > 0.04 && x * x + y * y + z * z < far2) near.push(x, y, z, st[v + 3], up);
+      }
+      // the way it lies: of eight ways about the way out, the first from its own that has least of that near its plane
+      t1.set(0, 1, 0).addScaledVector(out, -out.y);
+      if (t1.lengthSq() < 0.01) t1.set(1, 0, 0).addScaledVector(out, -out.x);
+      t1.normalize(); t2.crossVectors(out, t1);
+      const turn = Math.floor(own() * 8);
+      let side = t1.clone(), busy = Infinity;
+      for (let a = 0; a < 8; a++) {
+        const ang = ((a + turn) % 8) * (Math.PI / 8), S = t1.clone().multiplyScalar(Math.cos(ang)).addScaledVector(t2, Math.sin(ang));
+        W.crossVectors(out, S);
+        let hits = 0;
+        for (let v = 0; v < near.length; v += 5) if (Math.abs(near[v] * W.x + near[v + 1] * W.y + near[v + 2] * W.z) < slab && near[v + 4] > OPENS * Math.abs(near[v] * S.x + near[v + 1] * S.y + near[v + 2] * S.z)) hits += near[v + 3];
+        const c = full(hits);
+        if (c < busy) { busy = c; side = S; }
+      }
+      // (it spreads to one side of that way or the other, by its own chance)
+      if (own() < 0.5) side.negate();
+      found.push({ w, at: at.clone(), out, side, busy: busy + (port ? 2 : 0), k: own() });
+    }
+    // Its parts: as many ways out from the body's middle as there are sheets, set evenly round it (as seeds are in a
+    // seed head) and turned by its own chance; a cell belongs to the way it lies nearest. A sheet leaves by the
+    // clearest cell of its part: of cells as clear as one another, one near the middle of the part before one near
+    // its edge (so two sheets are never side by side), and then by the cell's own lot. Only a part with no open cell
+    // left sends its sheet into another's.
+    const spin = rng(seed + 3), u1 = spin(), u2 = spin() * Math.PI * 2, u3 = spin() * Math.PI * 2;
+    const turned = new THREE.Quaternion(Math.sqrt(1 - u1) * Math.sin(u2), Math.sqrt(1 - u1) * Math.cos(u2), Math.sqrt(u1) * Math.sin(u3), Math.sqrt(u1) * Math.cos(u3));
+    const mids = Array.from({ length: count }, (_, j) => { const y = 1 - (2 * j + 1) / count, c = Math.sqrt(Math.max(0, 1 - y * y)), a = j * 2.399963; return new THREE.Vector3(Math.cos(a) * c, y, Math.sin(a) * c).applyQuaternion(turned); });
+    let room = Math.PI;
+    for (let a = 0; a < count; a++) for (let b = a + 1; b < count; b++) room = Math.min(room, mids[a].angleTo(mids[b]));
+    const got: typeof found = [];
+    for (let j = 0; j < count; j++) {
+      let best: (typeof found)[number] | null = null, least = Infinity;
+      for (const f of found) {
+        if (got.includes(f)) continue;
+        const d = f.w.dot(mids[j]), ang = Math.acos(Math.min(1, Math.max(-1, d)));
+        const ring = ang < 0.25 * room ? 0 : ang < 0.4 * room ? 1 : mids.every((m) => f.w.dot(m) <= d + 1e-9) ? 2 : 9;
+        const rank = (ring === 9 ? 1000 : 0) + f.busy * 100 + ring * 10 + f.k;
+        if (rank < least) { least = rank; best = f; }
+      }
+      if (best) got.push(best);
+    }
+    return got.map((f) => {
+      let root = 0, best = Infinity;
+      for (let v = 0; v < n; v++) { const d = (sp[v * 3] - f.at.x) ** 2 + (sp[v * 3 + 1] - f.at.y) ** 2 + (sp[v * 3 + 2] - f.at.z) ** 2; if (d < best) { best = d; root = v; } }
+      return { root, at: f.at, out: f.out, side: f.side };
+    });
+  };
+  // its membranes: they are held curled by damp air (see `feed`)
+  const sheets: ReturnType<typeof growMembranes>[] = [];
 
   const toMark = new THREE.Vector3(0, 0, 1);
   // the fungi on its bone, as places spores leave from
@@ -294,6 +403,15 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     } else if (e.kind === 'drape') {
       const spots = boneSpots(e.count, seed, e.size * 0.12, true);
       if (spots.length > 0) extra = growCilia({ pos: bonePos, normals: () => boneNor }, spots, hex(e.colour), e.size, seed, { tip: e.tip ? hex(e.tip) : undefined, thick: e.thick ?? 0.03, hang: 1, heart, urge });
+    } else if (e.kind === 'membranes') {
+      const skin = tissue?.skin ?? strands?.skin ?? soft?.skin ?? null;
+      tissue?.step(0, 0);
+      // they are hung along the rims of its crests, where its build has crests (`on: 'edge'`), and any more than those are
+      // let out through the wall. (Fans stood on a net by hand carry none: its sheets keep to the cells they came out of)
+      const vecs = (f: number[]) => { const out: THREE.Vector3[] = []; for (let i = 0; i < f.length; i += 3) out.push(new THREE.Vector3(f[i], f[i + 1], f[i + 2])); return out; };
+      const seats: Seat[] = (e.on === 'edge' ? shell.wall.margins ?? [] : []).filter((m) => m.at.length >= 6).slice(0, e.count).map((m) => ({ rim: vecs(m.at), ways: vecs(m.way), face: new THREE.Vector3(...m.face), deep: 0.17 * m.long }));
+      if (skin && seats.length < e.count) seats.push(...seated(skin, e.count - seats.length, seed));
+      if (seats.length > 0) { const made = growMembranes(skin, seats, seed, { colour: hex(e.colour), tip: hex(e.tip ?? e.colour), length: e.size, slack: e.slack, pores: e.pores, rows: e.rows, bead: e.band ? hex(e.band) : undefined, lite: LITE, heart, urge }); sheets.push(made); extra = made; }
     } else if (e.kind === 'vines') {
       const pick = rng(seed), routes: THREE.Vector3[][] = [];
       const second = shell.wall.depth > 0 ? { cells: shell.wall.inner, depth: shell.wall.depth } : null;
@@ -317,7 +435,8 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       } else if (tissue && (e.on === 'creases' || e.on === 'crowns')) {
         tissue.step(0, 0);
         skin = tissue.skin;
-        spots = tissue.spots(e.on, e.count, seed, e.kind === 'arms' ? 0.34 : e.kind === 'nuclei' || e.kind === 'suckers' ? e.size * 2.4 : e.kind === 'fungus' ? e.size * 0.8 : e.size * (e.bead ? 0.5 : 0.22));
+        // (an arm leaves the body, and so starts under an open cell: a veiled one is closed)
+        spots = tissue.spots(e.on, e.count, seed, e.kind === 'arms' ? 0.34 : e.kind === 'nuclei' || e.kind === 'suckers' ? e.size * 2.4 : e.kind === 'fungus' ? e.size * 0.8 : e.size * (e.bead ? 0.5 : 0.22), e.kind === 'arms');
       } else if (strands && (e.on === 'nodes' || e.on === 'core')) {
         skin = strands.skin;
         spots = strands.spots(e.on, e.count, seed);
@@ -337,12 +456,13 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     if (e.kind === 'fungus' && e.on === 'shell') fruiting[fruiting.length - 1].extra = extra;
     wants.set(extra, e.kind === 'mist' ? extra.grow : e.most !== undefined ? Math.min(1, Math.max(0, e.most)) : 1);
     if (e.by) grows.push({ extra, by: e.by });
-    if (e.kind === 'cilia' || e.kind === 'vines' || e.kind === 'drape' || e.kind === 'arms') tendrils.add(extra);
+    if (e.kind === 'cilia' || e.kind === 'vines' || e.kind === 'drape' || e.kind === 'arms' || e.kind === 'membranes') tendrils.add(extra);
     if (e.least) floor.set(extra, Math.min(1, Math.max(0, e.least)));
     if (e.most !== undefined) ceiling.set(extra, Math.min(1, Math.max(0, e.most)));
     if (e.on === 'shell' || e.on === 'air') onBone.add(extra);
     // what hangs in the air about a clear skeleton is drawn after it, so the skeleton still stands in front of what is behind it
-    if (e.on === 'air') { airy.add(extra); if (clear) extra.mesh.renderOrder = 12; }
+    // (and so is a membrane, which stands outside it)
+    if (e.on === 'air' || e.kind === 'membranes') { airy.add(extra); if (clear) extra.mesh.renderOrder = 12; }
     extras.push(extra);
     group.add(extra.mesh);
     return extra;
@@ -630,8 +750,9 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     recipe, look, group, shell, tissue, strands, soft, extras, mark,
     centre: b.center.clone(),
     radius: b.radius,
+    span: Math.max(b.radius, ...sheets.map((m) => m.far(b.center))),
     feed(levels) {
-      if (levels.damp !== undefined) dampNow = levels.damp;
+      if (levels.damp !== undefined) { dampNow = levels.damp; for (const m of sheets) m.hold = levels.damp; }
       const out = self.reach;
       for (const g of grows) { const at = out !== null && tendrils.has(g.extra) ? undefined : levels[g.by]; if (at !== undefined) { const l = raised(g.extra, at); wants.set(g.extra, l); g.extra.grow = Math.min(1, Math.max(0.05, l * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.92 * gone); } }
       // (its hairs, vines and threads, where they answer to a reading of their own)
@@ -936,7 +1057,7 @@ export function createStage(canvas: HTMLCanvasElement, o: { turn?: boolean; grou
       for (const b of bodies) middle.add(b.group.localToWorld(v.copy(b.centre)));
       middle.divideScalar(bodies.length);
       reach = 0;
-      for (const b of bodies) reach = Math.max(reach, b.group.localToWorld(v.copy(b.centre)).distanceTo(middle) + b.radius);
+      for (const b of bodies) reach = Math.max(reach, b.group.localToWorld(v.copy(b.centre)).distanceTo(middle) + b.span);
       // a wide stage is fitted by its width, a tall one by its height
       const half = THREE.MathUtils.degToRad(camera.fov / 2);
       const narrow = Math.min(half, Math.atan(Math.tan(half) * camera.aspect));
