@@ -9,8 +9,8 @@ place: 'Forest Park, Portland'
 action: 'A plate lifts at its seam, and what is under it shows through the gap.'
 inner: chambers
 innerName: storage chambers
-exoskeleton: 'Not a net but armour: some forty plates, one to a cell, each raised to a boss at its middle, with a seam between it and the next and a tie under every place where three meet. It is one piece all the same.'
-innerBody: 'Bladders pressed together under the plates, violet and rose with a deep blue between, and pale pink beads in the creases where they meet. Green hairs stand on their crowns, threads hang from the bone, and blue brackets stand on it where it is wet.'
+exoskeleton: 'Not a net but armour: some forty plates, one to a cell, each raised to a boss at its middle, with a seam between it and the next and a tie under every place where three meet. It is one piece all the same. Three frames stand from it as the bones of a hand do, two above its middle and one below.'
+innerBody: 'Bladders pressed together under the plates, violet and rose with a deep blue between, and pale pink beads in the creases where they meet. Green hairs stand on their crowns, threads hang from the bone, and blue brackets stand on it where it is wet. Three sheets of the same tissue are hung from the frames on its armour, pleated and pierced, and a fold runs out along each at every beat.'
 response: 'The rain of the last seven days over the park fills its store: a dry week leaves it low and shut to its seams, a wet one full. The store is the work''s own invention, not a measurement.'
 encounter: 'With its store full it lets a drop of itself out through a seam to whatever is short of moisture. In a dry week it has nothing to spare, and keeps shut.'
 carries: water
@@ -33,6 +33,7 @@ look:
     - { kind: drape, on: shell, colour: '#6b9451', tip: '#d4d5a7', count: 225, size: 0.3229, by: damp }
     - { kind: mist, on: air, colour: '#dfe9ee', count: 240, size: 0.085, by: mist }
     - { kind: fungus, on: shell, colour: '#4374de', count: 49, size: 0.1016, form: shelf, by: wet }
+    - { kind: membranes, on: edge, colour: '#cfc4b4', tip: '#f6f0ea', count: 3, size: 1.3, slack: 1.2, pores: 0.6, rows: 5 }
 recipe:
   seed: 8126
   cells: 41
@@ -49,6 +50,13 @@ recipe:
   mixed: 1.2153
   plan: plates
   gap: 0.1088
+  crests: 3
+  crest: 1.1
+  fingers: 5
+  sheet: 1
+  mesh: 3
+  curl: 0
+  pore: 1
   res: 256
   form:
     stretch: [0.9662, 1.2191, 0.9819]

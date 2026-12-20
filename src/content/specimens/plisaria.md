@@ -10,7 +10,7 @@ action: 'A fold opens at its valley, and a bead runs down it.'
 inner: chambers
 innerName: melt chambers
 exoskeleton: 'Pleated, as a fan is: a fat tube wound a little over once round, its wall folded into thirty-seven ridges that are deepest on its outer side, where a slit of light shows down each valley. Its inner side is open, with a lip that runs up over every fold and down into every valley.'
-innerBody: 'Bladders of blue-violet and orchid with dark teal between, lying along the open inner side. Pink beads lie in the creases, yellow hairs on the crowns; blue caps and pale cups stand on the folds.'
+innerBody: 'Bladders of blue-violet and orchid with dark teal between, lying along the open inner side. Pink beads lie in the creases, yellow hairs on the crowns; blue caps and pale cups stand on the folds. Thin sheets of the same tissue are let out through its openings, pleated and pierced, and a fold runs out along each at every beat.'
 response: 'The temperature in the park this hour. At five below what it holds is locked in its folds; by twenty-five it runs freely. The thaw is the work''s own invention.'
 encounter: 'Thawed, it lets a drop of itself out along a fold. Frozen, it holds what it has and will take more.'
 carries: water
@@ -30,6 +30,7 @@ look:
     - { kind: mist, on: air, colour: '#dfe9ee', count: 240, size: 0.085, by: mist }
     - { kind: fungus, on: shell, colour: '#1285b1', count: 76, size: 0.0798, form: cap, by: wet }
     - { kind: suckers, on: shell, colour: '#c8b23a', tip: '#e5cdab', count: 39, size: 0.042 }
+    - { kind: membranes, on: wall, colour: '#c5ccd6', tip: '#f3f5f8', count: 3, size: 0.9, slack: 1.24, pores: 0.25, rows: 4 }
 recipe:
   seed: 12330
   cells: 162

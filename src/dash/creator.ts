@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { createStage, growBody, type Body, type Inner, type Levels, type Look, type Stage } from '../stage/stage';
-import { creature, hueName, levelsAt, NEWER, type Creature, type Place, type Weather } from '../model/creature';
+import { creature, hueName, levelsAt, LEANT, type Creature, type Place, type Weather } from '../model/creature';
 import { plain, whole, ARM_OF, ARMS, GROWS, SHAPES, WALLS, type Bind, type Design, type Grow, type Growth, type Nudge, type Push, type Surface } from '../model/design';
 import { ATTRS, CLOCKS, GROWS_BY, GROWTHS, LAYERS, SOURCES, handFor, movedTo, source, stands as standsAt, usual, type Attr, type AttrId, type GrowthKey, type GrowthKind } from '../model/layers';
 import type { ArmKind } from '../body/arms';
@@ -40,8 +40,9 @@ const all = <T extends HTMLElement = HTMLElement>(q: string, root: ParentNode = 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const list = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
-// (a new body is numbered from `NEWER` on, so that it may be any of the builds there are now: see creature.ts)
-const fresh = () => NEWER + Math.floor(Math.random() * 899990);
+// (a new body is numbered from `LEANT` on, so that it may be any of the builds there are now, and leans as every
+// body made from here on does: see creature.ts)
+const fresh = () => LEANT + Math.floor(Math.random() * 8999990);
 const query = new URLSearchParams(location.search);
 const host = $('stage');
 

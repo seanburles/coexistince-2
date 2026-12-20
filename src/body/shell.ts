@@ -1982,10 +1982,14 @@ function network(R: Recipe) {
   const before = ribs.length;
   if (net && R.septa && R.form.coil) septate(R, shape, nodes, ribs);
   if (net && R.wings) winged(R, run(3), shape, nodes, ribs, outerNodes);
-  const crests = net && R.crests && !shape.flat ? crested(R, steady ? run(5) : rng(R.seed * 31 + 39612), shape, nodes, ribs, outerNodes, im ? mirror : 0) : [];
-  const strings = net && R.strings && !shape.flat ? strung(R, steady ? run(6) : rng(R.seed * 31 + 47531), shape, nodes, ribs, outerNodes) : [];
+  // (fans, threads and horns stand from a junction of the wall: of a net, and of any other wall that has junctions to
+  // stand them on. Plates, scales, bands, blades, hoops and slats all have them. A wall of pleats is one folded sheet
+  // and a tube wound on itself has none free: asked for there, none stands)
+  const bears = !shape.flat;
+  const crests = bears && R.crests ? crested(R, steady ? run(5) : rng(R.seed * 31 + 39612), shape, nodes, ribs, outerNodes, im ? mirror : 0) : [];
+  const strings = bears && R.strings ? strung(R, steady ? run(6) : rng(R.seed * 31 + 47531), shape, nodes, ribs, outerNodes) : [];
   // (its horns are strung with pearls as its threads are)
-  if (net && R.horns && !shape.flat) strings.push(...horned(R, steady ? run(7) : rng(R.seed * 31 + 52391), shape, nodes, ribs, outerNodes, im ? mirror : 0));
+  if (bears && R.horns) strings.push(...horned(R, steady ? run(7) : rng(R.seed * 31 + 52391), shape, nodes, ribs, outerNodes, im ? mirror : 0));
   if (net && R.valves && !shape.flat) valveRibs(R, rand, shape, nodes, ribs, outerRibs);
   if (rays) rayRibs(R, rand, shape, nodes, ribs, outerNodes, outerRibs, rays.slots, rays.first, rays.pores);
   for (let i = before; i < ribs.length; i++) { nodes[ribs[i].a].deg++; nodes[ribs[i].b].deg++; }

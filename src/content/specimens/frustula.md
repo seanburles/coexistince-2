@@ -10,7 +10,7 @@ action: 'The two lids part by a hair along the belt, and close.'
 inner: chambers
 innerName: light chambers
 exoskeleton: 'A pillbox, as a diatom is: two lids and a belt between them. Each lid is a lace of 144 cells laid a golden angle apart, as the seeds of a sunflower are, with thirteen ribs sweeping out from a ring at its middle and twenty-one spines round its shoulder. The second lid is the first turned a golden angle, so the two never line up.'
-innerBody: 'A flat cake of bladders between the lids, magenta and coral with violet between. Peach beads lie in the creases, ringed green hairs stand out at the belt, and violet caps and pale cups stand on the lids.'
+innerBody: 'A flat cake of bladders between the lids, magenta and coral with violet between. Peach beads lie in the creases, ringed green hairs stand out at the belt, and violet caps and pale cups stand on the lids. Small sheets of the same tissue are let out through its wall, pleated and pierced, and a fold runs out along each at every beat.'
 response: 'The length of the day at the park, from sunrise to sunset. In the short days of winter it makes little and keeps it; in the long days it makes more than it can hold. How much it makes is the work''s own invention.'
 encounter: 'In long days it puts out an arm of gel to whatever is short of nutrients. In short days it has room, and is given to.'
 carries: food
@@ -31,6 +31,7 @@ look:
     - { kind: mist, on: air, colour: '#dfe9ee', count: 240, size: 0.085, by: mist }
     - { kind: fungus, on: shell, colour: '#8262d1', count: 63, size: 0.072, form: cap, by: wet }
     - { kind: suckers, on: shell, colour: '#40ce92', tip: '#bedbb7', count: 59, size: 0.0416 }
+    - { kind: membranes, on: wall, colour: '#cfcab8', tip: '#f6f3ea', count: 4, size: 0.6, slack: 1.18, pores: 0.6, rows: 3 }
 recipe:
   seed: 1718
   cells: 119
@@ -46,6 +47,7 @@ recipe:
   mixed: 1.1752
   valves: 144
   order: 0
+  pearls: 0.7
   res: 256
   form:
     stretch: [1.0623, 0.3369, 1.1378]

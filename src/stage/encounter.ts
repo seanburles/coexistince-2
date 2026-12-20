@@ -254,6 +254,11 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
   const wake = growWake(stage, LITE ? 420 : 1100), swimA = swimmer(a, stage, wake), swimB = swimmer(b, stage, wake);
   // the outline of each one's bone; how much water is left between them where they make for; and how long since they last bumped
   const hullA = hullOf(a), hullB = hullOf(b), WATER = 0.1, struck = new THREE.Vector3();
+  // Alone, they keep more water between them than that: enough that they are seen to be two, and are seen to come
+  // together when they meet. A body that stands frames out from its wall is wider than the places above allow for,
+  // which are measured from where it leads; and one that holds sheets out past its bone keeps a little more water
+  // again, since a sheet is soft and lies across whatever is beside it.
+  const ALONE = 0.8 + 0.25 * (Math.max(0, a.span - a.radius) + Math.max(0, b.span - b.radius));
   let knocked = 9;
   /** How far short of clear two places for them are (above 0: bone would be in bone). It leaves the line from the first to the second in `way`. */
   const short = (pa: THREE.Vector3, pb: THREE.Vector3, water: number) => {
@@ -268,6 +273,11 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
 
   const spinA = new THREE.Vector3(0.14, 1, 0.08).normalize(), spinB = new THREE.Vector3(0, 1, 0);
   const q = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), way = new THREE.Vector3();
+  // (and each begins as far from the other as it will rest: so the room is fitted to where they are going to be)
+  {
+    const by = short(homeA, homeB, WATER + ALONE);
+    if (by > 0) { homeA.addScaledVector(way, -by / 2); homeB.addScaledVector(way, by / 2); a.group.position.copy(homeA); b.group.position.copy(homeB); }
+  }
   let answers = 3, felt = false;
   // a hunter's pacing: how long it has been at it, how far it has taken up its place for a hunt, and where that place is
   const prowl = new THREE.Vector3(1, 0, 0), post = new THREE.Vector3(1, 0, 0), side = new THREE.Vector3();
@@ -463,26 +473,37 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
     }
     a.group.position.y += bob * 0.045 * Math.sin(secs * 0.42) * (1 - dock01) + loose * 0.12 * Math.sin(secs * 0.058 + 2);
     b.group.position.y += bob * 0.05 * Math.sin(secs * 0.33 + 1.7) * (1 - dock01) + loose * 0.12 * Math.sin(secs * 0.049 + 5);
-    // what is left of one that was emptied makes no stroke: it hangs, and then goes slowly down and away into the dark
-    // (It stays where it died: nothing takes it home. It settles a little as it hangs.)
-    const huskA = e.phase === 'husk' && e.dying === 0, huskB = e.phase === 'husk' && e.dying === 1;
-    if (huskA || huskB) { const g = (huskA ? a : b).group; g.position.copy(diedAt); g.position.y -= 0.35 * ease(t / HANGS) + 4.4 * sunk; g.position.z -= 1.1 * sunk; }
-    // Bone cannot be inside bone. The places they make for are set apart by whatever is wanting. A hunter gives way to
-    // what it hunts, and what is dead to what is living; otherwise each gives way by half.
-    const yields = huskA ? 1 : huskB || terms.hunts ? 0 : 0.5;
+    // Bone cannot be inside bone. The places they make for are set apart by whatever is wanting: the little water while
+    // they meet, and more alone (ALONE, above). A hunter gives way to what it hunts; otherwise each gives way by half.
+    // (Where one of them has died, these are still the places the two would make for. The one that lives goes to its
+    // own; and at the other, another of the dead one's kind will begin: so nothing is standing where it is to grow.)
     {
+      const by = short(a.group.position, b.group.position, WATER + ALONE * (1 - ease(near01))), part = terms.hunts ? 0 : 0.5;
+      if (by > 0) { a.group.position.addScaledVector(way, -by * part); b.group.position.addScaledVector(way, by * (1 - part)); }
+    }
+    // what is left of one that was emptied makes no stroke: it hangs, and then goes slowly down and away into the dark
+    // (It stays where it died: nothing takes it home, and the water the living keep between them does not move it. It
+    // settles a little as it hangs. Only bone moves it: where the other's place comes against it, it is put clear.)
+    const huskA = e.phase === 'husk' && e.dying === 0, huskB = e.phase === 'husk' && e.dying === 1;
+    // (and so in a bump: what is dead gives way to what is living, a hunter to what it hunts, otherwise each by half)
+    const yields = huskA ? 1 : huskB || terms.hunts ? 0 : 0.5;
+    if (huskA || huskB) {
+      const g = (huskA ? a : b).group;
+      g.position.copy(diedAt); g.position.y -= 0.35 * ease(t / HANGS) + 4.4 * sunk; g.position.z -= 1.1 * sunk;
       const by = short(a.group.position, b.group.position, WATER);
-      if (by > 0) { a.group.position.addScaledVector(way, -by * yields); b.group.position.addScaledVector(way, by * (1 - yields)); }
+      if (by > 0) g.position.addScaledVector(way, huskA ? -by : by);
     }
     // (another of its kind begins where it belongs, not where the last one went)
     if (anew) { (anew === a ? swimA : swimB).pos.copy(anew.group.position); anew = null; }
     // That is where each means to be. It gets there by its own strokes; only joined, or in a gale, or still growing, is it carried.
     {
-      const carried = Math.max(ease(dock01 * 3), swung > 0 ? 1 : 0, a.sprouting || b.sprouting ? 1 : 0);
+      // (each while it is itself still growing: where another of its kind begins beside one that lives, the living one
+      // goes on swimming, and is not drawn along to wherever its place goes)
+      const carried = Math.max(ease(dock01 * 3), swung > 0 ? 1 : 0);
       const busy = e.phase === 'reach' || e.phase === 'contact' || e.phase === 'give' || e.phase === 'answer';
       // (and as it dies its strokes fail)
-      swimA.toward(a.group.position, dt, huskA ? 1 : carried, (1 - 0.4 * a.ail) * (1 - a.dead), !busy);
-      swimB.toward(b.group.position, dt, huskB ? 1 : carried, (terms.hunts ? 1.5 : 1) * (1 - 0.4 * b.ail) * (1 - b.dead), !busy);
+      swimA.toward(a.group.position, dt, huskA || a.sprouting ? 1 : carried, (1 - 0.4 * a.ail) * (1 - a.dead), !busy);
+      swimB.toward(b.group.position, dt, huskB || b.sprouting ? 1 : carried, (terms.hunts ? 1.5 : 1) * (1 - 0.4 * b.ail) * (1 - b.dead), !busy);
       // And where their own strokes have brought them together all the same, they bump: each is put back clear of the
       // other and loses the speed it had toward it; and, going at any pace, each feels it where they met.
       knocked += dt;

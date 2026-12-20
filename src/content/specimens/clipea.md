@@ -10,7 +10,7 @@ action: 'A fringe of short spines combs under its edge, all one way and then bac
 inner: chambers
 innerName: sifting chambers
 exoskeleton: 'A low dome in five like parts, as a sand dollar is: a flower of five petals on its back, each two rows of pores; five slots clean through it between the petals, each with a lip and pillars inside; and a fringe of short spines under its edge. Its back is nearly whole and its sole an open net.'
-innerBody: 'A low cushion of bladders, orange and ochre with wine between, seen through the slots and the sole. Yellow-green beads lie in the creases, ringed blue hairs stand on the crowns, and a fringe of beaded fingers hangs under the edge with pale cups among them.'
+innerBody: 'A low cushion of bladders, orange and ochre with wine between, seen through the slots and the sole. Yellow-green beads lie in the creases, ringed blue hairs stand on the crowns, and a fringe of beaded fingers hangs under the edge with pale cups among them. Small sheets of the same tissue are let out through its wall, pleated and pierced, and a fold runs out along each at every beat.'
 response: 'How high the sea stands at South Beach. At high water it is well covered and feeding; at low water it is all but bare, and holds on to what it has. How much it has sifted is the work''s own invention.'
 encounter: 'Covered and fed, it puts out an arm of gel through a slot. Bare at low water it has room, and takes what it is given.'
 carries: food
@@ -32,6 +32,7 @@ look:
     - { kind: mist, on: air, colour: '#dfe9ee', count: 240, size: 0.085, by: mist }
     - { kind: cilia, on: shell, colour: '#cccf64', tip: '#a8dcde', count: 302, size: 0.1182, thick: 0.06, by: tide, bead: true, ringed: true }
     - { kind: suckers, on: shell, colour: '#03c4ee', tip: '#a8dcde', count: 50, size: 0.0505 }
+    - { kind: membranes, on: wall, colour: '#c9d3cf', tip: '#f3f6f4', count: 5, size: 0.7, slack: 1.2, pores: 0.5, rows: 4 }
 recipe:
   seed: 4976
   cells: 346
@@ -47,6 +48,7 @@ recipe:
   order: 0
   mixed: 0.3494
   petals: 5
+  pearls: 0.6
   res: 256
   form:
     stretch: [1.0764, 0.3979, 1.2345]
