@@ -2454,8 +2454,11 @@ function lines(R: Recipe, nodes: Node[], ribs: Rib[]): Line[] {
   return out;
 }
 
-/** The field of distances. Each rib is laid in whole, then ribs are blended where they meet. */
-function rasterise(all: Line[], R: Recipe, spare = 0): Field {
+/**
+ * The field of distances. Each rib is laid in whole, then ribs are blended where they meet. Where more is to be laid
+ * into it afterwards (see `growSolid`), `room` is the box that must be held for that: x0, y0, z0, x1, y1, z1.
+ */
+function rasterise(all: Line[], R: Recipe, spare = 0, room?: ArrayLike<number>): Field {
   // (armour is not webbed where its pieces come near one another: a seam stays a seam)
   const blend = Math.max(1e-4, Math.min(R.web, R.plan === 'plates' ? 0.16 : R.plan === 'bands' || R.plan === 'blades' ? 0.3 : R.plan === 'pleats' ? 0.25 : R.plan === 'scales' ? 0.4 : 9) * R.rib);
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
@@ -2482,6 +2485,13 @@ function rasterise(all: Line[], R: Recipe, spare = 0): Field {
       ly = Math.max(ly, y0 - pad - (L.p[i * 3 + 1] - out)); hy = Math.max(hy, L.p[i * 3 + 1] + out - (y1 + pad));
       lz = Math.max(lz, z0 - pad - (L.p[i * 3 + 2] - out)); hz = Math.max(hz, L.p[i * 3 + 2] + out - (z1 + pad));
     }
+  }
+  // (room for what is laid in afterwards is found the same way: by whole steps, so the bone is sampled where it always is)
+  if (room) {
+    const out = far + h * 4 + spare;
+    lx = Math.max(lx, x0 - pad - (room[0] - out)); hx = Math.max(hx, room[3] + out - (x1 + pad));
+    ly = Math.max(ly, y0 - pad - (room[1] - out)); hy = Math.max(hy, room[4] + out - (y1 + pad));
+    lz = Math.max(lz, z0 - pad - (room[2] - out)); hz = Math.max(hz, room[5] + out - (z1 + pad));
   }
   const more = (by: number) => Math.ceil(by / h - 1e-9);
   const ox = x0 - pad - more(lx) * h, oy = y0 - pad - more(ly) * h, oz = z0 - pad - more(lz) * h;
@@ -2631,7 +2641,7 @@ function rasterise(all: Line[], R: Recipe, spare = 0): Field {
       else if (S[row] <= 0 || S[row + nx - 1] <= 0) cut = true;
     }
   }
-  if (cut && spare < h * 64) return rasterise(all, R, spare > 0 ? spare * 2 : h * 4);
+  if (cut && spare < h * 64) return rasterise(all, R, spare > 0 ? spare * 2 : h * 4, room);
   return { data: S, nx, ny, nz, h, ox, oy, oz };
 }
 
@@ -2911,6 +2921,20 @@ export function growShell(R: Recipe): Shell {
     counts: { cells: net.cells, ribs: net.ribs.length, points: skin.position.length / 3, faces: skin.index.length / 3 },
     ms: { network: t1 - t0, field: t2 - t1, skin: t3 - t2, shade: t4 - t3 },
   };
+}
+
+/**
+ * A skeleton with something more made one piece with it: for a print, the sheets it holds (see src/export/sheets.ts).
+ * `room` is the box that is to be held besides the bone (x0, y0, z0, x1, y1, z1), and `lay` puts the rest into the
+ * field once the bone is in it. The bone is sampled exactly where it is sampled alone, so it is the same bone; and one
+ * skin is drawn over the two, so what touches is one piece. Only the skin comes back, and how fine the field was.
+ */
+export function growSolid(R: Recipe, room: ArrayLike<number>, lay: (F: Field) => void): { position: Float32Array; index: Uint32Array; h: number } {
+  const net = network(R), field = rasterise(lines(R, net.nodes, net.ribs), R, 0, room);
+  lay(field);
+  const raw = surfaceNets(field.data, field.nx, field.ny, field.nz, field.h, field.ox, field.oy, field.oz), skin = whole(raw.position, raw.index);
+  relax(skin.position, skin.index, 3);
+  return { position: skin.position, index: skin.index, h: field.h };
 }
 
 const FORM: Form = { stretch: [1, 1, 1], lobes: 0, fold: 0, bump: 0.06, taper: 0, twist: 0, bend: 0, open: 0 };

@@ -58,7 +58,8 @@ into the working folder for you to commit. Nothing needs setting up to try it.
 | `src/stage/attune.ts` | What sound does to a body's health: a beat its heart falls in step with, a note that goes with its own, and noise that wears it down |
 | `src/body/signal.ts` | Colour that changes while you watch, as a squid's does: three sizes of colour spot and a sheen under them, and what is done with them (darkening, blanching, passing clouds, a warning face, flicker). Every soft material draws it, through `lit` |
 | `src/visitor/`, `src/stage/visitor.ts` | The visitor in front of the screen, read by a camera on their own device and kept as a few numbers (`state.ts`); and what a body does about them (see The visitor, below) |
-| `src/export/stl.ts` | The skeleton as a file for a printer, and the check that it is one closed piece |
+| `src/export/stl.ts` | What is printed, as a file for a printer, and the check that it is one closed piece |
+| `src/export/sheets.ts` | A body's sheets made solid and laid into the field its skeleton's skin is drawn over, so that frame and sheet print as one piece |
 | `src/content/` | The named bodies and the About text, as files |
 | `src/data/places.json` | The twenty-one places, with a year of climate and their ground. Written by the scripts |
 | `scripts/` | `climate.mjs` (the year, from the Open-Meteo archive) then `land.mjs` (tree cover and greenness from NASA MODIS, height from the Copernicus model). Run by hand when places change; either takes the ids of the places to read (`node scripts/climate.mjs mcmurdo`) and leaves the rest as they are on file. `maker.mjs` names a maker who may sign in. `visitor.mjs` runs by itself before `dev` and `build` |
@@ -294,10 +295,29 @@ history) and leaves the body in the dashboard. A specimen from before the dashbo
 opened and its words, meeting and readings changed; its skeleton is kept as it was unless a new
 one is grown in its place.
 
-**Printing.** *Download STL* gives the skeleton alone, in millimetres, standing on the bed,
-its longest side as long as asked. Beside it the page says whether it is one piece and closed,
+**Printing.** *Download STL* gives the skeleton in millimetres, standing on the bed, its
+longest side as long as asked. Beside it the page says whether it is one piece and closed,
 how large and how much material, and warns where its ribs would be under a millimetre thick.
 A body whose skeleton is not one closed piece cannot be published.
+
+Where its frames hold sheets, they are printed with it, unless *Skeleton alone* is chosen
+(`src/export/sheets.ts`). A sheet is soft and is drawn as a film with no thickness, and a printer
+can hold neither: so each is laid into the same field the bone's skin is drawn over, open, as it
+rests between beats in still water, and two and a half steps of that field thick, which is about
+0.6 to 1.2 mm on a print 120 mm long. It keeps its pleats, its ribs to the end of their curls (made
+as thick as the sheet, since each is a long thread held at one end), and the larger of its pearls.
+Its pores are cut through wherever one is wide enough to stay open and leaves enough standing
+round it; the finer ones are left closed, and the page says how many of each and how narrow the
+narrowest is. A sheet's ribs run on from the ends of the frame's rays, so one skin closes over
+both and the print is one piece. The field is only made larger, by whole steps, so the bone in it
+is drawn exactly as it is alone and differs only where a sheet joins it. The longest side is then measured over bone and sheets together, so
+at the same number the bone comes out smaller than it does alone, and its ribs finer. The work
+is done aside, in a worker, and only while the Print panel is on the screen.
+
+A sheet that leaves through the wall is not printed. The soft body holds it and no bone does:
+printed, it would fall away. The page says so of any body that has one. How thick a sheet is made,
+the least pore that is cut and the least left standing between two are first guesses, set at the
+top of `src/export/sheets.ts`; none has been tried on a printer.
 
 Every skeleton is made with clear space round it. Its skin is drawn over a field of distances
 (`rasterise` in `src/body/shell.ts`), and where bone reached the edge of that field the skin was

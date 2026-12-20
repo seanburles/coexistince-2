@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import { createStage, growBody, type Body, type Inner, type Levels, type Look, type Stage } from '../stage/stage';
+import { growSolidAside, type Print } from '../body/grow';
 import { creature, hueName, levelsAt, LEANT, type Creature, type Place, type Weather } from '../model/creature';
 import { plain, whole, ARM_OF, ARMS, GROWS, SHAPES, WALLS, type Bind, type Design, type Grow, type Growth, type Nudge, type Push, type Surface } from '../model/design';
 import { ATTRS, CLOCKS, GROWS_BY, GROWTHS, LAYERS, SOURCES, handFor, movedTo, source, stands as standsAt, usual, type Attr, type AttrId, type GrowthKey, type GrowthKind } from '../model/layers';
@@ -60,6 +61,13 @@ const own = new Set<string>();
 let dirty = false, asked = 0, mm = 120, levels: Levels = {}, wait = 3, faced = false;
 /** what the last look over its skeleton found: one closed piece, or not. Null while it has not been looked over */
 let printable: boolean | null = null;
+/** whether the sheets its frames hold are printed with it, where it holds any: the maker's choice, kept from one body to the next */
+let withSheets = true;
+/** each body's skeleton with its sheets laid into it, once that has been made (and being made); and what Download gives just now */
+const prints = new WeakMap<Body, Print | null>(), making = new WeakMap<Body, Promise<Print | null>>();
+let printing: { geometry: THREE.BufferGeometry; sheets: boolean } | null = null;
+/** whether the print panel is on the screen, and whether a body is waiting for it to be: sheets are laid into a skeleton only while it is looked at */
+let printSeen = false, printWaits = false;
 
 // --- the page says what it has done ---
 let hide = 0;
@@ -700,28 +708,75 @@ function paint() {
   status();
 }
 
-/** look the skeleton over as a printer would, and say what was found */
+/**
+ * Look what is to be printed over as a printer would, and say what was found. That is the skeleton; and with it, where
+ * its frames hold sheets and the maker wants them, those sheets, laid into it as one piece (see src/export/sheets.ts).
+ */
 function printCheck() {
-  const ul = $('check');
+  const ul = $('check'), what = $('printwhat');
+  const li = (text: string, kind = '') => Object.assign(document.createElement('li'), { className: kind, textContent: text });
   $<HTMLButtonElement>('stl').disabled = true;
-  printable = null;
-  if (!body || !shown) { ul.replaceChildren(); return; }
-  ul.replaceChildren(Object.assign(document.createElement('li'), { className: 'plain', textContent: 'Looking it over…' }));
+  printable = null; printing = null; printWaits = false;
+  if (!body || !shown) { ul.replaceChildren(); what.hidden = true; return; }
+  ul.replaceChildren(li('Looking it over…', 'plain'));
   const mine = body;
-  setTimeout(() => {
+  setTimeout(async () => {
     if (body !== mine || !shown) return;
-    const r = inspect(mine.shell.geometry, mm), rib = 2 * shown.recipe.rib * r.scale;
-    const li = (text: string, kind = '') => Object.assign(document.createElement('li'), { className: kind, textContent: text });
-    ul.replaceChildren(
+    // (whether it may be published is asked of its skeleton alone)
+    const bone = inspect(mine.shell.geometry, mm);
+    printable = bone.sound;
+    const laid = mine.laid(), hung = laid.filter((s) => s.hung).length, loose = laid.length - hung, both = hung > 0 && withSheets;
+    what.hidden = hung === 0;
+    for (const b of all('[data-print]')) b.setAttribute('aria-pressed', String((b.dataset.print === 'sheets') === withSheets));
+    $('printsays').textContent = both
+      ? `The skeleton is printed, and the ${hung === 1 ? 'sheet its frame holds: laid open as it rests' : 'sheets its frames hold: laid open as they rest'}, given a thickness a printer can hold, and one piece with the bone. What lives inside it is soft, and is not in the file.`
+      : hung > 0 ? 'Only the skeleton is printed: it is one piece. Its sheets and what lives in it are soft, and are not in the file.'
+      : 'Only the skeleton is printed: it is one piece. What lives in it is soft, and is not in the file.';
+    let r = bone, print: Print | null = null;
+    if (both) {
+      if (!prints.has(mine)) {
+        // (it is some seconds' work, and is not done for a panel that is not being looked at)
+        if (!printSeen) { printWaits = true; return; }
+        ul.replaceChildren(li(`Laying its ${hung === 1 ? 'sheet' : `${hung} sheets`} into the skeleton…`, 'plain'));
+        let job = making.get(mine);
+        if (!job) making.set(mine, (job = growSolidAside(mine.recipe, laid)));
+        try { prints.set(mine, await job); } catch (e) {
+          making.delete(mine);
+          // (given up for a later body's: nothing to say)
+          if (body !== mine || (e as Error).message === 'given up') return;
+          console.error(e);
+          ul.replaceChildren(li('Its sheets could not be laid into the skeleton. Choose the skeleton alone to print that.', 'bad'));
+          return;
+        }
+        // (and the body, its size or the choice may have been changed while it was made: then this is looked over again)
+        if (body !== mine || !shown) return;
+        printCheck();
+        return;
+      }
+      print = prints.get(mine) ?? null;
+      // (it was looked over where it was made, as it would stand 100 mm long: its sizes go as its longest side, its material as the cube of that)
+      if (print) { const k = mm / 100, p = print.report; r = { ...p, size: [p.size[0] * k, p.size[1] * k, p.size[2] * k], volume: p.volume * k ** 3, scale: p.scale * k }; }
+    }
+    const rib = 2 * shown.recipe.rib * r.scale, lines = [
       li(r.pieces === 1 ? 'One piece' : `${r.pieces} pieces: parts of it would fall away`, r.pieces === 1 ? '' : 'bad'),
       li(r.open === 0 ? 'Closed all over: a slicer will take it as a solid' : `Not closed: its surface is cut open along ${r.open} edge${r.open === 1 ? '' : 's'}`, r.open === 0 ? '' : 'bad'),
       li(`${r.size.map((x) => x.toFixed(0)).join(' × ')} mm · ${r.volume.toFixed(1)} cm³ of material · ${Math.round(r.triangles / 1000)}k triangles`, 'plain'),
       li(`Its ribs are about ${rib.toFixed(1)} mm thick at this size${rib < 1 ? ': under a millimetre. Print it larger, or make its ribs heavier' : ''}`, rib < 1 ? 'bad' : 'plain'),
-      ...(r.crowded > 0 ? [li(`In ${r.crowded} places two walls meet along an edge. Slicers usually mend these themselves; if yours complains, use its repair`, 'plain')] : []),
-    );
-    printable = r.sound;
+    ];
+    if (print) {
+      const one = print.solid.sheets === 1, thick = print.solid.thick * r.scale, wide = (print.solid.pore * r.scale).toFixed(1), { pores, shut, blind } = print.solid;
+      // (why the pores that are not cut are not: most are too fine; a few would open on a fold of the sheet lying close behind them)
+      const why = blind === 0 ? 'are too fine for the file' : blind === shut ? 'would open on a fold of the sheet' : 'are too fine for the file, or would open on a fold of the sheet';
+      lines.push(li(`Its ${one ? 'sheet is' : `${print.solid.sheets} sheets are`} about ${thick.toFixed(1)} mm thick at this size, and so are the curled ends of ${one ? 'its' : 'their'} ribs${thick < 0.6 ? ': thin for most printers. Print it larger' : ''}`, thick < 0.6 ? 'bad' : 'plain'));
+      if (pores + shut > 0) lines.push(li(pores === 0 ? `${one ? 'Its' : 'Their'} pores ${why}, and are left closed`
+        : `${shut === 0 ? `All ${pores} of ${one ? 'its' : 'their'} pores` : `${pores} of ${one ? 'its' : 'their'} ${pores + shut} pores`} are cut through, the narrowest ${wide} mm wide${shut === 0 ? '' : `. The rest ${why}, and are left closed`}`, 'plain'));
+    }
+    if (loose > 0 && (both || hung === 0)) lines.push(li(`${loose === 1 ? (hung ? 'One more sheet leaves' : 'Its sheet leaves') : hung ? `${loose} more sheets leave` : `Its ${loose} sheets leave`} through its wall, held by its soft body and by no bone. Printed, ${loose === 1 ? 'it would fall away: it is' : 'they would fall away: they are'} not in the file`, 'plain'));
+    if (r.crowded > 0) lines.push(li(`In ${r.crowded} places two walls meet along an edge. Slicers usually mend these themselves; if yours complains, use its repair`, 'plain'));
+    ul.replaceChildren(...lines);
+    printing = { geometry: print ? print.geometry : mine.shell.geometry, sheets: !!print };
     $<HTMLButtonElement>('stl').disabled = false;
-    Object.assign(window, { __print: r });
+    Object.assign(window, { __print: r, __printed: { sheets: print ? print.solid.sheets : 0, hung, loose, pores: print?.solid.pores ?? 0, shut: print?.solid.shut ?? 0 } });
   }, 60);
 }
 
@@ -870,11 +925,15 @@ $('rewrite').addEventListener('click', () => { write(true); touch(); tell('Writt
 $('name').addEventListener('input', touch);
 $('mm').addEventListener('change', (e) => { mm = clamp(Number((e.target as HTMLInputElement).value) || 120, 20, 400); (e.target as HTMLInputElement).value = String(mm); printCheck(); });
 $('stl').addEventListener('click', () => {
-  if (!body) return;
+  if (!body || !printing) return;
   const name = ($<HTMLInputElement>('name').value.trim() || 'skeleton').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'skeleton';
-  download(toSTL(body.shell.geometry, mm, `COEXISTENCE ${name}, units: mm`), `${name}-${mm}mm.stl`, 'model/stl');
-  tell(`${name}-${mm}mm.stl is in your downloads.`);
+  const file = `${name}${printing.sheets ? '-with-sheets' : ''}-${mm}mm.stl`;
+  download(toSTL(printing.geometry, mm, `COEXISTENCE ${name}, units: mm`), file, 'model/stl');
+  tell(`${file} is in your downloads.`);
 });
+for (const b of all('[data-print]')) b.addEventListener('click', () => { withSheets = b.dataset.print === 'sheets'; printCheck(); });
+// (the print panel coming onto the screen: a body whose sheets were waiting for that has them laid in now)
+new IntersectionObserver((seen) => { printSeen = seen[seen.length - 1].isIntersecting; if (printSeen && printWaits) printCheck(); }).observe(document.querySelector('.group.print')!);
 const pause = $('pause');
 pause.addEventListener('click', () => {
   if (!stage) return;

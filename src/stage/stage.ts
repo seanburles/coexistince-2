@@ -15,7 +15,7 @@ import { growTissue, type Skin, type Tissue } from '../body/tissue';
 import { growStrands, type Strands } from '../body/strands';
 import { atRest, growBoils, growCilia, growFungus, growMist, growNuclei, growSuckers, growVines, weave, type Extra, type FungusForm, type Urge } from '../body/elements';
 import { growArms, type ArmKind } from '../body/arms';
-import { growMembranes, type Seat } from '../body/membranes';
+import { growMembranes, type Laid, type Seat } from '../body/membranes';
 import { SKINS, type Dress, type SkinName } from '../body/skin';
 import { LIGHT, TOUCH, redress, setMode, type Mode } from '../body/light';
 import { quiet, shown as signalled, type Signal } from '../body/signal';
@@ -216,6 +216,8 @@ export interface Body {
   radius: number;
   /** how far it reaches from its middle with what it holds out past its skeleton, its sheets: what a camera must take in. Never less than `radius`, which is its skeleton's alone, and is what it bumps with */
   span: number;
+  /** its sheets as they lie open and at rest, in its own space: what a print of them is made from (see src/export/sheets.ts). None, where it holds none */
+  laid(): Laid[];
   /** the place on it a label should point to: its leading port, or where it reaches furthest */
   mark: THREE.Vector3;
   show(part: Part): void;
@@ -751,6 +753,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     centre: b.center.clone(),
     radius: b.radius,
     span: Math.max(b.radius, ...sheets.map((m) => m.far(b.center))),
+    laid: () => sheets.flatMap((m) => m.laid()),
     feed(levels) {
       if (levels.damp !== undefined) { dampNow = levels.damp; for (const m of sheets) m.hold = levels.damp; }
       const out = self.reach;

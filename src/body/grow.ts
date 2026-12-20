@@ -2,6 +2,9 @@
 
 import * as THREE from 'three';
 import type { Recipe, Shell } from './shell';
+import type { Laid } from './membranes';
+import type { Solid } from '../export/sheets';
+import type { Report } from '../export/stl';
 
 interface Grown {
   id: number;
@@ -49,5 +52,41 @@ export function growShellAside(recipe: Recipe): Promise<Shell> {
     const id = ++asked;
     waiting.set(id, { done, fail });
     aside().postMessage({ id, recipe });
+  });
+}
+
+/** A skeleton with its sheets made one piece with it, as a printer is given it (see src/export/sheets.ts). */
+export interface Print {
+  geometry: THREE.BufferGeometry;
+  solid: Solid;
+  /** what a printer would find in it, as it would stand with its longest side 100 mm: sizes go as that side does, and material as its cube */
+  report: Report & { scale: number };
+}
+
+// It is made by a worker of its own, so a body that is being grown never waits behind one; and there is only ever
+// one being made: asking for another gives the first up, since it is for a body that is no longer shown.
+let solidWorker: Worker | null = null;
+let solidAsked = 0;
+let solidWaiting: { id: number; fail: (e: unknown) => void } | null = null;
+
+/** Null where no sheet of the body hangs from bone. A job given up for a later one fails with 'given up'. */
+export function growSolidAside(recipe: Recipe, laid: Laid[]): Promise<Print | null> {
+  if (solidWaiting) { solidWorker?.terminate(); solidWorker = null; solidWaiting.fail(new Error('given up')); solidWaiting = null; }
+  return new Promise((done, fail) => {
+    const id = ++solidAsked, w = (solidWorker ??= new Worker(new URL('./grow.worker.ts', import.meta.url), { type: 'module' }));
+    solidWaiting = { id, fail };
+    w.onmessage = (e: MessageEvent<{ id: number; solid: Solid | null; report: (Report & { scale: number }) | null; error?: string }>) => {
+      const m = e.data;
+      if (m.id !== id) return;
+      solidWaiting = null;
+      if (m.error) { fail(new Error(m.error)); return; }
+      if (!m.solid || !m.report) { done(null); return; }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(m.solid.position, 3));
+      geometry.setIndex(new THREE.BufferAttribute(m.solid.index, 1));
+      done({ geometry, solid: m.solid, report: m.report });
+    };
+    w.onerror = (e) => { if (solidWaiting?.id === id) solidWaiting = null; solidWorker?.terminate(); solidWorker = null; fail(e); };
+    w.postMessage({ id, recipe, laid });
   });
 }

@@ -1,8 +1,22 @@
 // Shells are grown aside, off the page's own thread, so nothing on the page waits for one.
 
+import type * as THREE from 'three';
 import { growShell, type Recipe } from './shell';
+import type { Laid } from './membranes';
+import { solidOf } from '../export/sheets';
+import { inspect } from '../export/stl';
 
-self.onmessage = (e: MessageEvent<{ id: number; recipe: Recipe }>) => {
+self.onmessage = (e: MessageEvent<{ id: number; recipe: Recipe; laid?: Laid[] }>) => {
+  // A skeleton with the sheets its frames hold, for a print (see src/export/sheets.ts): made here, and looked over
+  // here as a printer would, as it would stand with its longest side 100 mm. Nothing on the page waits for either.
+  if (e.data.laid) {
+    try {
+      const solid = solidOf(e.data.recipe, e.data.laid);
+      const report = solid ? inspect({ getAttribute: () => ({ array: solid.position }), getIndex: () => ({ array: solid.index }) } as unknown as THREE.BufferGeometry, 100) : null;
+      (self as unknown as Worker).postMessage({ id: e.data.id, solid, report }, solid ? [solid.position.buffer, solid.index.buffer] : []);
+    } catch (err) { (self as unknown as Worker).postMessage({ id: e.data.id, solid: null, report: null, error: String(err) }); }
+    return;
+  }
   const s = growShell(e.data.recipe);
   const g = s.geometry;
   const position = g.getAttribute('position').array as Float32Array;

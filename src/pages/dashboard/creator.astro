@@ -146,7 +146,11 @@ const wordFields = [
           </div>
           <div class="group print">
             <h3>Print it</h3>
-            <p class="soft">Only the skeleton is printed: it is one piece. What lives in it is soft, and is not in the file.</p>
+            <p class="soft" id="printsays">Only the skeleton is printed: it is one piece. What lives in it is soft, and is not in the file.</p>
+            <div class="choice" id="printwhat" role="group" aria-label="What is printed" hidden>
+              <button data-print="sheets" aria-pressed="true">Skeleton and sheets</button>
+              <button data-print="bone" aria-pressed="false">Skeleton alone</button>
+            </div>
             <div class="pair">
               <label><span class="lab">Longest side, mm</span><input class="field" id="mm" type="number" min="20" max="400" step="5" value="120" inputmode="numeric" /></label>
               <button class="btn" id="stl" disabled>Download STL</button>

@@ -54,6 +54,28 @@ export interface Membranes {
   urge?: Urge;
 }
 
+/**
+ * One sheet as it lies open and at rest, between beats, with still water round it and no hand near: for whatever must
+ * make a solid thing of it (a print: see src/export/sheets.ts). All of it is in the body's own space.
+ */
+export interface Laid {
+  /** it is hung along the rim of a frame, which is bone; one that is not leaves through the wall, and is held by the soft skin inside */
+  hung: boolean;
+  /**
+   * Its film, as rows of points from where it is held to its free edge: `rows` of them, `cols` to a row. The first
+   * `neck` rows are the neck of one that leaves through the wall. A rib runs along every `per`-th column.
+   */
+  rows: number; cols: number; neck: number; per: number;
+  at: Float32Array;
+  /** how its pores are laid (see the film's own shader): how many lie along it for each that lies between two ribs, and how open it is, 0 to 1 */
+  lengthwise: number; pores: number;
+  /** its ribs, each as its middle line from where the sheet is held, through its edge, to the end of its curl (x, y, z), and how thick it is at each (a radius); the first `film` points of each lie in the film */
+  ribs: { at: Float32Array; r: Float32Array }[];
+  film: number;
+  /** what stands on it: each bead and pearl as x, y, z and its radius */
+  beads: Float32Array;
+}
+
 /** how many beats the edge of a sheet is behind its root: 420 thousandths of a second at a heart's resting pace */
 export const RIM_LATE = 0.42 * BEAT;
 
@@ -67,7 +89,7 @@ const sinus = (x: number) => 0.5 + 0.5 * Math.cos(6.2832 * x);
  * reach, lying open and at rest, for whatever must frame the body with them. Only a sheet that leaves through the wall
  * needs the `skin` it is rooted in.
  */
-export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o: Membranes): Extra & { hold: number; far(from: THREE.Vector3): number } {
+export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o: Membranes): Extra & { hold: number; far(from: THREE.Vector3): number; laid(): Laid[] } {
   const rand = rng(seed), n = seats.length, slack = Math.max(1, o.slack ?? 1.18), open = Math.min(1, Math.max(0, o.pores ?? 0.6));
   const rowsN = Math.max(0, Math.round(o.rows ?? 4)), along = o.lite ? 20 : ALONG, sub = o.lite ? 5 : SUB;
   const base = new THREE.Color(o.colour), edge = new THREE.Color(o.tip), pale = base.clone().lerp(new THREE.Color(0xeef5ff), 0.5), c = new THREE.Color();
@@ -75,6 +97,8 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
   // how each sheet is laid out in the one film and the one set of ribs
   interface Sheet {
     K: number; C: number; neck: number; rings: number; v0: number; r0: number;
+    /** how many pores lie along it for each that lies between two of its ribs */
+    lengthwise: number;
     through: boolean; long: number; way: number; arch: number; turned: number; late: number; amp0: number; amp1: number; gap: number; billow: number; shift: number; wn: number;
     /** each column: where it starts (about the seat, for one that rides the skin), the way it leaves and the way it goes on, the sheet's face there, how far it reaches, and where it is in its pleat */
     start: Float32Array; d0: Float32Array; d1: Float32Array; face: Float32Array; far: Float32Array; pleat: Float32Array;
@@ -143,7 +167,7 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
     }
     const at = 'root' in seat ? seat.at : seat.rim[Math.floor(K / 2)], r = 'root' in seat ? seat.root * 3 : -1;
     made.push({
-      K, C, neck, rings, v0: verts, r0: ribRings, through, long, way: ch[5] < 0.5 ? -1 : 1, arch: 0.15 + 0.25 * ch[6], turned: 0.15 + 0.25 * ch[7],
+      K, C, neck, rings, v0: verts, r0: ribRings, lengthwise: 4, through, long, way: ch[5] < 0.5 ? -1 : 1, arch: 0.15 + 0.25 * ch[6], turned: 0.15 + 0.25 * ch[7],
       late: o.heart ? o.heart.late(at.x, at.y, at.z) : ch[8] * 0.8, amp0: deep * near, amp1: deep * wide, gap: (near + wide) / 2, billow: long * (0.035 + 0.03 * ch[9]), shift: ch[10] * 6.28, wn,
       start, d0, d1, face, far, pleat, wide: ribW, tail, hook,
       root0: r >= 0 && skin ? new THREE.Vector3(skin.pos[r], skin.pos[r + 1], skin.pos[r + 2]) : new THREE.Vector3(),
@@ -158,7 +182,7 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
     // (how many pores lie along it for each that lies between two ribs, so that a pore is as long as it is wide)
     let reach = 0;
     for (let j = 0; j < s.C; j++) reach += s.far[j] / s.C;
-    const lengthwise = Math.max(4, (4.33 * reach) / Math.max(1e-4, s.gap));
+    const lengthwise = (s.lengthwise = Math.max(4, (4.33 * reach) / Math.max(1e-4, s.gap)));
     for (let i = 0; i < s.rings; i++) for (let j = 0; j < s.C; j++) {
       const v = s.v0 + i * s.C + j, u = i <= s.neck ? (s.neck ? -0.2 * (1 - i / s.neck) : 0) : (i - s.neck) / along;
       where[v * 3] = u; where[v * 3 + 1] = j / sub; where[v * 3 + 2] = lengthwise;
@@ -244,7 +268,10 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
   // every other rib, and along both of its outermost; and pearls on each rib's curled end, smaller toward its point.
   // (each is kept as the two points of the film, or the two rings of a rib, it lies between, and how far from the first)
   const on: { film: boolean; a: number; b: number; w: number; big: number; dark: boolean; lift: number }[] = [];
+  // (and where each sheet's own begin in that list)
+  const onFrom: number[] = [];
   made.forEach((s, f) => {
+    onFrom.push(on.length);
     const dots = Math.round((o.lite ? 6 : 12) * (s.K - 1));
     for (let r = 0; r < rowsN; r++) for (let i = 0; i < dots; i++) {
       const v = (i + 0.5 + 0.4 * (r % 2)) / dots, u = Math.min(1, Math.max(0, 0.985 - 0.52 * Math.pow(r / Math.max(1, rowsN), 1.28) - 0.035 * Math.sin(v * 8 + r * 0.4)));
@@ -264,6 +291,7 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
       }
     }
   });
+  onFrom.push(on.length);
   const ball = new THREE.SphereGeometry(1, 10, 7);
   const pearlMat = new THREE.MeshPhysicalMaterial({ color: edge.clone().lerp(new THREE.Color(0xfffaf2), 0.7), roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.08, iridescence: 0.7, iridescenceIOR: 1.5, emissive: edge.clone().multiplyScalar(0.06) });
   pearlMat.userData.pearl = 0.6;
@@ -286,7 +314,110 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
   /** how far a place is curled, by how many beats it is since the fold last reached it: up quickly, held, and let go slowly */
   const curled = (x: number, hold: number, ease: number) => (x < 0.07 ? sm(0, 0.07, x) : x < 0.07 + hold ? 1 : Math.exp(-(x - 0.07 - hold) / ease));
 
-  const self: Extra & { hold: number; far(from: THREE.Vector3): number } = {
+  /** What a sheet is doing at one moment: all that where it lies then follows from. */
+  interface Does {
+    /** how long it is, as a part of its full length */
+    len: number;
+    /** how it arches from where it is held, how it turns over toward its edge, and how far it is rolled up besides */
+    bend0: number; bend1: number; more: number;
+    /** where it is in the beat, and in the slow roll that goes across it; and how deep the beat is (at 0, no fold is in it, and nothing rolls) */
+    ph: number; roll: number; beat: number;
+    /** how long a fold is held in it, and how slowly it is let go */
+    hold: number; ease: number;
+    /** how far its ribs are filled out, and how far its neck is opened */
+    grown: number; neck: number;
+  }
+  const does: Does = { len: 1, bend0: 0, bend1: 0, more: 0, ph: 0, roll: 0, beat: 0, hold: 0.33, ease: 0.27, grown: 1, neck: 1 };
+  /**
+   * One sheet, put where it lies at one moment: its film, the middles of its ribs with how thick each is there, and
+   * the ribs round those. One that rides the skin starts from `P0`, and is carried by `mv`; `F` is the water going
+   * past it. (Those three are set by whoever asks.)
+   */
+  const lay = (s: Sheet, seat: Seat, does: Does) => {
+    const { len, bend0, bend1, more, ph, roll, beat, hold, ease, grown } = does;
+    for (let j = 0; j < s.C; j++) {
+      const o3 = j * 3, v = j / (s.C - 1), k = j % sub === 0 ? j / sub : -1;
+      const fx = s.face[o3], fy = s.face[o3 + 1], fz = s.face[o3 + 2];
+      // where this column starts: on the rim, or at the end of the neck
+      if ('root' in seat) {
+        const a = v * 2 - 1;
+        // its neck: a narrow strip from the skin to the wall, folded along its length so that it is never seen edge on as nothing
+        for (let i = 0; i <= s.neck; i++) {
+          const t = i / s.neck, w = (0.6 + 0.4 * t) * does.neck, dip = s.way * s.wn * w * 0.9 * Math.cos(a * Math.PI), e = (s.v0 + i * s.C + j) * 3;
+          pos[e] = P0.x + (seat.at.x + mv.x - P0.x) * t + s.start[o3] * w + fx * dip;
+          pos[e + 1] = P0.y + (seat.at.y + mv.y - P0.y) * t + s.start[o3 + 1] * w + fy * dip;
+          pos[e + 2] = P0.z + (seat.at.z + mv.z - P0.z) * t + s.start[o3 + 2] * w + fz * dip;
+        }
+        const e = (s.v0 + s.neck * s.C + j) * 3;
+        P.set(pos[e], pos[e + 1], pos[e + 2]);
+      } else {
+        P.set(s.start[o3], s.start[o3 + 1], s.start[o3 + 2]);
+        const e = (s.v0 + j) * 3;
+        pos[e] = P.x; pos[e + 1] = P.y; pos[e + 2] = P.z;
+      }
+      const far = s.far[j] * len, ds = far / along;
+      let phi = 0;
+      if (k >= 0) { const ring = s.r0 + k * RR; mid[ring * 3] = P.x; mid[ring * 3 + 1] = P.y; mid[ring * 3 + 2] = P.z; upw[ring * 3] = fx; upw[ring * 3 + 1] = fy; upw[ring * 3 + 2] = fz; thick[ring] = s.wide[k] * 0.4 * grown; }
+      for (let i = 1; i <= along; i++) {
+        const u = i / along, e = (s.v0 + (s.neck + i) * s.C + j) * 3, w = s.through ? sm(0, 0.32, u) : 1;
+        // (one that leaves through the wall opens out of its neck over the first third of its length)
+        R.set(s.d0[o3] + (s.d1[o3] - s.d0[o3]) * w, s.d0[o3 + 1] + (s.d1[o3 + 1] - s.d0[o3 + 1]) * w, s.d0[o3 + 2] + (s.d1[o3 + 2] - s.d0[o3 + 2]) * w).normalize();
+        // the fold: how far this place is curled just now. (What is left of the fold before this one is still in it)
+        const x = ph - RIM_LATE * u - 0.03 * v, since = x - Math.floor(x);
+        const fold = beat * Math.max(curled(since, hold, ease), curled(since + 1, hold, ease));
+        phi += (bend0 + 3 * bend1 * u * u + s.way * 0.7 * fold * (0.3 + 1.7 * u) + more * (0.4 + 1.2 * u)) / along;
+        const cp = Math.cos(phi), sn = Math.sin(phi);
+        D.set(R.x * cp + fx * sn, R.y * cp + fy * sn, R.z * cp + fz * sn);
+        N.set(fx * cp - R.x * sn, fy * cp - R.y * sn, fz * cp - R.z * sn);
+        P.addScaledVector(D, ds);
+        // its pleats, which run out from where it is held; a slow billow over the whole of it and a roll that goes across it from rib to rib; and it trails in the water going past it
+        const z = (s.amp0 + (s.amp1 - s.amp0) * u) * len * Math.pow(u, 1.15) * s.pleat[j]
+          + s.billow * len * Math.sin(Math.PI * u) * Math.sin(6.2832 * (0.9 * u + 0.5 * v) + s.shift)
+          + beat * s.long * len * u * u * (0.05 * Math.sin(6.2832 * v + 2.7 * u - roll) + 0.022 * Math.sin(16 * v - 2 * roll));
+        const lag = far * 0.6 * u * u;
+        pos[e] = P.x + N.x * z + F.x * lag; pos[e + 1] = P.y + N.y * z + F.y * lag; pos[e + 2] = P.z + N.z * z + F.z * lag;
+        if (k >= 0) { const ring = s.r0 + k * RR + i; mid[ring * 3] = pos[e]; mid[ring * 3 + 1] = pos[e + 1]; mid[ring * 3 + 2] = pos[e + 2]; upw[ring * 3] = N.x; upw[ring * 3 + 1] = N.y; upw[ring * 3 + 2] = N.z; thick[ring] = s.wide[k] * (0.3 + 1.0 * Math.pow(1 - u, 1.6)) * Math.min(1, 0.3 + 10 * u) * grown; }
+      }
+      // a rib runs on past the edge, hooked over to its own side and curled out of the sheet
+      if (k >= 0) {
+        const e = (s.v0 + (s.neck + along) * s.C + j) * 3;
+        P.set(pos[e], pos[e + 1], pos[e + 2]);
+        X.set(fy * R.z - fz * R.y, fz * R.x - fx * R.z, fx * R.y - fy * R.x);
+        const step = (s.tail[k] * len) / TIP;
+        for (let i = 1; i <= TIP; i++) {
+          // (it runs on nearly straight, and is curled over at its end)
+          const t = i / TIP, ang = s.hook[k] * t * t * (0.5 + 0.5 * t), ca = Math.cos(ang), sa = Math.sin(ang);
+          phi += (s.way * 1.3) / TIP;
+          const cp = Math.cos(phi), sn = Math.sin(phi), rx = R.x * ca + X.x * sa, ry = R.y * ca + X.y * sa, rz = R.z * ca + X.z * sa;
+          P.x += (rx * cp + fx * sn) * step; P.y += (ry * cp + fy * sn) * step; P.z += (rz * cp + fz * sn) * step;
+          const ring = s.r0 + k * RR + along + i;
+          mid[ring * 3] = P.x; mid[ring * 3 + 1] = P.y; mid[ring * 3 + 2] = P.z;
+          upw[ring * 3] = fx * cp - rx * sn; upw[ring * 3 + 1] = fy * cp - ry * sn; upw[ring * 3 + 2] = fz * cp - rz * sn;
+          thick[ring] = (s.wide[k] * 0.3 * Math.pow(1 - t, 1.2) + s.long * 0.0011) * grown;
+        }
+      }
+    }
+    // its ribs, round the middles just found
+    for (let k = 0; k < s.K; k++) for (let i = 0; i < RR; i++) {
+      const ring = s.r0 + k * RR + i, a3 = ring * 3, p3 = (i > 0 ? ring - 1 : ring) * 3, n3 = (i + 1 < RR ? ring + 1 : ring) * 3;
+      D.set(mid[n3] - mid[p3], mid[n3 + 1] - mid[p3 + 1], mid[n3 + 2] - mid[p3 + 2]);
+      if (D.lengthSq() < 1e-12) D.set(0, 1, 0);
+      D.normalize();
+      N.set(upw[a3], upw[a3 + 1], upw[a3 + 2]).addScaledVector(D, -(upw[a3] * D.x + upw[a3 + 1] * D.y + upw[a3 + 2] * D.z));
+      if (N.lengthSq() < 1e-10) N.set(D.y, -D.x, 0);
+      N.normalize();
+      X.crossVectors(D, N);
+      const r = thick[ring];
+      for (let a = 0; a < SIDES; a++) {
+        const ang = (a / SIDES) * 6.2832, ca = Math.cos(ang), sa = Math.sin(ang), e = (ring * SIDES + a) * 3;
+        const nx = N.x * ca + X.x * sa, ny = N.y * ca + X.y * sa, nz = N.z * ca + X.z * sa;
+        rpos[e] = mid[a3] + nx * r; rpos[e + 1] = mid[a3 + 1] + ny * r; rpos[e + 2] = mid[a3 + 2] + nz * r;
+        rnor[e] = nx; rnor[e + 1] = ny; rnor[e + 2] = nz;
+      }
+    }
+  };
+
+  const self: Extra & { hold: number; far(from: THREE.Vector3): number; laid(): Laid[] } = {
     mesh: group, grow: 1, hold: 0.5,
     far(from) {
       const at = new THREE.Vector3();
@@ -306,6 +437,31 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
       return most;
     },
     from(now) { g = now; },
+    laid() {
+      // (they are laid at rest in the arrays they are drawn from, read out, and put back as they were: nothing on the screen moves for it)
+      const kept = [pos.slice(), mid.slice(), upw.slice(), thick.slice(), rpos.slice(), rnor.slice()] as const;
+      F.set(0, 0, 0); mv.set(0, 0, 0);
+      made.forEach((s, f) => {
+        P0.copy(s.root0);
+        lay(s, seats[f], { len: 1, bend0: s.way * s.arch, bend1: s.way * s.turned, more: 0, ph: 0, roll: 0, beat: 0, hold: 0.33, ease: 0.27, grown: 1, neck: 1 });
+      });
+      const faces = new Float32Array(pos.length);
+      normalsInto(pos, index, faces);
+      const out: Laid[] = made.map((s, f) => {
+        const beads: number[] = [];
+        for (let i = onFrom[f]; i < onFrom[f + 1]; i++) {
+          const pe = on[i], a3 = pe.a * 3, b3 = pe.b * 3, off = pe.film ? pe.big * pe.lift : (thick[pe.a] + pe.big * 0.5) * pe.lift, up = pe.film ? faces : upw, from = pe.film ? pos : mid;
+          beads.push(from[a3] + (from[b3] - from[a3]) * pe.w + up[a3] * off, from[a3 + 1] + (from[b3 + 1] - from[a3 + 1]) * pe.w + up[a3 + 1] * off, from[a3 + 2] + (from[b3 + 2] - from[a3 + 2]) * pe.w + up[a3 + 2] * off, pe.big);
+        }
+        return {
+          hung: !s.through, rows: s.rings, cols: s.C, neck: s.neck, per: sub, at: pos.slice(s.v0 * 3, (s.v0 + s.rings * s.C) * 3), lengthwise: s.lengthwise, pores: open,
+          ribs: Array.from({ length: s.K }, (_, k) => { const a = s.r0 + k * RR; return { at: mid.slice(a * 3, (a + RR) * 3), r: thick.slice(a, a + RR) }; }),
+          film: along + 1, beads: Float32Array.from(beads),
+        };
+      });
+      pos.set(kept[0]); mid.set(kept[1]); upw.set(kept[2]); thick.set(kept[3]); rpos.set(kept[4]); rnor.set(kept[5]);
+      return out;
+    },
     step(dt, secs) {
       g = toward(g, self.grow, dt);
       held += (Math.min(1, Math.max(0, self.hold)) - held) * (dt > 0 ? 1 - Math.exp(-dt / 3) : 1);
@@ -346,88 +502,9 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
         const len = size * stretch;
         // a hand near it: it curls away
         const swept = felt ? TOUCH.power * Math.exp(-Q.addScaledVector(X.set(s.d1[Math.floor(s.C / 2) * 3], s.d1[Math.floor(s.C / 2) * 3 + 1], s.d1[Math.floor(s.C / 2) * 3 + 2]), s.long * 0.5 * len).distanceToSquared(touch) / 0.16) : 0;
-        const bend0 = s.way * s.arch * flat, bend1 = s.way * s.turned * flat, more = s.way * (rolled + 1.6 * swept);
-        const ph = at - s.late, roll = turn * 0.3 - s.late * 4;
-        for (let j = 0; j < s.C; j++) {
-          const o3 = j * 3, v = j / (s.C - 1), k = j % sub === 0 ? j / sub : -1;
-          const fx = s.face[o3], fy = s.face[o3 + 1], fz = s.face[o3 + 2];
-          // where this column starts: on the rim, or at the end of the neck
-          if ('root' in seat) {
-            const a = v * 2 - 1;
-            // its neck: a narrow strip from the skin to the wall, folded along its length so that it is never seen edge on as nothing
-            for (let i = 0; i <= s.neck; i++) {
-              const t = i / s.neck, w = (0.6 + 0.4 * t) * Math.min(1, g * 12), dip = s.way * s.wn * w * 0.9 * Math.cos(a * Math.PI), e = (s.v0 + i * s.C + j) * 3;
-              pos[e] = P0.x + (seat.at.x + mv.x - P0.x) * t + s.start[o3] * w + fx * dip;
-              pos[e + 1] = P0.y + (seat.at.y + mv.y - P0.y) * t + s.start[o3 + 1] * w + fy * dip;
-              pos[e + 2] = P0.z + (seat.at.z + mv.z - P0.z) * t + s.start[o3 + 2] * w + fz * dip;
-            }
-            const e = (s.v0 + s.neck * s.C + j) * 3;
-            P.set(pos[e], pos[e + 1], pos[e + 2]);
-          } else {
-            P.set(s.start[o3], s.start[o3 + 1], s.start[o3 + 2]);
-            const e = (s.v0 + j) * 3;
-            pos[e] = P.x; pos[e + 1] = P.y; pos[e + 2] = P.z;
-          }
-          const far = s.far[j] * len, ds = far / along;
-          let phi = 0;
-          if (k >= 0) { const ring = s.r0 + k * RR; mid[ring * 3] = P.x; mid[ring * 3 + 1] = P.y; mid[ring * 3 + 2] = P.z; upw[ring * 3] = fx; upw[ring * 3 + 1] = fy; upw[ring * 3 + 2] = fz; thick[ring] = s.wide[k] * 0.4 * grown; }
-          for (let i = 1; i <= along; i++) {
-            const u = i / along, e = (s.v0 + (s.neck + i) * s.C + j) * 3, w = s.through ? sm(0, 0.32, u) : 1;
-            // (one that leaves through the wall opens out of its neck over the first third of its length)
-            R.set(s.d0[o3] + (s.d1[o3] - s.d0[o3]) * w, s.d0[o3 + 1] + (s.d1[o3 + 1] - s.d0[o3 + 1]) * w, s.d0[o3 + 2] + (s.d1[o3 + 2] - s.d0[o3 + 2]) * w).normalize();
-            // the fold: how far this place is curled just now. (What is left of the fold before this one is still in it)
-            const x = ph - RIM_LATE * u - 0.03 * v, since = x - Math.floor(x);
-            const fold = deep * Math.max(curled(since, hold, ease), curled(since + 1, hold, ease));
-            phi += (bend0 + 3 * bend1 * u * u + s.way * 0.7 * fold * (0.3 + 1.7 * u) + more * (0.4 + 1.2 * u)) / along;
-            const cp = Math.cos(phi), sn = Math.sin(phi);
-            D.set(R.x * cp + fx * sn, R.y * cp + fy * sn, R.z * cp + fz * sn);
-            N.set(fx * cp - R.x * sn, fy * cp - R.y * sn, fz * cp - R.z * sn);
-            P.addScaledVector(D, ds);
-            // its pleats, which run out from where it is held; a slow billow over the whole of it and a roll that goes across it from rib to rib; and it trails in the water going past it
-            const z = (s.amp0 + (s.amp1 - s.amp0) * u) * len * Math.pow(u, 1.15) * s.pleat[j]
-              + s.billow * len * Math.sin(Math.PI * u) * Math.sin(6.2832 * (0.9 * u + 0.5 * v) + s.shift)
-              + deep * s.long * len * u * u * (0.05 * Math.sin(6.2832 * v + 2.7 * u - roll) + 0.022 * Math.sin(16 * v - 2 * roll));
-            const lag = far * 0.6 * u * u;
-            pos[e] = P.x + N.x * z + F.x * lag; pos[e + 1] = P.y + N.y * z + F.y * lag; pos[e + 2] = P.z + N.z * z + F.z * lag;
-            if (k >= 0) { const ring = s.r0 + k * RR + i; mid[ring * 3] = pos[e]; mid[ring * 3 + 1] = pos[e + 1]; mid[ring * 3 + 2] = pos[e + 2]; upw[ring * 3] = N.x; upw[ring * 3 + 1] = N.y; upw[ring * 3 + 2] = N.z; thick[ring] = s.wide[k] * (0.3 + 1.0 * Math.pow(1 - u, 1.6)) * Math.min(1, 0.3 + 10 * u) * grown; }
-          }
-          // a rib runs on past the edge, hooked over to its own side and curled out of the sheet
-          if (k >= 0) {
-            const e = (s.v0 + (s.neck + along) * s.C + j) * 3;
-            P.set(pos[e], pos[e + 1], pos[e + 2]);
-            X.set(fy * R.z - fz * R.y, fz * R.x - fx * R.z, fx * R.y - fy * R.x);
-            const step = (s.tail[k] * len) / TIP;
-            for (let i = 1; i <= TIP; i++) {
-              // (it runs on nearly straight, and is curled over at its end)
-              const t = i / TIP, ang = s.hook[k] * t * t * (0.5 + 0.5 * t), ca = Math.cos(ang), sa = Math.sin(ang);
-              phi += (s.way * 1.3) / TIP;
-              const cp = Math.cos(phi), sn = Math.sin(phi), rx = R.x * ca + X.x * sa, ry = R.y * ca + X.y * sa, rz = R.z * ca + X.z * sa;
-              P.x += (rx * cp + fx * sn) * step; P.y += (ry * cp + fy * sn) * step; P.z += (rz * cp + fz * sn) * step;
-              const ring = s.r0 + k * RR + along + i;
-              mid[ring * 3] = P.x; mid[ring * 3 + 1] = P.y; mid[ring * 3 + 2] = P.z;
-              upw[ring * 3] = fx * cp - rx * sn; upw[ring * 3 + 1] = fy * cp - ry * sn; upw[ring * 3 + 2] = fz * cp - rz * sn;
-              thick[ring] = (s.wide[k] * 0.3 * Math.pow(1 - t, 1.2) + s.long * 0.0011) * grown;
-            }
-          }
-        }
-        // its ribs, round the middles just found
-        for (let k = 0; k < s.K; k++) for (let i = 0; i < RR; i++) {
-          const ring = s.r0 + k * RR + i, a3 = ring * 3, p3 = (i > 0 ? ring - 1 : ring) * 3, n3 = (i + 1 < RR ? ring + 1 : ring) * 3;
-          D.set(mid[n3] - mid[p3], mid[n3 + 1] - mid[p3 + 1], mid[n3 + 2] - mid[p3 + 2]);
-          if (D.lengthSq() < 1e-12) D.set(0, 1, 0);
-          D.normalize();
-          N.set(upw[a3], upw[a3 + 1], upw[a3 + 2]).addScaledVector(D, -(upw[a3] * D.x + upw[a3 + 1] * D.y + upw[a3 + 2] * D.z));
-          if (N.lengthSq() < 1e-10) N.set(D.y, -D.x, 0);
-          N.normalize();
-          X.crossVectors(D, N);
-          const r = thick[ring];
-          for (let a = 0; a < SIDES; a++) {
-            const ang = (a / SIDES) * 6.2832, ca = Math.cos(ang), sa = Math.sin(ang), e = (ring * SIDES + a) * 3;
-            const nx = N.x * ca + X.x * sa, ny = N.y * ca + X.y * sa, nz = N.z * ca + X.z * sa;
-            rpos[e] = mid[a3] + nx * r; rpos[e + 1] = mid[a3 + 1] + ny * r; rpos[e + 2] = mid[a3 + 2] + nz * r;
-            rnor[e] = nx; rnor[e + 1] = ny; rnor[e + 2] = nz;
-          }
-        }
+        does.len = len; does.bend0 = s.way * s.arch * flat; does.bend1 = s.way * s.turned * flat; does.more = s.way * (rolled + 1.6 * swept);
+        does.ph = at - s.late; does.roll = turn * 0.3 - s.late * 4; does.beat = deep; does.hold = hold; does.ease = ease; does.grown = grown; does.neck = Math.min(1, g * 12);
+        lay(s, seat, does);
       });
       known = true;
       normalsInto(pos, index, nor);
