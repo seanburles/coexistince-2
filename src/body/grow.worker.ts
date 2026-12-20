@@ -7,7 +7,7 @@ import { solidOf } from '../export/sheets';
 import { inspect } from '../export/stl';
 
 self.onmessage = (e: MessageEvent<{ id: number; recipe: Recipe; laid?: Laid[] }>) => {
-  // A skeleton with the sheets its frames hold, for a print (see src/export/sheets.ts): made here, and looked over
+  // A skeleton with its sheets, for a print (see src/export/sheets.ts): made here, and looked over
   // here as a printer would, as it would stand with its longest side 100 mm. Nothing on the page waits for either.
   if (e.data.laid) {
     try {

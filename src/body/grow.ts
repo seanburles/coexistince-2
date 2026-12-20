@@ -69,7 +69,7 @@ let solidWorker: Worker | null = null;
 let solidAsked = 0;
 let solidWaiting: { id: number; fail: (e: unknown) => void } | null = null;
 
-/** Null where no sheet of the body hangs from bone. A job given up for a later one fails with 'given up'. */
+/** Null where the body has no sheet that can be made one piece with its bone. A job given up for a later one fails with 'given up'. */
 export function growSolidAside(recipe: Recipe, laid: Laid[]): Promise<Print | null> {
   if (solidWaiting) { solidWorker?.terminate(); solidWorker = null; solidWaiting.fail(new Error('given up')); solidWaiting = null; }
   return new Promise((done, fail) => {

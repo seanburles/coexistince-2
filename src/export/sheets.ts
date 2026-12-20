@@ -1,16 +1,23 @@
 // Sheets made solid, for a print.
 //
 // A sheet is soft, and it is drawn as a film with no thickness at all (see src/body/membranes.ts). A printer can hold
-// neither. So each sheet that hangs from a frame is laid into the field the skeleton's own skin is drawn over (see
-// `growSolid` in src/body/shell.ts): open and at rest, with its pleats, and as thick as that field can hold everywhere
-// without a hole. Its ribs are laid in with it, each on to the end of its curl and nowhere finer than the sheet is
-// thick, and the larger of its pearls. Its pores are cut through it wherever one is wide enough to stay open and leaves
-// enough standing between it and the next: the finer ones, by the ribs and by where it is held, are left closed, and so
-// is one that would open on a fold of the sheet lying close behind it, and go nowhere. A sheet's ribs run on from the
-// ends of the frame's rays, so one skin closes over frame and sheet, and the print is one piece.
+// neither. So each sheet is laid into the field the skeleton's own skin is drawn over (see `growSolid` in
+// src/body/shell.ts): open and at rest, with its pleats, and as thick as that field can hold everywhere without a
+// hole. Its ribs are laid in with it, each on to the end of its curl and nowhere finer than the sheet is thick, and the
+// larger of its pearls. Its pores are cut through it wherever one is wide enough to stay open and leaves enough
+// standing between it and the next: the finer ones, by the ribs and by where it is held, are left closed, and so is one
+// that would open on a fold of the sheet lying close behind it, and go nowhere.
 //
-// A sheet that leaves through the wall is not laid in. The soft skin inside holds it and no bone does: printed, it
-// would fall away.
+// A sheet hung from a frame is one piece with it as it stands: its ribs run on from the ends of the frame's rays, so
+// one skin closes over frame and sheet.
+//
+// A sheet that leaves through the wall is held, in the animal, by the soft skin inside, and that is not printed. Laid
+// in as it is, it touches bone only where its stalk happens to brush the side of the cell it leaves by. So it is tied.
+// From the middle of its stalk, where that crosses the wall, a short bar is run to the nearest bone, and to the nearest
+// again in up to two more ways, each well apart from the others: a stalk held from three sides cannot be turned on any
+// of them. The bars are parts the animal does not have, and the page says so. Of its neck, which runs on in to the soft
+// body and would hang in the print with nothing at its end, only a stub is kept: as long as its first bar, so that it
+// reaches the bone that bar reaches. A sheet with no bone near where it leaves is left out, and the page says that.
 
 import { growSolid, type Field, type Recipe } from '../body/shell';
 import type { Laid } from '../body/membranes';
@@ -22,6 +29,14 @@ import type { Laid } from '../body/membranes';
  * at its sides; how far off a pore's two mouths must be clear for it to be cut; and the least pearl that is made.
  */
 const HALF = 1.25, LEAST = 1.25, PORE = 1.3, WEB = 2.2, RIM = 2, SIDE = 1.2, CLEAR = 1.6, BEAD = 1;
+/**
+ * And for a sheet that leaves through the wall, in the same steps: how thick a bar that ties it to the bone is, as a
+ * radius (heavier than the sheet, since the bars carry all of it); how far off the bone it is tied to may be; how long
+ * a second or third bar may be whatever the first is, and how many times the first besides (a long bar is not run where
+ * a short one holds); the least of its neck that is kept; and, as a cosine, how far apart two bars must point (80
+ * degrees).
+ */
+const TIE = 2, REACH = 30, SHORT = 12, LONGER = 2, STUB = 3, APART = 0.17;
 const SQ3 = 1.7320508;
 const unit = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (a: number, b: number, x: number) => { const t = unit((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -29,8 +44,14 @@ const smooth = (a: number, b: number, x: number) => { const t = unit((x - a) / (
 export interface Solid {
   position: Float32Array;
   index: Uint32Array;
-  /** how many sheets are in it; and how many the body has besides that no bone holds, which are not */
+  /**
+   * how many sheets are in it; how many of those leave through the wall, and are tied to the bone by bars the animal
+   * does not have; how many such bars there are; and how many more the body has that could not be tied, having no bone
+   * near where they leave, and are not in it
+   */
   sheets: number;
+  tied: number;
+  bars: number;
   loose: number;
   /** how thick a sheet is in it, and the curled ends of its ribs, in the body's own measure */
   thick: number;
@@ -59,26 +80,78 @@ function boxOf(sheets: Laid[]): number[] {
   return b;
 }
 
+/** How a sheet that leaves through the wall is tied: where its stalk crosses the wall, where each bar ends (x, y, z), the row its neck is laid from, and how long a row of its neck is. */
+interface Tie { at: number[]; to: number[]; from: number; row: number }
+
+/**
+ * Where a sheet that leaves through the wall is tied to the bone. `F` must hold the bone alone. Null where there is no
+ * bone within reach of where it leaves.
+ */
+function tieOf(F: Field, sh: Laid): Tie | null {
+  const { data: S, nx, ny, nz, h, ox, oy, oz } = F, sxy = nx * ny, cols = sh.cols;
+  // (the middle of its stalk where that crosses the wall, and where its neck starts from)
+  const C = [0, 0, 0], C0 = [0, 0, 0];
+  for (let j = 0; j < cols; j++) for (let a = 0; a < 3; a++) { C[a] += sh.at[(sh.neck * cols + j) * 3 + a] / cols; C0[a] += sh.at[j * 3 + a] / cols; }
+  const cx = Math.round((C[0] - ox) / h), cy = Math.round((C[1] - oy) / h), cz = Math.round((C[2] - oz) / h);
+  const x0 = Math.max(0, cx - REACH), x1 = Math.min(nx - 1, cx + REACH), y0 = Math.max(0, cy - REACH), y1 = Math.min(ny - 1, cy + REACH), z0 = Math.max(0, cz - REACH), z1 = Math.min(nz - 1, cz + REACH);
+  const to: number[] = [], ways: number[] = [];
+  let first = 0;
+  for (let n = 0; n < 3; n++) {
+    const most = n === 0 ? REACH * h : Math.min(REACH * h, Math.max(SHORT * h, LONGER * first));
+    let best = most * most, bx = 0, by = 0, bz = 0, found = false;
+    for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0, k = x0 + y * nx + z * sxy; x <= x1; x++, k++) {
+      // (a place a little inside the bone, so that a bar that ends there is well into it)
+      if (S[k] > -0.25 * h) continue;
+      const dx = ox + x * h - C[0], dy = oy + y * h - C[1], dz = oz + z * h - C[2], d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > best) continue;
+      const d = Math.sqrt(d2);
+      let apart = true;
+      for (let w = 0; w < ways.length; w += 3) if (ways[w] * dx + ways[w + 1] * dy + ways[w + 2] * dz > APART * d) { apart = false; break; }
+      if (apart) { best = d2; bx = dx; by = dy; bz = dz; found = true; }
+    }
+    if (!found) break;
+    const d = Math.sqrt(best);
+    if (n === 0) first = d;
+    to.push(C[0] + bx, C[1] + by, C[2] + bz);
+    // (a stalk that stands in the bone already is as near it every way: that bar says nothing of where the next may go)
+    if (d > 0.5 * h) ways.push(bx / d, by / d, bz / d);
+  }
+  if (!to.length) return null;
+  const long = Math.hypot(C[0] - C0[0], C[1] - C0[1], C[2] - C0[2]);
+  return { at: C, to, from: long > 0 ? sh.neck * Math.max(0, 1 - Math.max(STUB * h, first + h) / long) : 0, row: sh.neck ? long / sh.neck : 0 };
+}
+
 /**
  * Lay sheets into a field that already holds the bone. Says how many of their pores were cut through, of how many they
- * are drawn with; how wide the narrowest that was cut is; and how many were wide enough, but had no clear way through.
+ * are drawn with; how wide the narrowest that was cut is; how many were wide enough, but had no clear way through;
+ * and which of the sheets are in the field now (one that leaves through the wall with no bone near it is not), each
+ * with how many bars tie it to the bone: none, for one hung from a frame.
  */
-export function laySheets(F: Field, sheets: Laid[]): { cut: number; drawn: number; least: number; blind: number } {
+export function laySheets(F: Field, sheets: Laid[]): { cut: number; drawn: number; least: number; blind: number; laid: { sheet: Laid; bars: number }[] } {
   const { data: S, nx, ny, nz, h, ox, oy, oz } = F, sxy = nx * ny;
   // (a place is told of a sheet as far from it as `reach`: far enough for the skin to be drawn, and no farther)
   const T = HALF * h, least = LEAST * h, reach = T + 2.5 * h, kk = 0.45 * h;
   let cut = 0, drawn = 0, blind = 0, narrow = Infinity;
-  for (const sh of sheets) {
+  // (each tie is found before any sheet is laid, while the field still holds the bone alone: a sheet is not tied to a sheet)
+  const ties = sheets.map((sh) => (sh.hung ? null : tieOf(F, sh))), laid: { sheet: Laid; bars: number }[] = [];
+  sheets.forEach((sh, f) => {
+    const tie = ties[f];
+    if (!sh.hung && !tie) return;
+    laid.push({ sheet: sh, bars: tie ? tie.to.length / 3 : 0 });
     const P = sh.at, rows = sh.rows, cols = sh.cols, neck = sh.neck, steps = rows - 1 - neck, spans = (cols - 1) / sh.per, L = sh.lengthwise;
     const beads: number[] = [];
     for (let i = 0; i < sh.beads.length; i += 4) if (sh.beads[i + 3] >= BEAD * h) beads.push(sh.beads[i], sh.beads[i + 1], sh.beads[i + 2], sh.beads[i + 3]);
+    // (the row its film is laid from)
+    const from = tie ? tie.from : 0;
 
-    // the part of the field it lies in
-    const b = boxOf([{ ...sh, beads: Float32Array.from(beads) }]);
+    // the part of the field it lies in (with the ends of its bars, which lie in the bone beside it)
+    const ends: number[] = [];
+    if (tie) for (let i = 0; i < tie.to.length; i += 3) ends.push(tie.to[i], tie.to[i + 1], tie.to[i + 2], TIE * h);
+    const b = boxOf([{ ...sh, beads: Float32Array.from([...beads, ...ends]) }]);
     const bx0 = Math.max(0, Math.floor((b[0] - reach - ox) / h)), by0 = Math.max(0, Math.floor((b[1] - reach - oy) / h)), bz0 = Math.max(0, Math.floor((b[2] - reach - oz) / h));
     const bx1 = Math.min(nx - 1, Math.ceil((b[3] + reach - ox) / h)), by1 = Math.min(ny - 1, Math.ceil((b[4] + reach - oy) / h)), bz1 = Math.min(nz - 1, Math.ceil((b[5] + reach - oz) / h));
     const wx = bx1 - bx0 + 1, wy = by1 - by0 + 1, wz = bz1 - bz0 + 1;
-    if (wx <= 0 || wy <= 0 || wz <= 0) continue;
+    if (wx <= 0 || wy <= 0 || wz <= 0) return;
     const size = wx * wy * wz;
     // for each place in it: how far the film is (squared), where on the film that is (its row and its column), and at last what the place is to be
     const D = new Float32Array(size).fill(Infinity), Rw = new Float32Array(size), Cl = new Float32Array(size), V = new Float32Array(size).fill(Infinity);
@@ -124,7 +197,7 @@ export function laySheets(F: Field, sheets: Laid[]): { cut: number; drawn: numbe
         }
       }
     };
-    for (let i = 0; i + 1 < rows; i++) for (let j = 0; j + 1 < cols; j++) { const v = i * cols + j; tri(v, v + cols, v + 1); tri(v + 1, v + cols, v + cols + 1); }
+    for (let i = Math.floor(from); i + 1 < rows; i++) for (let j = 0; j + 1 < cols; j++) { const v = i * cols + j; tri(v, v + cols, v + 1); tri(v + 1, v + cols, v + cols + 1); }
 
     // Its pores (see the film's own shader in membranes.ts: this is that honeycomb, in the sheet's own measure). How
     // large a step of the honeycomb is in the room, along the sheet and across it, at each point of the film:
@@ -201,7 +274,10 @@ export function laySheets(F: Field, sheets: Laid[]): { cut: number; drawn: numbe
         if (wide[id] > 0) hole = (wide[id] - Math.sqrt(first ? da : db)) * step[id];
       }
       // (inside a pore there is no sheet)
-      V[k] = d > hole ? d : hole;
+      let v = d > hole ? d : hole;
+      // (and of the neck of one that leaves through the wall only a stub is laid: it ends square, where the stub does)
+      if (tie) { const cap = (from - Rw[k]) * tie.row; if (cap > v) v = cap; }
+      V[k] = v;
     }
 
     // Its ribs and their curled ends, and its pearls: each joined to the film by the least of the two distances.
@@ -221,6 +297,8 @@ export function laySheets(F: Field, sheets: Laid[]): { cut: number; drawn: numbe
     };
     for (const rib of sh.ribs) for (let i = 0; i + 1 < rib.r.length; i++) rod(rib.at[i * 3], rib.at[i * 3 + 1], rib.at[i * 3 + 2], Math.max(least, rib.r[i]), rib.at[i * 3 + 3], rib.at[i * 3 + 4], rib.at[i * 3 + 5], Math.max(least, rib.r[i + 1]));
     for (let i = 0; i < beads.length; i += 4) rod(beads[i], beads[i + 1], beads[i + 2], beads[i + 3], beads[i], beads[i + 1], beads[i + 2], beads[i + 3]);
+    // And its bars, where it leaves through the wall: from the middle of its stalk into the bone beside it.
+    if (tie) for (let i = 0; i < tie.to.length; i += 3) rod(tie.at[0], tie.at[1], tie.at[2], TIE * h, tie.to[i], tie.to[i + 1], tie.to[i + 2], TIE * h);
 
     // And into the field with it: joined to the bone as the bone's own fine work is, rounded a little where the two meet.
     for (let z = 0, k = 0; z < wz; z++) for (let y = 0; y < wy; y++) {
@@ -232,18 +310,30 @@ export function laySheets(F: Field, sheets: Laid[]): { cut: number; drawn: numbe
         S[g] = gap > 6 * kk ? low : low - kk * Math.log(1 + Math.exp(-gap / kk));
       }
     }
-  }
-  return { cut, drawn, least: cut ? narrow : 0, blind };
+  });
+  return { cut, drawn, least: cut ? narrow : 0, blind, laid };
 }
 
 /**
- * A body's skeleton with the sheets its frames hold, as one skin: what a printer is given where the sheets are wanted
- * too. Null where no sheet of it hangs from bone.
+ * A body's skeleton with its sheets, as one skin: what a printer is given where the sheets are wanted too. Null where
+ * it has no sheet that can be made one piece with its bone.
  */
 export function solidOf(R: Recipe, laid: Laid[]): Solid | null {
-  const hung = laid.filter((s) => s.hung);
-  if (!hung.length) return null;
-  let pores = { cut: 0, drawn: 0, least: 0, blind: 0 };
-  const skin = growSolid(R, boxOf(hung), (F) => { pores = laySheets(F, hung); });
-  return { position: skin.position, index: skin.index, sheets: hung.length, loose: laid.length - hung.length, thick: 2 * HALF * skin.h, pores: pores.cut, pore: pores.least, shut: pores.drawn - pores.cut, blind: pores.blind };
+  if (!laid.length) return null;
+  let got: ReturnType<typeof laySheets> = { cut: 0, drawn: 0, least: 0, blind: 0, laid: [] };
+  const skin = growSolid(R, boxOf(laid), (F) => { got = laySheets(F, laid); });
+  // Is each of them in it? A piece of the skin that is joined to nothing is dropped as a crumb (see `whole` in
+  // shell.ts), so a sheet is counted only where the skin has a point by the middle of its free edge.
+  const P = skin.position, near2 = ((HALF + 1.5) * skin.h) ** 2;
+  let sheets = 0, tied = 0, bars = 0;
+  for (const { sheet: s, bars: n } of got.laid) {
+    const e = ((s.rows - 1) * s.cols + Math.floor(s.cols / 2)) * 3, x = s.at[e], y = s.at[e + 1], z = s.at[e + 2];
+    let there = false;
+    for (let i = 0; i < P.length && !there; i += 3) there = (P[i] - x) ** 2 + (P[i + 1] - y) ** 2 + (P[i + 2] - z) ** 2 < near2;
+    if (!there) continue;
+    sheets++;
+    if (n > 0) { tied++; bars += n; }
+  }
+  if (!sheets) return null;
+  return { position: skin.position, index: skin.index, sheets, tied, bars, loose: laid.length - sheets, thick: 2 * HALF * skin.h, pores: got.cut, pore: got.least, shut: got.drawn - got.cut, blind: got.blind };
 }

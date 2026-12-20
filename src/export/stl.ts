@@ -1,7 +1,7 @@
 // A skeleton, as a file a printer can take: checked first, then written as binary STL in
 // millimetres, Z up. STL carries the shape only: no colour, no finish. The bone is printed,
-// and with it, where the maker wants them, the sheets its frames hold, made solid and one
-// piece with it (see ./sheets.ts). What lives inside it is soft, and is not part of the file.
+// and with it, where the maker wants them, its sheets, made solid and one piece with it
+// (see ./sheets.ts). What lives inside it is soft, and is not part of the file.
 
 import type * as THREE from 'three';
 

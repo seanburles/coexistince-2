@@ -59,7 +59,7 @@ into the working folder for you to commit. Nothing needs setting up to try it.
 | `src/body/signal.ts` | Colour that changes while you watch, as a squid's does: three sizes of colour spot and a sheen under them, and what is done with them (darkening, blanching, passing clouds, a warning face, flicker). Every soft material draws it, through `lit` |
 | `src/visitor/`, `src/stage/visitor.ts` | The visitor in front of the screen, read by a camera on their own device and kept as a few numbers (`state.ts`); and what a body does about them (see The visitor, below) |
 | `src/export/stl.ts` | What is printed, as a file for a printer, and the check that it is one closed piece |
-| `src/export/sheets.ts` | A body's sheets made solid and laid into the field its skeleton's skin is drawn over, so that frame and sheet print as one piece |
+| `src/export/sheets.ts` | A body's sheets made solid and laid into the field its skeleton's skin is drawn over, so that bone and sheet print as one piece: a sheet hung from a frame as it stands, one that leaves through the wall tied to the bone beside it |
 | `src/content/` | The named bodies and the About text, as files |
 | `src/data/places.json` | The twenty-one places, with a year of climate and their ground. Written by the scripts |
 | `scripts/` | `climate.mjs` (the year, from the Open-Meteo archive) then `land.mjs` (tree cover and greenness from NASA MODIS, height from the Copernicus model). Run by hand when places change; either takes the ids of the places to read (`node scripts/climate.mjs mcmurdo`) and leaves the rest as they are on file. `maker.mjs` names a maker who may sign in. `visitor.mjs` runs by itself before `dev` and `build` |
@@ -300,7 +300,7 @@ longest side as long as asked. Beside it the page says whether it is one piece a
 how large and how much material, and warns where its ribs would be under a millimetre thick.
 A body whose skeleton is not one closed piece cannot be published.
 
-Where its frames hold sheets, they are printed with it, unless *Skeleton alone* is chosen
+Where it has sheets, they are printed with it, unless *Skeleton alone* is chosen
 (`src/export/sheets.ts`). A sheet is soft and is drawn as a film with no thickness, and a printer
 can hold neither: so each is laid into the same field the bone's skin is drawn over, open, as it
 rests between beats in still water, and two and a half steps of that field thick, which is about
@@ -308,16 +308,29 @@ rests between beats in still water, and two and a half steps of that field thick
 as thick as the sheet, since each is a long thread held at one end), and the larger of its pearls.
 Its pores are cut through wherever one is wide enough to stay open and leaves enough standing
 round it; the finer ones are left closed, and the page says how many of each and how narrow the
-narrowest is. A sheet's ribs run on from the ends of the frame's rays, so one skin closes over
-both and the print is one piece. The field is only made larger, by whole steps, so the bone in it
+narrowest is. Where a sheet hangs from a frame, its ribs run on from the ends of the frame's rays,
+so one skin closes over both and the print is one piece. The field is only made larger, by whole steps, so the bone in it
 is drawn exactly as it is alone and differs only where a sheet joins it. The longest side is then measured over bone and sheets together, so
 at the same number the bone comes out smaller than it does alone, and its ribs finer. The work
 is done aside, in a worker, and only while the Print panel is on the screen.
 
-A sheet that leaves through the wall is not printed. The soft body holds it and no bone does:
-printed, it would fall away. The page says so of any body that has one. How thick a sheet is made,
-the least pore that is cut and the least left standing between two are first guesses, set at the
-top of `src/export/sheets.ts`; none has been tried on a printer.
+A sheet that leaves through the wall is held, in the animal, by the soft body, which is not
+printed. Laid in as it is, it would touch the bone only where its stalk happened to brush the side
+of the cell it leaves by. So it is tied: from the middle of its stalk, where that crosses the
+wall, a short bar is run to the nearest bone, and to the nearest again in up to two more ways,
+each at least 80 degrees from the others, so the stalk is held from three sides wherever there is
+bone on three. A bar is four steps of the field thick (heavier than the sheet, since the bars
+carry all of it), and a second or third is passed over where it would be more than twice as long
+as the first and more than twelve steps. Of the sheet's neck, which runs on in to the soft body
+and would hang in the print with nothing at its end, only a stub is kept, as long as the first
+bar. The bars are parts the animal does not have, and the page says how many sheets are tied and
+by how many bars. A sheet with no bone within thirty steps of where it leaves is left out, and the
+page says that too. After the skin is drawn, each sheet is looked for in it, by the middle of its
+free edge, and only those found are counted.
+
+How thick a sheet and a bar are made, the least pore that is cut and the least left standing
+between two, and how far a bar may reach are first guesses, set at the top of
+`src/export/sheets.ts`; none has been tried on a printer.
 
 Every skeleton is made with clear space round it. Its skin is drawn over a field of distances
 (`rasterise` in `src/body/shell.ts`), and where bone reached the edge of that field the skin was

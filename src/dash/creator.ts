@@ -710,7 +710,7 @@ function paint() {
 
 /**
  * Look what is to be printed over as a printer would, and say what was found. That is the skeleton; and with it, where
- * its frames hold sheets and the maker wants them, those sheets, laid into it as one piece (see src/export/sheets.ts).
+ * it has sheets and the maker wants them, those sheets, laid into it as one piece (see src/export/sheets.ts).
  */
 function printCheck() {
   const ul = $('check'), what = $('printwhat');
@@ -725,19 +725,20 @@ function printCheck() {
     // (whether it may be published is asked of its skeleton alone)
     const bone = inspect(mine.shell.geometry, mm);
     printable = bone.sound;
-    const laid = mine.laid(), hung = laid.filter((s) => s.hung).length, loose = laid.length - hung, both = hung > 0 && withSheets;
-    what.hidden = hung === 0;
+    // (its sheets: those its frames hold, and those that leave through its wall)
+    const laid = mine.laid(), count = laid.length, hung = laid.filter((s) => s.hung).length, through = count - hung, both = count > 0 && withSheets;
+    what.hidden = count === 0;
     for (const b of all('[data-print]')) b.setAttribute('aria-pressed', String((b.dataset.print === 'sheets') === withSheets));
     $('printsays').textContent = both
-      ? `The skeleton is printed, and the ${hung === 1 ? 'sheet its frame holds: laid open as it rests' : 'sheets its frames hold: laid open as they rest'}, given a thickness a printer can hold, and one piece with the bone. What lives inside it is soft, and is not in the file.`
-      : hung > 0 ? 'Only the skeleton is printed: it is one piece. Its sheets and what lives in it are soft, and are not in the file.'
+      ? `The skeleton is printed, and ${through > 0 ? (count === 1 ? 'its sheet: laid open as it rests' : 'its sheets: laid open as they rest') : hung === 1 ? 'the sheet its frame holds: laid open as it rests' : 'the sheets its frames hold: laid open as they rest'}, given a thickness a printer can hold, and one piece with the bone. What lives inside it is soft, and is not in the file.`
+      : count > 0 ? 'Only the skeleton is printed: it is one piece. Its sheets and what lives in it are soft, and are not in the file.'
       : 'Only the skeleton is printed: it is one piece. What lives in it is soft, and is not in the file.';
     let r = bone, print: Print | null = null;
     if (both) {
       if (!prints.has(mine)) {
         // (it is some seconds' work, and is not done for a panel that is not being looked at)
         if (!printSeen) { printWaits = true; return; }
-        ul.replaceChildren(li(`Laying its ${hung === 1 ? 'sheet' : `${hung} sheets`} into the skeleton…`, 'plain'));
+        ul.replaceChildren(li(`Laying its ${count === 1 ? 'sheet' : `${count} sheets`} into the skeleton…`, 'plain'));
         let job = making.get(mine);
         if (!job) making.set(mine, (job = growSolidAside(mine.recipe, laid)));
         try { prints.set(mine, await job); } catch (e) {
@@ -764,19 +765,21 @@ function printCheck() {
       li(`Its ribs are about ${rib.toFixed(1)} mm thick at this size${rib < 1 ? ': under a millimetre. Print it larger, or make its ribs heavier' : ''}`, rib < 1 ? 'bad' : 'plain'),
     ];
     if (print) {
-      const one = print.solid.sheets === 1, thick = print.solid.thick * r.scale, wide = (print.solid.pore * r.scale).toFixed(1), { pores, shut, blind } = print.solid;
+      const one = print.solid.sheets === 1, thick = print.solid.thick * r.scale, wide = (print.solid.pore * r.scale).toFixed(1), { pores, shut, blind, tied, bars, loose } = print.solid;
       // (why the pores that are not cut are not: most are too fine; a few would open on a fold of the sheet lying close behind them)
       const why = blind === 0 ? 'are too fine for the file' : blind === shut ? 'would open on a fold of the sheet' : 'are too fine for the file, or would open on a fold of the sheet';
       lines.push(li(`Its ${one ? 'sheet is' : `${print.solid.sheets} sheets are`} about ${thick.toFixed(1)} mm thick at this size, and so are the curled ends of ${one ? 'its' : 'their'} ribs${thick < 0.6 ? ': thin for most printers. Print it larger' : ''}`, thick < 0.6 ? 'bad' : 'plain'));
       if (pores + shut > 0) lines.push(li(pores === 0 ? `${one ? 'Its' : 'Their'} pores ${why}, and are left closed`
         : `${shut === 0 ? `All ${pores} of ${one ? 'its' : 'their'} pores` : `${pores} of ${one ? 'its' : 'their'} ${pores + shut} pores`} are cut through, the narrowest ${wide} mm wide${shut === 0 ? '' : `. The rest ${why}, and are left closed`}`, 'plain'));
-    }
-    if (loose > 0 && (both || hung === 0)) lines.push(li(`${loose === 1 ? (hung ? 'One more sheet leaves' : 'Its sheet leaves') : hung ? `${loose} more sheets leave` : `Its ${loose} sheets leave`} through its wall, held by its soft body and by no bone. Printed, ${loose === 1 ? 'it would fall away: it is' : 'they would fall away: they are'} not in the file`, 'plain'));
+      // (a sheet that leaves through the wall is held, in the animal, by what is soft: in the file it is tied to the bone, by parts the animal does not have)
+      if (tied > 0) lines.push(li(`${one ? 'It leaves' : tied === print.solid.sheets ? (tied === 2 ? 'Both leave' : `All ${tied} leave`) : tied === 1 ? 'One of them leaves' : `${tied} of them leave`} through the wall, where the soft body holds ${tied === 1 ? 'it' : 'them'} and no bone does. In the file ${tied === 1 ? 'it is' : 'each is'} tied to the bone beside it by ${bars === 1 ? 'a short bar' : tied === 1 ? `${bars} short bars` : `short bars, ${bars} in all,`} that the animal does not have`, 'plain'));
+      if (loose > 0) lines.push(li(`${loose === 1 ? 'One more sheet' : `${loose} more sheets`} could not be joined to the bone, and ${loose === 1 ? 'is' : 'are'} not in the file`, 'plain'));
+    } else if (both) lines.push(li(`${count === 1 ? 'Its sheet leaves through the wall, and could not be joined to the bone: it is' : 'Its sheets leave through the wall, and could not be joined to the bone: they are'} not in the file`, 'plain'));
     if (r.crowded > 0) lines.push(li(`In ${r.crowded} places two walls meet along an edge. Slicers usually mend these themselves; if yours complains, use its repair`, 'plain'));
     ul.replaceChildren(...lines);
     printing = { geometry: print ? print.geometry : mine.shell.geometry, sheets: !!print };
     $<HTMLButtonElement>('stl').disabled = false;
-    Object.assign(window, { __print: r, __printed: { sheets: print ? print.solid.sheets : 0, hung, loose, pores: print?.solid.pores ?? 0, shut: print?.solid.shut ?? 0 } });
+    Object.assign(window, { __print: r, __printed: { sheets: print ? print.solid.sheets : 0, hung, through, tied: print?.solid.tied ?? 0, bars: print?.solid.bars ?? 0, loose: print?.solid.loose ?? 0, pores: print?.solid.pores ?? 0, shut: print?.solid.shut ?? 0 } });
   }, 60);
 }
 
