@@ -19,6 +19,11 @@
 // first, so the edge is the last of it to lie flat. The beat crosses the body, so a sheet low on it is still curling
 // when one above has begun to let go. Between beats a slow roll goes across it from rib to rib. A sheet trails
 // behind a body that swims, curls away from a hand, and comes out of nothing: rolled up tight while it is small.
+//
+// And they are in the wind of the place the body is from (`wind`, 0 to 1: forty kilometres an hour is all of it). The
+// wind has one way in the room. A sheet streams down it, more toward its free edge; ripples run out along it from where
+// it is held, faster and deeper the harder it blows; and it comes in gusts, each sheet taking them in its own time. In
+// still air none of that is in it, and it is as it was.
 
 import * as THREE from 'three';
 import type { Skin } from './tissue';
@@ -27,6 +32,9 @@ import { rng } from './rng';
 import { lit, patch, TOUCH } from './light';
 import { normalsInto } from './normals';
 import { BEAT, type Pulse } from './pulse';
+
+/** The way the wind blows in the room: across it, a little up and a little away. It is the same for every body in it. */
+const WIND = new THREE.Vector3(1, 0.12, -0.3).normalize();
 
 /** Where one sheet is held. */
 export type Seat =
@@ -85,11 +93,11 @@ const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max
 const sinus = (x: number) => 0.5 + 0.5 * Math.cos(6.2832 * x);
 
 /**
- * A body's sheets. `hold` is how long a fold is held, 0 to 1: damp air holds it. `far` gives how far from a point they
+ * A body's sheets. `wind` is how hard the wind of its place is blowing, 0 to 1: they stream and ripple by it. `hold` is how long a fold is held, 0 to 1: damp air holds it. `far` gives how far from a point they
  * reach, lying open and at rest, for whatever must frame the body with them. Only a sheet that leaves through the wall
  * needs the `skin` it is rooted in.
  */
-export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o: Membranes): Extra & { hold: number; far(from: THREE.Vector3): number; laid(): Laid[] } {
+export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o: Membranes): Extra & { hold: number; wind: number; far(from: THREE.Vector3): number; laid(): Laid[] } {
   const rand = rng(seed), n = seats.length, slack = Math.max(1, o.slack ?? 1.18), open = Math.min(1, Math.max(0, o.pores ?? 0.6));
   const rowsN = Math.max(0, Math.round(o.rows ?? 4)), along = o.lite ? 20 : ALONG, sub = o.lite ? 5 : SUB;
   const base = new THREE.Color(o.colour), edge = new THREE.Color(o.tip), pale = base.clone().lerp(new THREE.Color(0xeef5ff), 0.5), c = new THREE.Color();
@@ -326,15 +334,17 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
     hold: number; ease: number;
     /** how far its ribs are filled out, and how far its neck is opened */
     grown: number; neck: number;
+    /** how hard the wind is in it just now, 0 to about 1.2, and where its ripples are in their running */
+    flut: number; fph: number;
   }
-  const does: Does = { len: 1, bend0: 0, bend1: 0, more: 0, ph: 0, roll: 0, beat: 0, hold: 0.33, ease: 0.27, grown: 1, neck: 1 };
+  const does: Does = { len: 1, bend0: 0, bend1: 0, more: 0, ph: 0, roll: 0, beat: 0, hold: 0.33, ease: 0.27, grown: 1, neck: 1, flut: 0, fph: 0 };
   /**
    * One sheet, put where it lies at one moment: its film, the middles of its ribs with how thick each is there, and
    * the ribs round those. One that rides the skin starts from `P0`, and is carried by `mv`; `F` is the water going
    * past it. (Those three are set by whoever asks.)
    */
   const lay = (s: Sheet, seat: Seat, does: Does) => {
-    const { len, bend0, bend1, more, ph, roll, beat, hold, ease, grown } = does;
+    const { len, bend0, bend1, more, ph, roll, beat, hold, ease, grown, flut, fph } = does;
     for (let j = 0; j < s.C; j++) {
       const o3 = j * 3, v = j / (s.C - 1), k = j % sub === 0 ? j / sub : -1;
       const fx = s.face[o3], fy = s.face[o3 + 1], fz = s.face[o3 + 2];
@@ -373,7 +383,9 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
         // its pleats, which run out from where it is held; a slow billow over the whole of it and a roll that goes across it from rib to rib; and it trails in the water going past it
         const z = (s.amp0 + (s.amp1 - s.amp0) * u) * len * Math.pow(u, 1.15) * s.pleat[j]
           + s.billow * len * Math.sin(Math.PI * u) * Math.sin(6.2832 * (0.9 * u + 0.5 * v) + s.shift)
-          + beat * s.long * len * u * u * (0.05 * Math.sin(6.2832 * v + 2.7 * u - roll) + 0.022 * Math.sin(16 * v - 2 * roll));
+          + beat * s.long * len * u * u * (0.05 * Math.sin(6.2832 * v + 2.7 * u - roll) + 0.022 * Math.sin(16 * v - 2 * roll))
+          // (the wind: ripples that run out along it from where it is held, two lengths of them, deeper toward its free edge)
+          + (flut > 0 ? flut * s.long * len * Math.pow(u, 1.4) * (0.1 * Math.sin(6.2832 * (1.5 * u + 0.35 * v) - fph) + 0.05 * Math.sin(6.2832 * (3.2 * u - 0.6 * v) - 1.7 * fph + s.shift)) : 0);
         const lag = far * 0.6 * u * u;
         pos[e] = P.x + N.x * z + F.x * lag; pos[e + 1] = P.y + N.y * z + F.y * lag; pos[e + 2] = P.z + N.z * z + F.z * lag;
         if (k >= 0) { const ring = s.r0 + k * RR + i; mid[ring * 3] = pos[e]; mid[ring * 3 + 1] = pos[e + 1]; mid[ring * 3 + 2] = pos[e + 2]; upw[ring * 3] = N.x; upw[ring * 3 + 1] = N.y; upw[ring * 3 + 2] = N.z; thick[ring] = s.wide[k] * (0.3 + 1.0 * Math.pow(1 - u, 1.6)) * Math.min(1, 0.3 + 10 * u) * grown; }
@@ -417,8 +429,11 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
     }
   };
 
-  const self: Extra & { hold: number; far(from: THREE.Vector3): number; laid(): Laid[] } = {
-    mesh: group, grow: 1, hold: 0.5,
+  // the wind, as they have come to feel it; where their ripples are in their running; and the way it blows, in their own space
+  let blow = 0, flap = 0;
+  const Wd = new THREE.Vector3();
+  const self: Extra & { hold: number; wind: number; far(from: THREE.Vector3): number; laid(): Laid[] } = {
+    mesh: group, grow: 1, hold: 0.5, wind: 0,
     far(from) {
       const at = new THREE.Vector3();
       let most = 0;
@@ -443,7 +458,7 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
       F.set(0, 0, 0); mv.set(0, 0, 0);
       made.forEach((s, f) => {
         P0.copy(s.root0);
-        lay(s, seats[f], { len: 1, bend0: s.way * s.arch, bend1: s.way * s.turned, more: 0, ph: 0, roll: 0, beat: 0, hold: 0.33, ease: 0.27, grown: 1, neck: 1 });
+        lay(s, seats[f], { len: 1, bend0: s.way * s.arch, bend1: s.way * s.turned, more: 0, ph: 0, roll: 0, beat: 0, hold: 0.33, ease: 0.27, grown: 1, neck: 1, flut: 0, fph: 0 });
       });
       const faces = new Float32Array(pos.length);
       normalsInto(pos, index, faces);
@@ -478,6 +493,11 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
       // small, it is rolled up tight; it opens as it comes out
       const size = 0.05 + 0.95 * g, rolled = 2.6 * (1 - g) + (out < 0 ? -1.5 * out : 0), grown = Math.min(1, g * 8);
       const turn = 6.2832 * at;
+      // the wind: it comes on and dies away over seconds, and its ripples run faster the harder it blows
+      blow += (Math.min(1, Math.max(0, self.wind)) - blow) * (dt > 0 ? 1 - Math.exp(-dt / 2.5) : 1);
+      if (blow < 0.002) blow = 0;
+      flap += dt * 6.2832 * (0.35 + 1.5 * blow);
+      if (blow > 0) Wd.copy(WIND).transformDirection(inv);
       made.forEach((s, f) => {
         const seat = seats[f];
         // (one that leaves through the wall rides the skin it is rooted in: where that goes, its neck and all of it go)
@@ -499,6 +519,10 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
           const l = Math.hypot(flow[k], flow[k + 1], flow[k + 2]);
           if (l > 1e-5) F.set(flow[k], flow[k + 1], flow[k + 2]).transformDirection(inv).multiplyScalar(Math.min(1.2, l * 2.4)); else F.set(0, 0, 0);
         }
+        // (a gust: the wind is never even, and no two sheets take it at the same moment)
+        const gusty = blow > 0 ? blow * Math.max(0, 0.72 + 0.3 * Math.sin(secs * 0.41 + s.shift) * Math.sin(secs * 0.13 + 2.1 * s.shift) + 0.26 * Math.sin(secs * 1.1 + 1.3 * s.shift) + 0.12 * Math.sin(secs * 2.3 + 3 * s.shift)) : 0;
+        if (gusty > 0) F.addScaledVector(Wd, 0.6 * gusty);
+        does.flut = gusty; does.fph = flap + s.shift;
         const len = size * stretch;
         // a hand near it: it curls away
         const swept = felt ? TOUCH.power * Math.exp(-Q.addScaledVector(X.set(s.d1[Math.floor(s.C / 2) * 3], s.d1[Math.floor(s.C / 2) * 3 + 1], s.d1[Math.floor(s.C / 2) * 3 + 2]), s.long * 0.5 * len).distanceToSquared(touch) / 0.16) : 0;

@@ -13,6 +13,14 @@
 // fluid between the two. Touched, it draws back from the touch, and the drawing back travels
 // through it and passes.
 //
+// Nothing passes over it as one front, filling or letting go. It is several bladders, and each
+// takes what fills it in its own time: the one behind the first port first and the far ones
+// last, as it reaches them. Letting go they keep no order at all: each holds as long as it
+// holds, and sinks at its own rate. And the bead that stands in a pore is one thing. It comes
+// out whole, a little too far, and settles. When what filled it falls away its rim grips it a
+// moment; it goes slack at the crown; then it slips back in, slowly and then all at once, and
+// no two beads go together.
+//
 // A cell that is closed with a veil (see `Wall.veiled`) is not a pore. The skin under one rises
 // as far as the veil, which is set back behind the ribs, and is held there: it has no cap, and
 // nothing rooted in it may leave by that cell.
@@ -28,6 +36,7 @@ import { noise3, rng } from './rng';
 import { lit, patch } from './light';
 import { atRest, skinned, type Dress } from './skin';
 import { normalsInto } from './normals';
+import { lch, toLch } from './colour';
 import type { Pulse } from './pulse';
 
 export interface Chamber {
@@ -55,7 +64,7 @@ export interface Tissue {
   pearl: number;
   /** how large it is within its form, 0 to 1: drawn in along the form itself, so that in a wound body it stays in its tube. 1 unless it is growing, or drawing in to push */
   size: number;
-  /** how far it is to stand out through every pore of the wall, 0 to 1. It comes to this slowly, from its first port outward, and goes back more slowly */
+  /** how far it is to stand out through every pore of the wall, 0 to 1. It comes to this slowly, bladder by bladder from its first port outward, and goes back more slowly, each bladder and each bead in its own time */
   bloom: number;
   /** it is touched at a point (in the body's own space), as hard as `power` (0..1), on a body `radius` across: it draws in there, and that travels */
   flinch(at: THREE.Vector3, power: number, radius: number): void;
@@ -82,7 +91,15 @@ const DEEP = new THREE.Color(0x5e150f), OUT = new THREE.Color(0xf0875a), PEARL =
 /** The colours bladders are given when none are asked for: the ones at the ports first, then the ones between. */
 const TINTS = [0xc8553a, 0xd9963a, 0x7c3f72, 0xb44a63];
 
-export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress?: Dress, heart?: Pulse): Tissue {
+/** a colour's own hue, at a part of its lightness and of its strength */
+const ownShade = (c: THREE.Color, light: number, strong: number) => { const [L, C, h] = toLch(c.getHex()); return new THREE.Color(lch(L * light, C * strong, h)); };
+
+/**
+ * `soft`: its colours are found from its own and not from blood. Deep in its creases it is its own colour, deeper;
+ * stretched thin it is that colour with light through it. Left out, its creases are dark red and its caps flush coral,
+ * as they always did.
+ */
+export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress?: Dress, heart?: Pulse, soft = false): Tissue {
   const base = new THREE.IcosahedronGeometry(1, 56);
   base.deleteAttribute('uv');
   base.deleteAttribute('normal');
@@ -110,7 +127,8 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
 
   // what each point lies under: which opening, how far from its rim, and which way is out from its middle
   const under = new Int32Array(n), edge = new Float32Array(n), tan = new Float32Array(n * 3), wallR = new Float32Array(n);
-  const widest = new Float32Array(S);
+  // (and the point of the skin that lies nearest the middle of each opening: where its bead is read)
+  const widest = new Float32Array(S), crest = new Int32Array(S).fill(-1);
   const d = new THREE.Vector3();
   for (let v = 0; v < n; v++) {
     const x = dirs[v * 3], y = dirs[v * 3 + 1], z = dirs[v * 3 + 2];
@@ -130,7 +148,7 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
     }
     under[v] = g;
     edge[v] = other > -2 ? (Math.acos(Math.min(1, other)) - Math.acos(Math.min(1, best))) / 2 : 1;
-    if (edge[v] > widest[g]) widest[g] = edge[v];
+    if (edge[v] > widest[g] || crest[g] < 0) { widest[g] = Math.max(widest[g], edge[v]); crest[g] = v; }
     const mx = mid[g * 3], my = mid[g * 3 + 1], mz = mid[g * 3 + 2], md = x * mx + y * my + z * mz;
     let tx = x - mx * md, ty = y - my * md, tz = z - mz * md;
     const tl = Math.hypot(tx, ty, tz) || 1;
@@ -171,18 +189,27 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
     if (sacs.every((q) => q.angleTo(p) > 0.75)) sacs.push(p);
   }
   const sac = new Float32Array(n), own = new Int16Array(n);
+  // (and how much of each bladder a point is: all of the one it lies in, and across a crease it passes from one to the next
+  // with no step, so that two bladders may stand at different heights and the skin between them is still one skin)
+  const NS = sacs.length, part = new Float32Array(n * NS), angle = new Float64Array(NS);
   for (let v = 0; v < n; v++) {
     let a1 = 9, a2 = 9;
     sacs.forEach((q, i) => {
       const a = Math.acos(Math.min(1, dirs[v * 3] * q.x + dirs[v * 3 + 1] * q.y + dirs[v * 3 + 2] * q.z));
+      angle[i] = a;
       if (a < a1) { a2 = a1; a1 = a; own[v] = i; } else if (a < a2) a2 = a;
     });
     const t = Math.min(1, (a2 - a1) / 2 / 0.3);
     sac[v] = 1 - (1 - t) * (1 - t);
+    let sum = 0;
+    for (let i = 0; i < NS; i++) { const w = Math.exp(-(angle[i] * angle[i] - a1 * a1) / 0.08); part[v * NS + i] = w; sum += w; }
+    for (let i = 0; i < NS; i++) part[v * NS + i] /= sum;
   }
 
   // how much of each chamber's filling reaches each point, and how far a point can be pushed out
   const share = new Float32Array(n * K), rest = new Float32Array(n), dome = new Float32Array(n), cap = new Float32Array(n), lean = new Float32Array(n);
+  // (how near the middle of its opening a point is, 0 at the rim to 1: where a cap goes slack first)
+  const crown = new Float32Array(n);
   const lying = R.inner > 0 ? R.inner - 0.12 : 0.66;
   // (a rib is as thick on a narrow body as on a wide one: so it takes up more of a narrow one)
   const margin = (R.rib * Math.sqrt(R.flat) * 1.6 + 0.006) * form.fine;
@@ -214,10 +241,11 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
     const wide = widest[under[v]];
     const t = wide > margin ? Math.min(1, Math.max(0, (edge[v] - margin) / (wide - margin))) : 0;
     cap[v] = Math.sqrt(1 - (1 - t) * (1 - t));
+    crown[v] = t * t;
     dome[v] = Math.min(wide, 0.36) * cap[v] * (ports.includes(under[v]) ? 1.05 : 0.85);
     lean[v] = dome[v] * (1 - t);
     const veil = roofOf.get(under[v]);
-    if (veil !== undefined) { shut[v] = 1; roofAt[v] = Math.max(rest[v], veil); cap[v] = dome[v] = lean[v] = 0; }
+    if (veil !== undefined) { shut[v] = 1; roofAt[v] = Math.max(rest[v], veil); cap[v] = dome[v] = lean[v] = crown[v] = 0; }
   }
   // Its heart. The beat starts behind its first port and crosses the body from there. Each bladder takes it whole, as
   // late as its own middle is: its crown rises, and the creases where it meets its neighbours do not, so it is seen
@@ -241,11 +269,23 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
   // how thin it is stretched at each point, 0 to 1: lying back it is thick, and nothing is seen through it
   const thin = new Float32Array(n);
   geo.setAttribute('aThin', new THREE.BufferAttribute(thin, 1));
-  // how late the bloom comes to each point: it starts at the first port and goes round the body from there
-  const late = new Float32Array(n);
-  for (let v = 0; v < n && K > 0; v++) {
-    const c = chambers[0].dir;
-    late[v] = (Math.acos(Math.max(-1, Math.min(1, dirs[v * 3] * c.x + dirs[v * 3 + 1] * c.y + dirs[v * 3 + 2] * c.z))) / Math.PI) * 0.6;
+  // The bloom, bladder by bladder: how far each has taken it, how long each has still to wait before it moves, and how
+  // quickly it then goes. And how late it comes to each as the body fills: it starts behind the first port and goes round
+  // the body from there.
+  const sacOpen = new Float32Array(NS), sacWait = new Float32Array(NS), sacPace = new Float32Array(NS).fill(2.6), sacLate = new Float32Array(NS);
+  if (K > 0) sacs.forEach((q, i) => { sacLate[i] = q.angleTo(chambers[0].dir) / Math.PI; });
+  // The bead in each opening: how far out it stands (as a chamber's filling is counted), how fast that is changing, how
+  // long it has held since what filled it fell away and how long it holds, how slack its crown is, and how quickly it
+  // answers, filling and letting go. A small bead is quicker than a wide one, and no two are alike.
+  const bead = new Float32Array(S), beadVel = new Float32Array(S), beadHeld = new Float32Array(S), beadWait = new Float32Array(S), slack = new Float32Array(S);
+  const beadUp = new Float32Array(S), beadDown = new Float32Array(S);
+  // (most let go early and a few hold on: no two the same, and not the same twice)
+  const holds = () => 0.1 + 2.6 * Math.random() ** 2;
+  // (their chances are a run of their own, so that what is adrift in the body lies where it always lay)
+  const each = rng(R.seed + 191);
+  for (let g = 0; g < S; g++) {
+    const small = 1.25 - 0.5 * Math.min(1, widest[g] / 0.36);
+    beadUp[g] = (2.6 + 1.6 * each()) * small; beadDown[g] = (1.5 + 1.4 * each()) * small; beadWait[g] = 0.1 + 2.6 * each() ** 2;
   }
   // (which way it faces is worked out each frame from where it is: see normals.ts)
   const normal = new Float32Array(n * 3), faces = geo.getIndex()!.array;
@@ -256,12 +296,15 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
   const shades = (tints.length > 0 ? tints : TINTS).map((h) => new THREE.Color(h));
   // (and stretched thin it is that same colour with light through it: paler, and a little toward coral, as blood shows through skin)
   const lain = new Float32Array(n * 3), most = new Float32Array(n), outs = new Float32Array(n * 3);
-  const PALE = new THREE.Color(0xfff1e6), thinned = new THREE.Color();
+  const PALE = new THREE.Color(0xfff1e6), WHITE = new THREE.Color(0xffffff), thinned = new THREE.Color();
+  // (a soft body's creases are its own colour, deeper and a little stronger: never so deep that it reads as dark)
+  const creases = shades.map((c) => (soft ? ownShade(c, 0.78, 1.3) : DEEP));
   for (let v = 0; v < n; v++) {
-    const c = own[v] < K ? shades[0] : shades[1 + ((own[v] - K) % Math.max(1, shades.length - 1))] ?? shades[0];
+    const at = own[v] < K ? 0 : 1 + ((own[v] - K) % Math.max(1, shades.length - 1));
+    const c = shades[at] ?? shades[0], deep = creases[at] ?? creases[0];
     const w = 0.12 + 0.72 * sac[v];
-    lain[v * 3] = DEEP.r + (c.r - DEEP.r) * w; lain[v * 3 + 1] = DEEP.g + (c.g - DEEP.g) * w; lain[v * 3 + 2] = DEEP.b + (c.b - DEEP.b) * w;
-    thinned.copy(c).lerp(PALE, 0.3).lerp(OUT, 0.34);
+    lain[v * 3] = deep.r + (c.r - deep.r) * w; lain[v * 3 + 1] = deep.g + (c.g - deep.g) * w; lain[v * 3 + 2] = deep.b + (c.b - deep.b) * w;
+    if (soft) thinned.copy(c).lerp(WHITE, 0.42); else thinned.copy(c).lerp(PALE, 0.3).lerp(OUT, 0.34);
     outs[v * 3] = thinned.r; outs[v * 3 + 1] = thinned.g; outs[v * 3 + 2] = thinned.b;
     for (let k = 0; k < K; k++) most[v] = Math.max(most[v], share[v * K + k]);
   }
@@ -287,8 +330,8 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
     clearcoat: 0.65,
     clearcoatRoughness: 0.2,
     sheen: 0.6,
-    sheenColor: 0xffb08a,
-    emissive: 0x240604,
+    sheenColor: soft ? shades[0].clone().lerp(WHITE, 0.6) : 0xffb08a,
+    emissive: soft ? ownShade(shades[0], 0.5, 1).multiplyScalar(0.12) : 0x240604,
     envMapIntensity: 1.1,
     // (it is drawn as a thing that can be seen through, though lying back nothing is: see below)
     transparent: true,
@@ -341,9 +384,9 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
     deepGeo.computeVertexNormals();
     atRest(deepGeo, rests);
   }
-  const deepShade = shades[Math.min(1, shades.length - 1)].clone().lerp(DEEP, 0.45);
+  const deepShade = soft ? ownShade(shades[Math.min(1, shades.length - 1)], 0.74, 1.25) : shades[Math.min(1, shades.length - 1)].clone().lerp(DEEP, 0.45);
   const deepMat = new THREE.MeshPhysicalMaterial({ color: deepShade, roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.3, emissive: deepShade.clone().multiplyScalar(0.5), envMapIntensity: 0.8 });
-  skinned(deepMat, 'veined', { second: DEEP, vein: dress?.pale ?? 0xffd9c2, pale: dress?.pale ?? 0xffd9c2 });
+  skinned(deepMat, 'veined', { second: soft ? ownShade(deepShade, 0.8, 1.1) : DEEP, vein: dress?.pale ?? 0xffd9c2, pale: dress?.pale ?? 0xffd9c2 });
   lit(deepMat, 'flesh', dress?.glow);
   const deep = new THREE.Mesh(deepGeo, deepMat);
   deep.frustumCulled = false;
@@ -376,9 +419,33 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
   const one = new THREE.Matrix4();
 
   let want = 0, held = 0, lead = 0;
-  // how far the bloom has come, and the last touch: where, how long ago (below 0, none), how hard, and on how large a body
-  let open = 0, stirAge = -1, stirPow = 0, stirRad = 1;
-  const stirAt = new THREE.Vector3();
+  // what the bloom was last set to, and the last touch: where, how long ago (below 0, none), how hard, and on how large a body
+  let aimed = 0, stirAge = -1, stirPow = 0, stirRad = 1;
+  const stirAt = new THREE.Vector3(), stirWay = new THREE.Vector3();
+  let stepDt = 0, blooming = false;
+  /** what fills a point of the skin: the chamber it has most of, the pressure of the whole, and as much of the bloom as its bladders have taken */
+  const filled = (v: number, base: number) => {
+    let f = 0;
+    for (let k = 0; k < K; k++) {
+      const w = chambers[k].fill * share[v * K + k];
+      if (Math.abs(w) > Math.abs(f)) f = w;
+    }
+    f += base;
+    if (!blooming) return f;
+    let ob = 0;
+    for (let i = 0, o = v * NS; i < NS; i++) ob += part[o + i] * sacOpen[i];
+    return ob > 0.002 ? Math.max(f, 0.9 * ob) : f;
+  };
+  /** how far a touch has drawn a point in just now, 0 to 1: first where it fell, then further off, and each part lets go in its turn */
+  const drawnAt = (v: number) => {
+    if (stirAge < 0) return 0;
+    const o = v * 3, far = Math.hypot(pos[o] - stirAt.x, pos[o + 1] - stirAt.y, pos[o + 2] - stirAt.z) / stirRad, ts = stirAge - far / 0.85;
+    return ts > 0 ? stirPow * Math.exp(-0.3 * far) * sm(0, 0.14, ts) * (1 - sm(0.5, 3.4, ts)) : 0;
+  };
+  /** a bead comes to what it is given as a soft thing does: it goes a little past, once, and settles */
+  const sprung = (g: number, to: number, pace: number, damp: number) => {
+    for (let s = 0, h = stepDt / 2; s < 2; s++) { beadVel[g] += (pace * pace * (to - bead[g]) - 2 * damp * pace * beadVel[g]) * h; bead[g] += beadVel[g] * h; }
+  };
   const out = new THREE.Vector3();
 
   const tissue: Tissue = {
@@ -427,36 +494,62 @@ export function growTissue(R: Recipe, wall: Wall, tints: number[] = TINTS, dress
         }
       }
 
-      // the bloom comes on over some seconds and is let go over more; touched, it is let go at once
+      // The bloom comes on over some seconds and is let go over more; touched, it is let go at once. Each bladder takes it
+      // in its own time (see the head of this file): when it is set, each is given how long it waits and how quickly it
+      // then goes. Filling, that is by how far it lies from the first port. Letting go, it is by nothing but chance.
       if (stirAge >= 0 && (stirAge += dt) > 7) stirAge = -1;
-      const shut = stirAge >= 0 && stirAge < 3;
-      open += ((shut ? 0 : tissue.bloom) - open) * (1 - Math.exp(-dt / (shut ? 0.7 : tissue.bloom > open ? 2.6 : 4.5)));
+      const shut = stirAge >= 0 && stirAge < 3, aim = shut ? 0 : tissue.bloom;
+      if (Math.abs(aim - aimed) > 0.2) {
+        const up = aim > aimed;
+        if (shut) stirWay.copy(stirAt).normalize();
+        for (let i = 0; i < NS; i++) {
+          sacWait[i] = shut ? 0.5 * (sacs[i].angleTo(stirWay) / Math.PI) : up ? 2.6 * sacLate[i] + 0.4 * Math.random() : 0.2 + 2.8 * Math.random() ** 1.5;
+          sacPace[i] = shut ? 0.5 + 0.4 * Math.random() : up ? 1.1 + 0.7 * Math.random() : 2 + 2.2 * Math.random();
+        }
+      }
+      aimed = aim;
+      blooming = false;
+      for (let i = 0; i < NS; i++) {
+        if (sacWait[i] > 0) sacWait[i] -= dt;
+        else sacOpen[i] += (aim - sacOpen[i]) * (1 - Math.exp(-dt / sacPace[i]));
+        if (sacOpen[i] > 0.002) blooming = true;
+      }
       const base = tissue.pressure * 0.3;
+      // Its beads. Each is given what fills the skin at its middle, and comes to that in its own way.
+      stepDt = dt;
+      for (let g = 0; g < S && dt > 0; g++) {
+        const v = crest[g];
+        if (v < 0) continue;
+        const touched = drawnAt(v), to = filled(v, base) * (1 - touched), gap = to - bead[g];
+        let sag = 0;
+        // (its rim can grip it only while the body under it is still up against the wall, and not when it is touched)
+        if (gap < -0.03 && touched < 0.12 && to > 0.3 && (beadHeld[g] += dt) < beadWait[g]) {
+          // what filled it has fallen away, and its rim grips it: it gives a very little, goes slack at the crown, and holds
+          bead[g] += gap * (1 - Math.exp(-dt / 7)); beadVel[g] = 0;
+          sag = 0.24 * Math.min(1, beadHeld[g] / Math.max(0.25, beadWait[g]));
+        } else if (gap < -0.03) {
+          // then it goes: slowly, and then all at once, a little too far, and settles
+          beadHeld[g] = Math.max(beadHeld[g], beadWait[g]);
+          sprung(g, to, beadDown[g] * (touched > 0.12 ? 2 : 1), 0.6);
+        } else {
+          // (once it has settled, how long it holds next time is thrown afresh)
+          if (beadHeld[g] > 0 && Math.abs(beadVel[g]) < 0.05) { beadHeld[g] = 0; beadWait[g] = holds(); }
+          sprung(g, to, beadUp[g], 0.8);
+        }
+        const loose = Math.max(sag, Math.min(0.5, 0.42 * Math.max(0, -beadVel[g])));
+        slack[g] += (loose - slack[g]) * (1 - Math.exp(-dt / (loose > slack[g] ? 0.12 : 0.6)));
+      }
       if (heart) for (let i = 0; i < swell.length; i++) swell[i] = heart.beat(lateSac[i]);
       for (let v = 0; v < n; v++) {
-        let f = 0;
-        for (let k = 0; k < K; k++) {
-          const w = chambers[k].fill * share[v * K + k];
-          if (Math.abs(w) > Math.abs(f)) f = w;
-        }
-        f += base;
-        if (open > 0.002) f = Math.max(f, 0.9 * sm(late[v], late[v] + 0.4, open));
         // touched, it draws in: first where the touch fell, then further off, and each part lets go in its turn
-        let drawn = 0;
-        if (stirAge >= 0) {
-          const o = v * 3, far = Math.hypot(pos[o] - stirAt.x, pos[o + 1] - stirAt.y, pos[o + 2] - stirAt.z) / stirRad, ts = stirAge - far / 0.85;
-          if (ts > 0) { drawn = stirPow * Math.exp(-0.3 * far) * sm(0, 0.14, ts) * (1 - sm(0.5, 3.4, ts)); f *= 1 - drawn; }
-        }
+        const drawn = drawnAt(v), f = filled(v, base) * (1 - drawn), g = under[v], fb = bead[g];
         const x = dirs[v * 3], y = dirs[v * 3 + 1], z = dirs[v * 3 + 2];
         const breath = 0.012 * Math.sin(secs * 0.9 + x * 3.1 + y * 2.3 + z * 2.7), beat = swell[own[v]], up = rise[v] * beat;
-        let rho: number, b = 0, a = 0;
-        if (f <= 0) {
-          rho = rest[v] * (1 + 0.25 * Math.max(-0.4, f)) + breath + up;
-        } else {
-          a = sm(0, 0.5, f);
-          b = f > 1 ? 1 + (f - 1) * 0.8 : sm(0.35, 1, f);
-          rho = rest[v] + (breath + up) * (1 - a) + a * (roofAt[v] - rest[v]) + b * dome[v] * (1 + 0.06 * beat);
-        }
+        // The skin rises to the underside of the wall by what fills it there, which changes smoothly from place to
+        // place. The cap that stands out of an opening is its bead's: all of it comes out together and all of it lets
+        // go together, and letting go it is slack at the crown before it is in.
+        const a = f > 0 ? sm(0, 0.5, f) : 0, b = fb > 1 ? 1 + (fb - 1) * 0.8 : sm(0.35, 1, fb);
+        let rho = rest[v] * (f < 0 ? 1 + 0.25 * Math.max(-0.4, f) : 1) + (breath + up) * (1 - a) + a * (roofAt[v] - rest[v]) + b * dome[v] * (1 + 0.06 * beat) * (1 - slack[g] * crown[v]);
         rho *= 1 - 0.15 * drawn;
         // above the wall a cap spreads wider than the opening it came through
         const push = 0.9 * b * lean[v];

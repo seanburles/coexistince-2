@@ -101,7 +101,7 @@ export interface Tie { attr: AttrId; from: string; much: number }
  */
 export interface Growth { off?: boolean; many?: number; long?: number; by?: By | 'always' }
 
-/** What reaches out from its soft body, by hand: each from -1 (none of what its place gave) through 0 (as given) to 1 (far more). Arms are added only: 0 to 1. */
+/** What reaches out from its soft body, by hand: each from -1 (none of what its place gave) through 0 (as given) to 1 (far more). Arms too, for a body whose place gave it some (a shore does); where it gave none, they are added from nothing, and less than nothing does nothing. */
 export interface Grow {
   /** its fine hairs */
   hairs: number;
@@ -136,6 +136,13 @@ export interface Hand {
   bone?: FinishName | null;
   /** degrees round the wheel; null, as the warmth of its month gives */
   hue?: number | null;
+  /**
+   * Which colours its soft parts wear. 'soft': light ones, as things that live in water have, found on the side of the
+   * wheel the air of its place puts it (see creature.ts). 'deep': the saturated ones the first bodies had. Left out or
+   * null: what its number gives, which is soft for a body made by the method and deep for one made before it. Its
+   * skeleton is the same either way.
+   */
+  palette?: 'soft' | 'deep' | null;
   grow?: Partial<Grow>;
   /** which kind its arms are. Left out or null: the kind its life grows (see `ARM_OF`) */
   arm?: ArmKind | null;
@@ -255,6 +262,6 @@ export const plain = (place: string, turn: number): Design => ({
 
 /** true where the maker has asked anything of the body's making at all */
 export const asked = (h: Hand | null | undefined): boolean =>
-  !!h && (Object.values(h.push ?? {}).some((v) => (v ?? 0) > 0) || Object.values(h.nudge ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || !!h.inner || !!h.bone || typeof h.hue === 'number' || Object.values(h.grow ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || !!h.pick?.shape || !!h.pick?.wall
+  !!h && (Object.values(h.push ?? {}).some((v) => (v ?? 0) > 0) || Object.values(h.nudge ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || !!h.inner || !!h.bone || typeof h.hue === 'number' || !!h.palette || Object.values(h.grow ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || !!h.pick?.shape || !!h.pick?.wall
     || (h.ties?.length ?? 0) > 0 || Object.values(h.surface ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || typeof h.boneHue === 'number'
     || Object.values(h.growths ?? {}).some((g) => !!g && (g.off || Math.abs(g.many ?? 0) > 0.02 || Math.abs(g.long ?? 0) > 0.02 || !!g.by)));

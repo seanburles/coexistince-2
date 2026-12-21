@@ -55,6 +55,8 @@ export const element = z.object({
   rows: z.number().int().min(0).max(14).optional(),
   /** on arms: which kind they are; and how far out a thing is at the least, however its reading stands */
   arm: z.enum(['tendril', 'tentacle', 'club']).optional(),
+  /** on arms rooted in a core: they leave by the skeleton's open cells, and their length is counted from the first bone they pass */
+  past: z.boolean().optional(),
   least: z.number().min(0).max(1).optional(),
   /** and how far out it is at the most, where a maker keeps it short */
   most: z.number().min(0).max(1).optional(),
@@ -88,6 +90,8 @@ export const look = z.object({
   /** what its tissue is made of (see SKINS in src/body/skin.ts), and the colour of what is marked on it */
   skin: z.enum(['plain', 'cells', 'muscle', 'veined', 'jelly', 'network', 'spotted', 'banded']).optional(),
   marks: z.string().optional(),
+  /** its colours are soft ones: its creases and its thin places are found from its own colours, and not the red of meat (see growTissue) */
+  soft: z.boolean().optional(),
   elements: z.array(element).default([]),
 }).default({ elements: [] });
 
@@ -117,13 +121,15 @@ export const design = z.object({
   surface: z.object({ polish: around, clear: around, glass: around.default(0), slime: around, wet: around, colour: around }).default({ polish: 0, clear: 0, glass: 0, slime: 0, wet: 0, colour: 0 }),
   boneHue: z.number().min(0).max(360).nullable().optional(),
   growths: z.object({ hairs: growth.optional(), polyps: growth.optional(), vines: growth.optional(), threads: growth.optional(), fungi: growth.optional(), cups: growth.optional(), ice: growth.optional(), stores: growth.optional() }).default({}),
-  grow: z.object({ hairs: around, vines: around, threads: around, arms: unit, armLong: around.default(0), armThick: around.default(0) }).default({ hairs: 0, vines: 0, threads: 0, arms: 0, armLong: 0, armThick: 0 }),
+  grow: z.object({ hairs: around, vines: around, threads: around, arms: around, armLong: around.default(0), armThick: around.default(0) }).default({ hairs: 0, vines: 0, threads: 0, arms: 0, armLong: 0, armThick: 0 }),
   /** which kind its arms are; null or left out, the kind its life grows */
   arm: z.enum(['tendril', 'tentacle', 'club']).nullable().optional(),
   pick: z.object({ shape: z.string().regex(/^[a-z]{1,16}$/).optional(), wall: z.string().regex(/^[a-z]{1,16}$/).optional() }).optional(),
   inner: inner.nullable(),
   bone: bone.nullable(),
   hue: z.number().min(0).max(360).nullable(),
+  /** which colours its soft parts wear, where its maker chose: null or left out, what its number gives */
+  palette: z.enum(['soft', 'deep']).nullable().optional(),
   temper: z.object({ bold: around, hardy: around }),
   mass: bind.nullable(),
   reach: bind.nullable(),

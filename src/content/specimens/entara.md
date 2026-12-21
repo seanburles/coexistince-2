@@ -7,7 +7,7 @@ place: The Earth's crust
 action: A dark fluid stands up in crests under a field of needles, and lies down again.
 inner: ferro
 innerName: magnetic gel
-exoskeleton: 'A small round net of pearl-white mineral, and standing from nearly every junction of it one straight needle. A few needles are very long and most are not, and each leans a little its own way. The net and its needles are one piece. Its net is of two weights; some of its cells are closed with a pierced veil, set back behind the ribs; and many of its needles carry a pearl at the tip.'
+exoskeleton: A small round net of pearl-white mineral, and standing from nearly every junction of it one straight needle. A few needles are very long and most are not, and each leans a little its own way. The net and its needles are one piece.
 innerBody: One body of dark crimson gel with iron in it, held in the middle of the net. Pulled at, it stands up in crests that travel over it, amber where they are thinnest; left alone, it draws back to a single smooth surface. Amber nuclei ride in it.
 response: An earthquake of magnitude 2 or more, anywhere, is an impulse, larger for a larger one. It jolts the gel into crests, the colour goes out of it where the jolt came in and comes back deeper, and over some twenty minutes it settles. Between earthquakes the lit part of the moon sets how tall it stands at rest.
 encounter: It gives as a drop of its own gel, pushed out between the needles until it closes over a part of its neighbour. A tremor while it is giving breaks the drop off.
@@ -35,10 +35,6 @@ recipe:
   spikes: 0
   reach: 1.6
   needles: 0.85
-  pearls: 0.7
-  veil: 0.5
-  pore: 0.6
-  veined: 0.6
   res: 256
   form:
     stretch: [0.5, 0.5, 0.5]

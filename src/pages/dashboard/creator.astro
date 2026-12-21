@@ -169,15 +169,15 @@ const wordFields = [
           </div>
           <div class="group">
             <h3>Its arms</h3>
-            <p class="soft">Arms are rooted in its soft body and reach out through its skeleton. Each kind of life grows a kind of its own; any body may be given another.</p>
+            <p class="soft">Arms are rooted in its soft body and reach out through its skeleton. A place with the sea about it gives its bodies arms to trail in its sea, and a place by a river gives some of its bodies a few to trail in that, more of them in a wet week; any body may be given some, or another kind.</p>
             <div class="choice" role="group" aria-label="The kind of arm">
-              <button data-arm="" data-design aria-pressed="true">As its life grows</button>
+              <button data-arm="" data-design aria-pressed="true">As given</button>
               {Object.entries(ARMS).map(([id, a]) => <button data-arm={id} data-design aria-pressed="false">{a.name}</button>)}
             </div>
             <p class="soft" id="armsays"></p>
             <label class="slide">
-              <span class="row"><b>How many</b><output data-out="grow-arms">none</output></span>
-              <input type="range" min="0" max="1" step="0.01" value="0" data-grow="arms" data-design />
+              <span class="row"><b>How many</b><output data-out="grow-arms">as given</output></span>
+              <input type="range" min="-1" max="1" step="0.02" value="0" data-grow="arms" data-design />
               <span class="hint" data-reach="arms"></span>
             </label>
             {ARM_WEIGHTS.map((g) => (
@@ -207,6 +207,12 @@ const wordFields = [
               <input type="range" min="0" max="360" step="1" value="0" id="hue" data-design />
             </label>
             <button class="btn quiet" id="huefree" data-design>Give it back to the weather</button>
+            <div class="choice" role="group" aria-label="Its colours, soft or deep">
+              <button data-palette="" data-design aria-pressed="true">As given</button>
+              <button data-palette="soft" data-design aria-pressed="false">Soft</button>
+              <button data-palette="deep" data-design aria-pressed="false">Deep</button>
+            </div>
+            <p class="soft" id="palettesays"></p>
           </div>
           <div class="group">
             <h3>How it carries itself</h3>

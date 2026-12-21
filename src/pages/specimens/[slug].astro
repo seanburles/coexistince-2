@@ -20,6 +20,8 @@ const alive = d.inner !== 'none';
 // A body made in the dashboard lives by the weather of the place it was made from, and answers to what its maker bound
 // it to there: its body to one reading, its tendrils to another. One from before the dashboard keeps the park's.
 const design = d.design ?? null;
+// (a second form of its kind, which a few of the bodies grown here have: see `Rare` in model/individual.ts)
+const rare = d.rare ?? null;
 const home = design && !design.frozen ? world.places.find((p) => p.id === design.place) ?? null : null;
 const bound = (['mass', 'reach'] as const).flatMap((c) => {
   const b = design?.[c], m = b ? MEASURES.find((x) => x.id === b.measure) : null;
@@ -30,6 +32,7 @@ const bound = (['mass', 'reach'] as const).flatMap((c) => {
 <Site title={d.name} description={d.action} image={{ src: `/stills/${e.id}.jpg`, width: 1220, height: 1000, alt: `${d.name}: ${d.exoskeleton}` }} bare>
   <main id="viewer">
     <section class="stage" id="stage" data-carries={d.carries} data-recipe={JSON.stringify(d.recipe)} data-look={JSON.stringify(d.look)} data-inner={d.inner} data-answers={d.reading} data-slug={e.id} data-view={d.view?.join(',')}
+      data-rare={rare ? JSON.stringify({ share: rare.share, when: rare.when, over: rare.over, more: rare.more, recipe: rare.recipe, look: rare.look, view: rare.view }) : undefined}
       data-home={home ? JSON.stringify(home) : undefined} data-binds={bound.length > 0 ? JSON.stringify({ mass: design!.mass ?? null, reach: design!.reach ?? null }) : undefined}>
       <img class="still" src={`/stills/${e.id}.jpg`} alt={`${d.name}: ${d.exoskeleton}`} />
       <canvas aria-label={`${d.name}, turning. Drag to turn it, scroll to come closer.`}></canvas>
@@ -56,8 +59,9 @@ const bound = (['mass', 'reach'] as const).flatMap((c) => {
       <p class="lede">{d.action}</p>
 
       <dl>
-        <div><dt class="meta quiet">What holds the body</dt><dd>{d.exoskeleton}</dd></div>
-        <div><dt class="meta quiet">What is moving</dt><dd>{d.innerBody}</dd></div>
+        <div><dt class="meta quiet">What holds the body</dt><dd data-form="usual">{d.exoskeleton}</dd>{rare ? <dd data-form="rare" hidden>{rare.exoskeleton}</dd> : null}</div>
+        <div><dt class="meta quiet">What is moving</dt><dd data-form="usual">{d.innerBody}</dd>{rare ? <dd data-form="rare" hidden>{rare.innerBody}</dd> : null}</div>
+        {rare ? <div><dt class="meta quiet">Its two forms</dt><dd>{rare.says} <span data-r="form-now"></span></dd></div> : null}
         <div><dt class="meta quiet">What it is responding to</dt><dd>{d.response}</dd></div>
       </dl>
 
@@ -151,7 +155,7 @@ const bound = (['mass', 'reach'] as const).flatMap((c) => {
   import * as THREE from 'three';
   import { createStage, growBody, type Body, type Inner, type Look, type Part, type Stage } from '../../stage/stage';
   import { liveByPressure, liveByTremor, recipeOf } from '../../stage/life';
-  import { anyone, individual } from '../../model/individual';
+  import { anyone, individual, isRare, shareOf, type Rare } from '../../model/individual';
   import type { Recipe } from '../../body/shell';
   import { again as keepHearing, followSignals } from '../../signals/read';
   import { showSignals } from '../../signals/show';
@@ -172,7 +176,10 @@ const bound = (['mass', 'reach'] as const).flatMap((c) => {
   let signals: Signals | null = null;
   // (what it is bound to that is asked of the whole world is read again when the world's readings come)
   let again: (() => void) | null = null;
-  followSignals((s) => { signals = s; showSignals(s); again?.(); });
+  // (the first readings to come are waited for, a moment, by a kind that has two forms: see below)
+  let heard: (() => void) | null = null;
+  const firstHeard = new Promise<void>((done) => (heard = done));
+  followSignals((s) => { signals = s; showSignals(s); again?.(); heard?.(); });
 
   // A body made in the dashboard lives by its own place, and not by the park: its weather is asked for here.
   const home = host.dataset.home ? (JSON.parse(host.dataset.home) as Place) : null;
@@ -196,7 +203,7 @@ const bound = (['mass', 'reach'] as const).flatMap((c) => {
       const box = document.querySelector<HTMLElement>(`.bound[data-own="${t.channel}"]`);
       if (!box) continue;
       if (t.from) showSignals(t.from, box, t.channel);
-      const st = standSays(t), bar = box.querySelector<HTMLElement>('[data-r="stand-bar"]');
+      const st = standSays(t, host.dataset.inner as Inner), bar = box.querySelector<HTMLElement>('[data-r="stand-bar"]');
       box.querySelectorAll('[data-r="stand-value"]').forEach((n) => (n.textContent = st.value));
       box.querySelectorAll('[data-r="stand-says"]').forEach((n) => (n.textContent = st.says));
       if (bar) { bar.style.left = `${st.z >= 0 ? 50 : 50 + st.z * 50}%`; bar.style.width = `${Math.abs(st.z) * 50}%`; }
@@ -217,7 +224,19 @@ const bound = (['mass', 'reach'] as const).flatMap((c) => {
   if (stage) {
     const st = stage;
     // (one of its kind, and not the same one twice: see individual.ts. A still is of the kind itself)
-    body = await growBody(individual(recipeOf<Recipe>(host), capture ? 0 : anyone()), host.dataset.inner as Inner, JSON.parse(host.dataset.look!) as Look);
+    // A kind with a second form: a few of the bodies grown here are of it, and more while its reading stands high (see
+    // `Rare`). So the readings are waited for, a moment; without them it is as it is when the reading is low. A still is
+    // of the kind itself. (`?form=rare` and `?form=usual` in the address ask for one of the two outright.)
+    const rare = host.dataset.rare ? (JSON.parse(host.dataset.rare) as Rare<Look>) : null, who = capture ? 0 : anyone();
+    const formAsked = new URLSearchParams(location.search).get('form');
+    if (rare && !capture && !formAsked && !lv()) await Promise.race([firstHeard, new Promise((r) => setTimeout(r, 2500))]);
+    const second = !!rare && !capture && (formAsked === 'rare' ? true : formAsked === 'usual' ? false : isRare(recipeOf<Recipe>(host).seed, who, shareOf(rare, lv())));
+    if (rare) {
+      document.querySelectorAll<HTMLElement>('[data-form]').forEach((n) => (n.hidden = n.dataset.form !== (second ? 'rare' : 'usual')));
+      document.querySelectorAll('[data-r="form-now"]').forEach((n) => (n.textContent = second ? 'The one grown here now is of the winged form.' : 'The one grown here now is not.'));
+      if (second && rare.view) host.dataset.view = rare.view.join(',');
+    }
+    body = await growBody(individual(second ? rare!.recipe : recipeOf<Recipe>(host), who), host.dataset.inner as Inner, second ? rare!.look : (JSON.parse(host.dataset.look!) as Look));
     st.add(body);
     wireLights(st, host);
     // it comes onto the stage by growing there

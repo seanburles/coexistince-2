@@ -34,6 +34,8 @@ const cast = all.map((e) => ({
   id: e.id, name: e.data.name, signal: e.data.signal, reading: e.data.reading, inner: e.data.inner,
   recipe: e.data.recipe, look: e.data.look, carries: e.data.carries, needs: e.data.needs, gives: e.data.gives ?? null,
   harmed: e.data.harmed, reaches: e.data.reaches, hunts: e.data.hunts,
+  // (a second form of its kind, which a few of the bodies grown here have: see `Rare` in model/individual.ts)
+  rare: e.data.rare ? { share: e.data.rare.share, when: e.data.rare.when, over: e.data.rare.over, more: e.data.rare.more, recipe: e.data.rare.recipe, look: e.data.rare.look } : null,
   home: homeOf(e), binds: boundOf(e).length > 0 ? { mass: e.data.design!.mass ?? null, reach: e.data.design!.reach ?? null } : null,
 }));
 const pairs = all.flatMap((x, i) => all.slice(i + 1).map((y) => ({ id: `${x.id}-${y.id}`, name: `${x.data.name} × ${y.data.name}` })));
@@ -43,7 +45,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
 
 <Site title="Exhibition" description="Two bodies in a dark, liquid room, a different two each visit. Real rain, tide, air and moon decide whether they draw back, pass a little, exchange, join into one skeleton, or leave a bud; and one of them hunts." bare>
   <main class="stage" id="room">
-    <img class="still" hidden data-src="/stills/exhibition.jpg" alt="Orilia, a slim ivory body with coral chambers, two horns and four pleated sheets held out on frames, beside Maévia, a three-armed lattice with strands of pale gel." />
+    <img class="still" hidden data-src="/stills/exhibition.jpg" alt="Orilia, a folded ivory lattice with chambers of mint and pale pink, beside Maévia, a three-armed lattice with strands of pale gel." />
     <canvas aria-label="Two bodies in the room. Drag to look around, scroll to come closer, select a body to open its profile."></canvas>
 
     <div class="loading" id="loading" role="status">
@@ -265,7 +267,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
 <script>
   import * as THREE from 'three';
   import { createStage, growBody, type Body, type Element, type Inner, type Look } from '../stage/stage';
-  import { anyone, individual } from '../model/individual';
+  import { anyone, individual, isRare, shareOf, type Rare } from '../model/individual';
   import { budOf, growBridge } from '../stage/join';
   import { meet, type Encounter, type Phase, type Terms, type World } from '../stage/encounter';
   import { watched } from '../stage/swim';
@@ -285,7 +287,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
   import { levelsAt, weatherOf } from '../signals/weather';
   import type { Levels } from '../stage/stage';
 
-  interface Cast { id: string; name: string; signal: string; reading: Reading; inner: Inner; recipe: Recipe; look: Look; carries: Stuff; needs: Stuff[]; gives: Element | null; harmed: Stuff[]; reaches: Way; hunts: boolean; home: Place | null; binds: Binds | null }
+  interface Cast { id: string; name: string; signal: string; reading: Reading; inner: Inner; recipe: Recipe; look: Look; carries: Stuff; needs: Stuff[]; gives: Element | null; harmed: Stuff[]; reaches: Way; hunts: boolean; home: Place | null; binds: Binds | null; rare: Rare<Look> | null }
 
   const room = document.getElementById('room')!;
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -471,6 +473,8 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
   const seized = (e: Encounter) => hunts && (e.outcome === 'taking' || e.outcome === 'draining');
   const fused = (e: Encounter) => e.outcome === 'fusion' || e.outcome === 'offspring';
   const two = (n: number) => n.toFixed(2);
+  // (two draw back for want of something to give, or of room for it, or of enough of both: it says which. The lines are the rule's, in stage/rule.ts)
+  const wanting = (give: number, room: number) => (give <= 0.15 ? (room <= 0.15 ? 'too little to give, and no room for it.' : 'room for it, and too little to give.') : room <= 0.15 ? 'something to give, and nowhere for it to go.' : 'a little of each, and not enough for anything to pass.');
   // (a body of chambers that has no ports holds it out through the widest of its openings: see tissue.ts)
   const offer = A.inner === 'chambers' ? `${A.name} holds a lobe out through its ${A.recipe.ports > 0 ? 'broadest port' : 'widest opening'}.` : `${A.name} turns the place it touches with toward ${B.name}, and holds still.`;
   const WORDS: Record<Phase, [string, (e: Encounter) => string]> = {
@@ -494,7 +498,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
         case 'transfer': return forward + 'enough for a little to pass.';
         case 'refusal': return `Neither is short of what the other carries. ${B.name} comes over all the same.`;
         default: return hunts ? hunting + 'its reach is not far enough out to hold anything.'
-          : terms.fwd ? forward + 'something to give, and nowhere for it to go.' : backward + (1 - e.room <= 0.15 ? 'too little to give.' : 'and no room to take it.');
+          : terms.fwd ? forward + wanting(e.pressure, e.room) : backward + wanting(1 - e.room, 1 - e.pressure);
       }
     }],
     circle: ['Circling', () => `Gusts of ${gusts()}. Each puts something out, and the wind takes it. They are swung once round one another, each keeping its open side toward the other. Nothing passes.`],
@@ -547,7 +551,13 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
     // each visitor meets two of their kinds that no one has met before: no two of a kind are alike (see individual.ts).
     // A number in the address (?seed=) has the same two again; a still is of the kind itself
     const which = asked.has('still') ? 0 : asked.has('seed') ? Math.max(0, Math.floor(Number(asked.get('seed')) || 0)) : anyone();
-    const grow = (c: Cast) => growBody(individual(c.recipe, which), c.inner, c.look).then((body) => {
+    // A kind with a second form: a few of the bodies grown here are of it, and more while its reading stands high (see
+    // `Rare`). So the readings are waited for, a moment; without them it is as it is when the reading is low. (`?form=rare`
+    // and `?form=usual` in the address ask for one of the two outright, of both bodies.)
+    const formAsked = asked.get('form');
+    if ((A.rare || B.rare) && which !== 0 && !formAsked && !live) await new Promise<void>((done) => { const t0 = performance.now(), wait = () => (live || performance.now() - t0 > 2500 ? done() : setTimeout(wait, 100)); wait(); });
+    const second = (c: Cast) => !!c.rare && which !== 0 && (formAsked === 'rare' ? true : formAsked === 'usual' ? false : isRare(c.recipe.seed, which, shareOf(c.rare, c.home ? own.get(c.id)!.lived : live ? levels(live) : null)));
+    const grow = (c: Cast) => growBody(individual(second(c) ? c.rare!.recipe : c.recipe, which), c.inner, second(c) ? c.rare!.look : c.look).then((body) => {
       done++;
       $('load-bar').style.width = `${5 + 47 * done}%`;
       $('load-line').textContent = done < 2 ? `${c.name} has its skeleton. Growing the other…` : 'Letting them into the room…';

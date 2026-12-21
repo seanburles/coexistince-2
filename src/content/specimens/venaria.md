@@ -11,7 +11,7 @@ inner: "chambers"
 view: [0.96, 0.15, 0.22]
 innerName: "pressure chambers"
 exoskeleton: "Veined, as a leaf is: its net is of two weights. A few heavy trunks, drawn smooth, part it into wide fields, and the ribs within each field are fine. It is swollen a little to one side, and its two sides are nearly images of one another but not quite. Its bone is glazed. It was made from Reserva Ducke, Manaus, Brazil."
-innerBody: "Pressure chambers, amber. It carries nuclei, hairs, vines and threads that hang from its bone."
+innerBody: "Pressure chambers, gold-green and blue-violet. It carries nuclei, hairs, vines and threads that hang from its bone."
 response: "Its body answers to the Amazon at Óbidos. Where that usually stands, it is at rest. Above it, its chambers stand out through the pores of its skeleton; below it, it draws back inside. The readings are real. How far it moves by them is the work’s own rule, not a measurement."
 encounter: "It carries nutrients and is short of moisture and spores. It gives what it carries to a body that is short of it, and takes what it is short of in return."
 carries: "food"
@@ -19,20 +19,21 @@ needs: ["water", "spores"]
 harmed: []
 reaches: "drop"
 hunts: false
-gives: { kind: "nuclei", on: "shell", colour: "#bcd558", count: 24, size: 0.03 }
+gives: { kind: "nuclei", on: "shell", colour: "#84f2dc", count: 24, size: 0.03 }
 scale: 1.1904
 look:
-  tints: ["#bf6500", "#b49f1e", "#820d45", "#b93002"]
-  core: "#6e044b"
-  gel: "#a0dde6"
+  tints: ["#b9c86a", "#cfcfff", "#26b27f", "#c996e7"]
+  core: "#168771"
+  gel: "#e7efff"
   bone: "glazed"
   boneTint: "#9fc4c9"
   skin: "cells"
+  soft: true
   elements:
-    - { kind: "nuclei", on: "creases", colour: "#bcd558", count: 226, size: 0.0387, by: "wet" }
-    - { kind: "cilia", on: "crowns", colour: "#00c1fd", count: 184, size: 0.1293, ringed: true, by: "damp" }
-    - { kind: "vines", on: "wall", colour: "#0a6634", tip: "#bcd558", count: 10, size: 0.021, by: "warm" }
-    - { kind: "drape", on: "shell", colour: "#449c50", tip: "#a0dde6", count: 308, size: 0.3123, by: "damp" }
+    - { kind: "nuclei", on: "creases", colour: "#84f2dc", count: 226, size: 0.0387, by: "wet" }
+    - { kind: "cilia", on: "crowns", colour: "#c5affd", count: 184, size: 0.1293, ringed: true, by: "damp" }
+    - { kind: "vines", on: "wall", colour: "#0a6634", tip: "#84f2dc", count: 10, size: 0.021, by: "warm" }
+    - { kind: "drape", on: "shell", colour: "#449c50", tip: "#e7efff", count: 308, size: 0.3123, by: "damp" }
     - { kind: "mist", on: "air", colour: "#dfe9ee", count: 273, size: 0.085, by: "mist" }
     - { kind: "mist", on: "air", colour: "#d2a66a", count: 200, size: 0.06, by: "haze" }
 recipe:
@@ -76,6 +77,7 @@ design:
   inner: null
   bone: null
   hue: null
+  palette: "soft"
   temper: { bold: 0, hardy: 0 }
   mass: { place: "amazon-obidos", measure: "river" }
   reach: null

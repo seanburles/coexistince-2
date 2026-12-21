@@ -11,7 +11,7 @@ inner: "chambers"
 view: [0.99, 0.12, 0.05]
 innerName: "pressure chambers"
 exoskeleton: "Crested: two fans stand from a slim body, one to each side, and neither is quite the image of the other. A few rays leave the root of each and fork as they go, as the rays of a fin do, with lace between them whose holes are graded from pinholes by the root to windows at its edge. Pearls stand where the lace ends, and threads hang below the body, curled at their ends. Its bone is finished as porcelain. It was made from Hilo, Hawaiʻi."
-innerBody: "Pressure chambers, coral. It carries nuclei, hairs, vines and fungi on its bone."
+innerBody: "Pressure chambers, green and blue-violet. It carries nuclei, hairs, vines and fungi on its bone."
 response: "Its body answers to the swell at Peʻahi. Where that usually stands, it is at rest. Above it, its chambers stand out through the pores of its skeleton; below it, it draws back inside. The readings are real. How far it moves by them is the work’s own rule, not a measurement."
 encounter: "It carries spores and is short of moisture and charge. It gives what it carries to a body that is short of it, and takes what it is short of in return."
 carries: "spores"
@@ -19,22 +19,23 @@ needs: ["water", "charge"]
 harmed: []
 reaches: "swarm"
 hunts: false
-gives: { kind: "nuclei", on: "shell", colour: "#e2c658", count: 24, size: 0.03 }
+gives: { kind: "nuclei", on: "shell", colour: "#89edfc", count: 24, size: 0.03 }
 scale: 1.1928
 look:
-  tints: ["#cc553d", "#cf9021", "#702463", "#b03752"]
-  core: "#601368"
-  gel: "#aaddd4"
+  tints: ["#90d195", "#bdd6fe", "#14aeab", "#8dacf5"]
+  core: "#00848f"
+  gel: "#f0ebfe"
   bone: "porcelain"
   boneTint: "#ffffff"
+  soft: true
   elements:
-    - { kind: "nuclei", on: "creases", colour: "#e2c658", count: 166, size: 0.0329, by: "tide" }
-    - { kind: "cilia", on: "crowns", colour: "#2cc7d6", count: 209, size: 0.1418, ringed: true, by: "damp" }
-    - { kind: "vines", on: "wall", colour: "#24652b", tip: "#e2c658", count: 11, size: 0.028, by: "warm" }
+    - { kind: "nuclei", on: "creases", colour: "#89edfc", count: 166, size: 0.0329, by: "tide" }
+    - { kind: "cilia", on: "crowns", colour: "#e7a1e7", count: 209, size: 0.1418, ringed: true, by: "damp" }
+    - { kind: "vines", on: "wall", colour: "#24652b", tip: "#89edfc", count: 11, size: 0.028, by: "warm" }
     - { kind: "mist", on: "air", colour: "#dfe9ee", count: 354, size: 0.085, by: "mist" }
     - { kind: "mist", on: "air", colour: "#d2a66a", count: 200, size: 0.06, by: "haze" }
-    - { kind: "cilia", on: "shell", colour: "#e2c658", tip: "#aaddd4", count: 210, size: 0.1262, thick: 0.06, bead: true, ringed: true, by: "swell" }
-    - { kind: "fungus", on: "shell", colour: "#b34f99", count: 86, size: 0.0652, form: "cap", by: "wet" }
+    - { kind: "cilia", on: "shell", colour: "#89edfc", tip: "#f0ebfe", count: 210, size: 0.1262, thick: 0.06, bead: true, ringed: true, by: "swell" }
+    - { kind: "fungus", on: "shell", colour: "#947706", count: 86, size: 0.0652, form: "cap", by: "wet" }
 recipe:
   seed: 10116699
   cells: 47
@@ -81,6 +82,7 @@ design:
   inner: null
   bone: "porcelain"
   hue: null
+  palette: "soft"
   temper: { bold: 0, hardy: 0 }
   mass: { place: "peahi", measure: "waves" }
   reach: null

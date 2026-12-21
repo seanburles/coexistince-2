@@ -9,6 +9,25 @@
 import type { Recipe } from '../body/shell';
 import { rng } from '../body/rng';
 
+/**
+ * A kind may have a second form, which a few of the bodies grown for visitors have (`rare`, in a specimen's file): as
+ * an aphid colony, most of whose young are wingless, bears some with wings, and more of those when it is time to move
+ * on. `share` of its bodies are of that form; and `more` of them, while the reading `when` stands at `over` or above
+ * as the body is grown. Its skeleton, its look and the words for those are the form's own.
+ */
+export interface Rare<L = unknown> { share: number; when?: string; over?: number; more?: number; recipe: Recipe; look: L; view?: [number, number, number] }
+
+/** how many of a kind's bodies are of its second form just now, 0 to 1, by how its reading stands (see `Rare`) */
+export const shareOf = (rare: Pick<Rare, 'share' | 'when' | 'over' | 'more'>, levels: Partial<Record<string, number>> | null | undefined): number =>
+  rare.when && rare.more !== undefined && levels && (levels[rare.when] ?? -1) >= (rare.over ?? 1) ? rare.more : rare.share;
+
+/**
+ * Whether body number n of a kind is of its second form, where `share` of them are. It is the body's own lot: the same
+ * whenever that number is asked again, and a body that is of that form when few are is of it still when more are.
+ * Body number 0 is the kind itself, and never is.
+ */
+export const isRare = (seed: number, n: number, share: number): boolean => !!n && rng(seed * 6007 + n * 15485863 + 11)() < share;
+
 /** A number for a body no one has seen yet. */
 export const anyone = () => 1 + Math.floor(Math.random() * 99990);
 

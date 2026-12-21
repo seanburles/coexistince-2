@@ -1,83 +1,84 @@
 ---
 name: "Patágia"
 order: 20
-signal: "The damp of the air at Hoh Rainforest"
-reading: "humidity"
+signal: "The tide at Malé"
+reading: "level"
 kind: "sheeted"
-from: "hoh"
-place: "Hoh Rainforest, Washington"
-action: "At every beat a fold runs out along its four sheets, from where each is held to its free edge, and the damper the air in the Hoh, the longer a sheet stays curled."
+from: "male"
+place: "Malé, Maldives"
+action: "At every beat a fold runs out along its four sheets, from where each is held to its free edge. They stream harder as the wind rises at Malé, and its chambers press out through its windows as the tide comes in there."
 inner: "chambers"
 view: [0.99, 0.12, 0.05]
 innerName: "pressure chambers"
-exoskeleton: "Hung with sheets: a slender body with wide windows, horns at its ends, and four frames standing from it as the bones of a hand do, an upper pair and a lower. From the ends of the fingers of each frame a thin sheet of its own tissue is held out: pleated as a fan is, pierced in rows, beaded along its free edge, and drawn out at each rib into a curled thread. Its bone is finished as pearl. It was made from Hoh Rainforest, Washington."
-innerBody: "Pressure chambers, violet. It carries nuclei, hairs, vines, threads that hang from its bone, fungi on its bone and thin sheets held out past its skeleton."
-response: "Its body answers to the damp of the air at Hoh Rainforest. Where that usually stands, it is at rest. Above it, its chambers stand out through the pores of its skeleton; below it, it draws back inside. The readings are real. How far it moves by them is the work’s own rule, not a measurement."
+exoskeleton: "Hung with sheets: a slender body with wide windows, horns at its ends, and four frames standing from it as the bones of a hand do, an upper pair and a lower. From the ends of the fingers of each frame a thin sheet of its own tissue is held out: pleated as a fan is, pierced in rows, beaded along its free edge, and drawn out at each rib into a curled thread. Polyps stand on its ribs. Its bone is finished as blown glass: clear where it faces you, with fine dark canes running up it. It was made from Malé, Maldives."
+innerBody: "Pressure chambers, gold and blue-violet, their pigment kept in ringed spots, as a sea slug keeps it. Pale green beads lie in the creases and pale blue hairs stand on the crowns. Twelve long tendrils, pale and lit blue along their length, trail from it out through the skeleton. Four thin sheets of its own tissue, pale, pearly and pierced, are held out on its frames, and olive vines with pale green tips grow out through its pores."
+response: "Its body answers to the tide at Malé. Where that usually stands, it is at rest. Above it, its chambers stand out through the windows of its skeleton; below it, it draws back inside. Its sheets stream and flutter by the wind at Malé this hour, and damp air holds them curled. Its tendrils follow the swell off Malé: about two thirds out in a flat sea, all the way out in waves of four metres, and they sway wider the higher it runs. It has sheets because Malé is a windswept shore in the tropics, and tendrils because the sea is about it. Its maker gave it chambers, where Malé would have made a mantle, and named its build. The readings are real. How far it moves by them is the work’s own rule, not a measurement."
 encounter: "It carries moisture and is short of charge and spores. It gives what it carries to a body that is short of it, and takes what it is short of in return."
 carries: "water"
 needs: ["charge", "spores"]
 harmed: []
 reaches: "drop"
 hunts: false
-gives: { kind: "nuclei", on: "shell", colour: "#fdaebd", count: 24, size: 0.03 }
-scale: 1.1752
+gives: { kind: "nuclei", on: "shell", colour: "#aeedb9", count: 24, size: 0.03 }
+scale: 1.2044
 look:
-  tints: ["#9960d0", "#e470b1", "#004a7e", "#5f54c6"]
-  core: "#004360"
-  gel: "#ddd1a5"
-  bone: "pearl"
-  boneTint: "#fff4ea"
-  skin: "cells"
+  tints: ["#dbba69", "#b9d7fe", "#79a857", "#a4a4f3"]
+  core: "#34893d"
+  gel: "#def2ff"
+  bone: "blown"
+  boneTint: "#a8dbe6"
+  skin: "spotted"
+  soft: true
   elements:
-    - { kind: "nuclei", on: "creases", colour: "#fdaebd", count: 215, size: 0.0289, by: "wet" }
-    - { kind: "cilia", on: "crowns", colour: "#abbd3a", count: 246, size: 0.158, by: "damp" }
-    - { kind: "vines", on: "wall", colour: "#484b1f", tip: "#fdaebd", count: 5, size: 0.028, by: "warm" }
-    - { kind: "drape", on: "shell", colour: "#797b4a", tip: "#ddd1a5", count: 193, size: 0.3389, by: "damp" }
+    - { kind: "nuclei", on: "creases", colour: "#aeedb9", count: 155, size: 0.03, by: "tide" }
+    - { kind: "cilia", on: "crowns", colour: "#a2bcfe", count: 222, size: 0.1326, by: "damp" }
+    - { kind: "vines", on: "wall", colour: "#4a5d33", tip: "#aeedb9", count: 10, size: 0.0231, by: "warm" }
     - { kind: "mist", on: "air", colour: "#dfe9ee", count: 240, size: 0.085, by: "mist" }
     - { kind: "mist", on: "air", colour: "#d2a66a", count: 200, size: 0.06, by: "haze" }
-    - { kind: "fungus", on: "shell", colour: "#127dd3", count: 38, size: 0.0925, form: "shelf", by: "wet" }
-    - { kind: "membranes", on: "edge", colour: "#aeb78a", tip: "#f6ebed", count: 4, size: 1.4181, slack: 1.2381, pores: 0.5112, rows: 8 }
+    - { kind: "cilia", on: "shell", colour: "#aeedb9", tip: "#def2ff", count: 396, size: 0.1274, thick: 0.06, bead: true, by: "swell" }
+    - { kind: "arms", on: "crowns", colour: "#def2ff", tip: "#a2bcfe", count: 12, size: 2.285, thick: 0.011, arm: "tendril", least: 0.6, by: "swell" }
+    - { kind: "membranes", on: "edge", colour: "#9cb2d6", tip: "#e9f1ea", count: 4, size: 1.2127, slack: 1.231, pores: 0.8912, rows: 5, band: "#15161b" }
 recipe:
-  seed: 10111362
-  cells: 33
-  grade: 0.2316
-  rib: 0.0306
+  seed: 1010001783
+  cells: 26
+  grade: -0.1107
+  rib: 0.0284
   flat: 1.2
   web: 0.6
   inner: 0
   ports: 3
   spikes: 0
-  reach: 0.488
-  crown: -0.7168
+  reach: 0.3915
+  crown: 0.0958
   order: 0
-  mixed: 0.7783
+  mixed: 0.6804
   steady: true
-  veined: 0.7208
+  veined: 0.685
   pore: 1
-  pearls: 0.5612
+  pearls: 0.6707
   crests: 4
-  crest: 1.1365
-  fingers: 6
+  crest: 1.0964
+  fingers: 5
   sheet: 1
   mesh: 3
   curl: 0
   horns: 4
   res: 256
   form:
-    stretch: [0.3879, 1.2542, 0.4809]
+    stretch: [0.3702, 1.0122, 0.4307]
     lobes: 0
     fold: 0
-    bump: 0.0856
-    taper: -0.0823
+    bump: 0.049
+    taper: -0.0749
     twist: 0
-    bend: 0.1201
+    bend: 0.2385
     open: 0
-    dimple: -0.3326
+    dimple: -0.3142
     even: true
-    mirror: 0.9135
+    mirror: 0.8954
 design:
-  place: "hoh"
-  turn: 100094
+  place: "male"
+  turn: 10000004
   push: { spiky: 0, lacy: 0, shell: 0, armour: 0, finned: 0, flat: 0, long: 0, twist: 0, bulbs: 0, limbs: 0, thorny: 0, veined: 0, veiled: 0, pearled: 0, fanned: 0, horned: 0, sheeted: 0 }
   nudge: { size: 0, folds: 0, open: 0, thick: 0, height: 0, width: 0, spines: 0, lean: 0, depth: 0 }
   ties: []
@@ -85,12 +86,13 @@ design:
   growths: {  }
   grow: { hairs: 0, vines: 0, threads: 0, arms: 0, armLong: 0, armThick: 0 }
   arm: null
-  inner: null
-  bone: "pearl"
+  pick: { shape: "sheeted" }
+  inner: "chambers"
+  bone: null
   hue: null
   temper: { bold: 0, hardy: 0 }
-  mass: { place: "hoh", measure: "humidity" }
+  mass: { place: "male", measure: "seaLevel" }
   reach: null
-  weather: { day: 354, rain: 0, week: 94.9, humidity: 60, wind: 7.9, temperature: 1.9, daylight: 8.3943, moon: 0.8438, soil: 0.324, sun: 0, visibility: 31, lowCloud: 0, humidityDays: 85.9167, windDays: 8.1521, rainMonth: 341.5, temperatureMonth: 7.5467, waves: null, seaTrend: null, smoke: 0.7, dust: 0, gust: 7.9, cloud: 100, uv: 0, seaTemperature: null, river: 0.1266 }
-  read: "2026-12-20T09:24:47.159Z"
+  weather: { day: 355, rain: 0, week: 31.6, humidity: 71, wind: 18.6, temperature: 28.1, daylight: 11.8793, moon: 0.8934, soil: null, sun: 1, visibility: 31.02, lowCloud: 2, humidityDays: 73.2917, windDays: 19.4396, rainMonth: 281.7, temperatureMonth: 28.37, waves: 0.92, seaTrend: 0.01, smoke: 28.3, dust: 1, gust: 24.8, cloud: 22, uv: 0.4, seaTemperature: 29.1, river: null, riverFlow: null }
+  read: "2026-12-21T02:01:44.307Z"
 ---

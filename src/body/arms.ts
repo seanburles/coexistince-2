@@ -13,6 +13,11 @@
 // They keep the body's time (see pulse.ts). The arms of one body work one after another, each behind its neighbour, so
 // a wave goes round them; and the beat itself goes down each arm from its root as a thickening that travels to the tip,
 // a tentacle's cups opening as it passes them and a tendril's light going with it.
+//
+// And they are in the swell of the sea the body is from (`sway`, 0 to 1: four metres of sea is all of it). The water
+// under a swell goes to and fro and a little up and down, a slow round every several seconds, slower the higher the sea
+// runs; an arm is carried by it more toward its end, each ring a little behind the one before, so that the swing runs
+// out along it. A tendril gives to it most. In a flat calm none of that is in them, and they are as they were.
 
 import * as THREE from 'three';
 import type { Skin } from './tissue';
@@ -33,6 +38,11 @@ export interface Arms {
   thick: number;
   /** each arm's place in a wave that passes along the body, so they follow one another */
   wave?: number[];
+  /**
+   * For arms rooted deep in a body: how far each has to go, straight out from its root, before it is past the first
+   * bone on its way. That much of it is a plain stalk and is always there; its length is counted from the end of it.
+   */
+  past?: number[];
   /** the most cups one tentacle may carry */
   cups?: number;
   /** the heart of the body they are on */
@@ -62,7 +72,7 @@ function wide(kind: ArmKind, i: number, rings: number): [number, number] {
   return [(0.5 + 0.5 * (1 - t) + 0.85 * knob) * (last ? 0.12 : 1), knob];
 }
 
-export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Extra {
+export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Extra & { sway: number; far(from: THREE.Vector3): number } {
   const rand = rng(seed), n = spots.length, kind = o.kind, { rings, sides, gives, light } = MADE[kind];
   const count = n * rings * sides;
   const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Float32Array(count * 3), arm = new Float32Array(count * 3);
@@ -165,8 +175,17 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
   // what the body is making them do, as they have come to it
   const urge = o.urge, will = urged(urge), T = new THREE.Vector3(), X = new THREE.Vector3(), Aim = new THREE.Vector3();
   let g = 1, known = false, next = 0;
-  const self: Extra = {
-    mesh: group, grow: 1,
+  // the swell, as they have come to feel it; where it is in its round; and the two ways it carries them, in their own space
+  let surge = 0, round = rand() * 6.28;
+  const Sx = new THREE.Vector3(), Sy = new THREE.Vector3();
+  const self: Extra & { sway: number; far(from: THREE.Vector3): number } = {
+    mesh: group, grow: 1, sway: 0,
+    /** how far the farthest of them reaches from a point of the body, as they stand (so a body may be framed with them) */
+    far(from) {
+      let most = 0;
+      for (let i = 0; i < pos.length; i += 3) { const x = pos[i] - from.x, y = pos[i + 1] - from.y, z = pos[i + 2] - from.z; most = Math.max(most, x * x + y * y + z * z); }
+      return Math.sqrt(most);
+    },
     from(now) { g = now; },
     step(dt, secs) {
       g = toward(g, self.grow, dt);
@@ -179,6 +198,12 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
       G.set(0, -1, 0).transformDirection(inv);
       const take = dt > 0 ? 1 - Math.exp(-dt / 0.5) : 0;
       will.step(dt);
+      // the swell: it rises and dies away over seconds; a higher sea goes round more slowly
+      surge += (Math.min(1, Math.max(0, self.sway)) - surge) * (dt > 0 ? 1 - Math.exp(-dt / 3) : 1);
+      if (surge < 0.002) surge = 0;
+      round += (dt * 6.2832) / (5 + 5 * surge);
+      const carried = surge * 0.11 * gives;
+      if (carried > 0) { Sx.set(1, 0, 0.25).normalize().transformDirection(inv); Sy.set(0, 1, 0).transformDirection(inv); }
       // Reaching, an arm is longer, thinner and uncurled; drawn in, short, fat and coiled up tight
       const out = will.out, unbent = out > 0 ? 1 - 0.8 * out : 1 - 0.7 * out;
       const aimed = will.aim > 0.01 && !!urge, waved = will.wave;
@@ -198,6 +223,8 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
         const stretch = out > 0 ? 1 + 0.6 * out * (1 - 0.8 * will.aim * (1 - faces)) : 1 + 0.55 * out;
         // (drawn in it is short, and fatter for it; and it comes out of nothing, never all at once)
         const len = long[f] * (0.1 + 0.9 * g) * stretch, root = (fat[f] * (1.3 - 0.3 * g) * Math.min(1, g * 20)) / Math.sqrt(stretch);
+        // (rooted deep in the body, it has a stalk to the wall first, which grows with it out of nothing and then stays)
+        const stalk = o.past ? o.past[f] * Math.min(1, g * 3) : 0;
         // it bends in one plane first: from straight out toward the side it leans to
         S.copy(lean[f]).addScaledVector(N, -lean[f].dot(N)).normalize();
         let swept = 0;
@@ -250,9 +277,12 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
           if (waved > 0.01) D.addScaledVector(X, waved * 0.75 * t * Math.sin(secs * 5.6 + phase[f] * 0.2 - t * 2.2));
           // and it trails in the water going past it, more toward its end
           D.addScaledVector(F, Math.min(1, t * 1.6));
+          // (and in the swell: to and fro, and a little up and down, each ring behind the one before)
+          if (carried > 0) { const a = round - 2.4 * t - own[f], k = carried * Math.min(1, t * 1.6); D.addScaledVector(Sx, k * Math.sin(a)).addScaledVector(Sy, 0.35 * k * Math.cos(a)); }
           if (D.lengthSq() < 1e-6) D.copy(N);
           D.normalize();
           if (i > 0) P.addScaledVector(D, step);
+          if (i === 1 && stalk > 0) P.addScaledVector(N, stalk);
           // (the two ways across it are carried along it without turning about its length, so it is round all the way)
           U.addScaledVector(D, -U.dot(D));
           if (U.lengthSq() < 1e-8) U.set(D.y, -D.x, 0);

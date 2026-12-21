@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { createStage, growBody, type Body, type Inner, type Levels, type Look, type Stage } from '../stage/stage';
 import { growSolidAside, type Print } from '../body/grow';
-import { creature, hueName, levelsAt, LEANT, type Creature, type Place, type Weather } from '../model/creature';
+import { creature, hueName, levelsAt, PLACED, type Creature, type Place, type Weather } from '../model/creature';
 import { plain, whole, ARM_OF, ARMS, GROWS, SHAPES, WALLS, type Bind, type Design, type Grow, type Growth, type Nudge, type Push, type Surface } from '../model/design';
 import { ATTRS, CLOCKS, GROWS_BY, GROWTHS, LAYERS, SOURCES, handFor, movedTo, source, stands as standsAt, usual, type Attr, type AttrId, type GrowthKey, type GrowthKind } from '../model/layers';
 import type { ArmKind } from '../body/arms';
@@ -41,9 +41,10 @@ const all = <T extends HTMLElement = HTMLElement>(q: string, root: ParentNode = 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const list = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
-// (a new body is numbered from `LEANT` on, so that it may be any of the builds there are now, and leans as every
-// body made from here on does: see creature.ts)
-const fresh = () => LEANT + Math.floor(Math.random() * 8999990);
+// (a new body is numbered from `PLACED` on, so that it is made by the method: what it holds out, its colours and what
+// its tissue is made of are each given by a reading of its place. See creature.ts. A body kept before has a lower
+// number, and is the body it was)
+const fresh = () => PLACED + Math.floor(Math.random() * 30000000);
 const query = new URLSearchParams(location.search);
 const host = $('stage');
 
@@ -317,7 +318,10 @@ function write(every = false) {
   // (a reading and where it is read, as one phrase: 'the tide at Bay of Fundy')
   const heardOf = (b: Bind, me: Measure) => (me.world ? `${me.the} anywhere on Earth` : heardAs(me.the, me.id, b.place));
   const bone = s.look.bone && s.look.bone !== 'raw' ? `finished as ${FINISHES[s.look.bone].label.toLowerCase()}` : 'plain, as it grew';
-  const hue = s.look.tints?.[0] ? hueName(toLch(parseInt(s.look.tints[0].slice(1), 16))[2]) : '';
+  const named = (hex?: string) => (hex ? hueName(toLch(parseInt(hex.slice(1), 16))[2]) : '');
+  // (a soft chambered body is in two colours where there is life about its place: both are named)
+  const hue1 = named(s.look.tints?.[0]), hue2 = s.inner === 'chambers' && s.look.soft ? named(s.look.tints?.[1]) : '';
+  const hue = hue1 && hue2 && hue2 !== hue1 ? `${hue1} and ${hue2}` : hue1;
   // (its arms are named for the kind they are: tendrils, tentacles with cups, clubs)
   const armed = (e: { arm?: ArmKind }) => (e.arm === 'tentacle' ? 'tentacles with cups along them' : e.arm === 'tendril' ? 'long lit tendrils' : 'clubbed arms');
   const things = [...new Set((s.look.elements ?? []).filter((e) => e.kind !== 'mist').map((e) => (e.kind === 'arms' ? armed(e) : THING[e.kind])))];
@@ -630,7 +634,7 @@ function paint() {
     if (dead) out.textContent = 'Nothing here to move';
     el.closest('.slide')!.classList.toggle('deaf', dead);
   }
-  const armed = (design.grow.arms ?? 0) > 0, reach = made?.reach;
+  const reach = made?.reach, armed = reach ? reach.arms.now > 0 : (design.grow.arms ?? 0) > 0;
   for (const el of all<HTMLInputElement>('[data-grow]')) {
     const k = el.dataset.grow as keyof Grow, v = design.grow[k] ?? 0, out = document.querySelector(`[data-out="grow-${k}"]`)!;
     if (el.min === '0') { el.value = String(v); el.style.setProperty('--at', `${v * 100}%`); out.textContent = v > 0 ? v.toFixed(2) : 'none'; out.classList.toggle('on', v > 0); }
@@ -645,13 +649,19 @@ function paint() {
   const arm = made?.arm ?? design.arm ?? ARM_OF[shown?.inner ?? 'chambers'];
   for (const b of all('[data-arm]')) b.setAttribute('aria-pressed', String((design.arm ?? '') === b.dataset.arm));
   $('armsays').textContent = frozen || !shown ? '' : shown.inner === 'none' ? 'It has no soft body for arms to grow from. Give it a life inside, above.'
-    : `${ARMS[arm].name}${design.arm ? ', by hand' : `: the kind a body with ${LIFE[shown.inner]} grows`}. ${ARMS[arm].says}.`;
+    : `${ARMS[arm].name}${design.arm ? ', by hand' : reach?.arms.given ? `: the kind ${at.name} gives it, to trail in ${made?.armsIn === 'river' ? 'the river by it' : 'its sea'}` : `: the kind a body with ${LIFE[shown.inner]} grows`}. ${ARMS[arm].says}.`;
   const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   for (const el of all('[data-reach]')) {
     const k = el.dataset.reach as 'hairs' | 'vines' | 'threads' | 'arms', r = reach?.[k], slide = el.closest('.slide')!;
     let says = '', deaf = false;
     if (!r || frozen) says = '';
-    else if (k === 'arms') says = r.now ? `${some(r.now, ARMS[arm].one, ARMS[arm].name.toLowerCase())}, out through its skeleton` : 'It has none. Move this to give it some';
+    else if (k === 'arms') {
+      // (arms are a shore's: a place with the sea about it gives some, and any other gives none. Either may be added to, and what was given may be taken away)
+      const v = design.grow.arms ?? 0, many = (n: number) => some(n, ARMS[arm].one, ARMS[arm].name.toLowerCase());
+      says = r.given ? (r.now === r.given ? `${many(r.given)}, as ${at.name} gave it: it has the sea about it.` : `${r.now ? many(r.now) : 'None'} now. ${at.name} gave it ${r.given}.`)
+        : r.now ? `${many(r.now)}, out through its skeleton. ${at.name} gave it none: arms are a shore's.` : `${at.name} gave it none: arms are a shore's${v < 0 ? ', so there are none to take away' : '. Move this right to give it some'}.`;
+      deaf = !r.given && v < 0;
+    }
     else {
       const g = GROWS.find((x) => x.key === k)!, v = design.grow[k] ?? 0;
       if (!r.given && !r.now) { says = `${at.name} gave it no ${g.many}${v < 0 ? ', so there are none to take away' : k === 'hairs' ? '' : '. Move this right to give it some'}.`; deaf = v < 0 || k === 'hairs'; }
@@ -663,7 +673,7 @@ function paint() {
       }
     }
     el.textContent = says; el.hidden = !says;
-    if (k !== 'arms') slide.classList.toggle('deaf', deaf);
+    slide.classList.toggle('deaf', deaf);
   }
   two(document.querySelector<HTMLInputElement>('[data-temper="bold"]')!, design.temper.bold, document.querySelector('[data-out="temper-bold"]')!, 'even', 'shy', 'aggressive');
   two(document.querySelector<HTMLInputElement>('[data-temper="hardy"]')!, design.temper.hardy, document.querySelector('[data-out="temper-hardy"]')!, 'even', 'fragile', 'robust');
@@ -677,6 +687,9 @@ function paint() {
   const hout = document.querySelector('[data-out="hue"]')!;
   hout.textContent = mine ? `${hueName(design.hue!)} · ${Math.round(design.hue!)}°` : 'as its month gives'; hout.classList.toggle('on', mine);
   $<HTMLButtonElement>('huefree').hidden = !mine;
+  for (const b of all('[data-palette]')) b.setAttribute('aria-pressed', String((design.palette ?? '') === b.dataset.palette));
+  $('palettesays').textContent = !shown || shown.inner === 'ferro' || shown.inner === 'none' ? (shown?.inner === 'ferro' ? 'A ferrofluid is black, whichever is asked.' : '')
+    : `${shown.look.soft ? `Soft: light colours, as things that live in water have, on the side of the wheel the air of ${at.name} puts it` : 'Deep: the saturated colours the first bodies had'}${design.palette ? ', by hand' : frozen ? '' : ': what its number gives'}.`;
   $('tempersays').textContent = `${life.hunts ? 'It hunts: it paces about another body and takes what that carries, unasked.' : design.temper.bold < -0.4 ? 'Shy: it keeps to itself, and does not hunt.' : 'It gives and takes by need.'} ${design.temper.hardy < -0.75 ? 'Very fragile: two of the things others carry harm it.' : design.temper.hardy < -0.3 ? 'Fragile: one of the things others carry harms it.' : design.temper.hardy > 0.4 ? 'Robust: nothing harms it.' : ''}`;
   $<HTMLSelectElement>('carries').value = life.carries;
   $<HTMLSelectElement>('reaches').value = life.reaches;
@@ -770,7 +783,7 @@ function printCheck() {
       const why = blind === 0 ? 'are too fine for the file' : blind === shut ? 'would open on a fold of the sheet' : 'are too fine for the file, or would open on a fold of the sheet';
       lines.push(li(`Its ${one ? 'sheet is' : `${print.solid.sheets} sheets are`} about ${thick.toFixed(1)} mm thick at this size, and so are the curled ends of ${one ? 'its' : 'their'} ribs${thick < 0.6 ? ': thin for most printers. Print it larger' : ''}`, thick < 0.6 ? 'bad' : 'plain'));
       if (pores + shut > 0) lines.push(li(pores === 0 ? `${one ? 'Its' : 'Their'} pores ${why}, and are left closed`
-        : `${shut === 0 ? `All ${pores} of ${one ? 'its' : 'their'} pores` : `${pores} of ${one ? 'its' : 'their'} ${pores + shut} pores`} are cut through, the narrowest ${wide} mm wide${shut === 0 ? '' : `. The rest ${why}, and are left closed`}`, 'plain'));
+        : `${shut === 0 ? (pores === 1 ? `${one ? 'Its' : 'Their'} one pore` : `All ${pores} of ${one ? 'its' : 'their'} pores`) : `${pores === 1 ? 'One' : pores} of ${one ? 'its' : 'their'} ${pores + shut} pores`} ${pores === 1 ? `is cut through, ${wide} mm wide` : `are cut through, the narrowest ${wide} mm wide`}${shut === 0 ? '' : `. The rest ${why}, and are left closed`}`, 'plain'));
       // (a sheet that leaves through the wall is held, in the animal, by what is soft: in the file it is tied to the bone, by parts the animal does not have)
       if (tied > 0) lines.push(li(`${one ? 'It leaves' : tied === print.solid.sheets ? (tied === 2 ? 'Both leave' : `All ${tied} leave`) : tied === 1 ? 'One of them leaves' : `${tied} of them leave`} through the wall, where the soft body holds ${tied === 1 ? 'it' : 'them'} and no bone does. In the file ${tied === 1 ? 'it is' : 'each is'} tied to the bone beside it by ${bars === 1 ? 'a short bar' : tied === 1 ? `${bars} short bars` : `short bars, ${bars} in all,`} that the animal does not have`, 'plain'));
       if (loose > 0) lines.push(li(`${loose === 1 ? 'One more sheet' : `${loose} more sheets`} could not be joined to the bone, and ${loose === 1 ? 'is' : 'are'} not in the file`, 'plain'));
@@ -788,7 +801,7 @@ async function show(how: 'design' | 'kept', sprout: boolean) {
   const mine = ++asked, at = placeOf(design.place);
   host.classList.remove('grown');
   if (play) stop();
-  const hand = { push: design.push, nudge: design.nudge, grow: design.grow, inner: design.inner, bone: design.bone, hue: design.hue, pick: design.pick, arm: design.arm, ties: design.ties, surface: design.surface, boneHue: design.boneHue, growths: design.growths };
+  const hand = { push: design.push, nudge: design.nudge, grow: design.grow, inner: design.inner, bone: design.bone, hue: design.hue, palette: design.palette, pick: design.pick, arm: design.arm, ties: design.ties, surface: design.surface, boneHue: design.boneHue, growths: design.growths };
   if (design.frozen) made = null;
   else {
     made = creature(at, design.turn, weather, hand);
@@ -883,6 +896,7 @@ for (const part of ['shape', 'wall'] as const) $(part).addEventListener('change'
 $('hue').addEventListener('input', (e) => { design.hue = Number((e.target as HTMLInputElement).value); paint(); });
 $('hue').addEventListener('change', remake);
 $('huefree').addEventListener('click', () => { design.hue = null; remake(); });
+for (const b of all('[data-palette]')) b.addEventListener('click', () => { design.palette = (b.dataset.palette || null) as Design['palette']; paint(); remake(); });
 for (const el of all<HTMLInputElement>('[data-temper]')) el.addEventListener('input', () => {
   const v = Number(el.value);
   design.temper[el.dataset.temper as 'bold' | 'hardy'] = Math.abs(v) < 0.05 ? 0 : v;

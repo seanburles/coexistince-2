@@ -44,6 +44,12 @@ export interface Look {
   skin?: SkinName;
   /** the colour of what is marked on its tissue: its vessels, the rings of its spots, the specks in it. They glow in it under black light */
   marks?: string;
+  /**
+   * Its colours are soft ones, as the colours of things that live in water are. Its bladders' creases, and the thin
+   * places where one stands out through the wall, are then found from its own colours; left out, they are the dark red
+   * and the flushed pink they always were, whatever its colours.
+   */
+  soft?: boolean;
   elements?: Element[];
 }
 
@@ -78,6 +84,12 @@ export interface Element {
   rows?: number;
   /** on arms: which kind they are (see src/body/arms.ts) */
   arm?: ArmKind;
+  /**
+   * On arms rooted in a core, deep inside the skeleton: they are rooted where they look out through its most open
+   * cells, and their length is counted from the first bone they pass on their way out, so that they are seen. A body
+   * made by the method gives its arms this; left out, an arm is as long as it is given from its root.
+   */
+  past?: boolean;
   /** how far out it is at the least, 0 to 1, however its reading stands: what a maker gave it by hand is never drawn back to nothing */
   least?: number;
   /** and how far out at the most, where a maker keeps it short */
@@ -227,6 +239,8 @@ export interface Body {
 /** A whole body from a recipe: the shell is grown aside, the inner body once the shell is back. */
 /** How much of what the wall says stands off it (see `Wall.stands`) may be in a sheet's way, and the cell still count as clear. */
 const CLEAR = 12;
+/** How far a full moon rouses the sheen under a body's skin, of all the way (see `Signal.sheen`). */
+const MOON_SHEEN = 0.35;
 /**
  * How far a sheet opens: it is a fan about the way out of its cell, some 65 degrees to either side at its widest (see
  * membranes.ts), so a thing is in its way only where it stands higher off the wall than this much of how far to the
@@ -259,7 +273,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
   // Its heart (see pulse.ts): made before anything soft is, so that all of it is grown already knowing how late the
   // beat is where it lies. The inner body says where the beat starts.
   const heart = pulse({ centre: shell.geometry.boundingSphere!.center, radius: shell.geometry.boundingSphere!.radius, start: recipe.seed });
-  const tissue = kind === 'chambers' ? growTissue(recipe, shell.wall, look.tints?.map(hex), dress, heart) : null;
+  const tissue = kind === 'chambers' ? growTissue(recipe, shell.wall, look.tints?.map(hex), dress, heart, !!look.soft) : null;
   const strands = inner === 'strands' ? growStrands(recipe, shell.wall, look.core ? hex(look.core) : undefined, look.gel ? hex(look.gel) : undefined, dress, heart) : null;
   if (tissue) {
     tissue.mesh.frustumCulled = false;
@@ -391,8 +405,44 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       return { root, at: f.at, out: f.out, side: f.side };
     });
   };
+  // Arms rooted deep in a body have its skeleton to pass. Of the places they might be rooted, these are the ones that
+  // look out through its most open cells; and for each, how far it is from there, straight out, to just past the first
+  // bone on its way. (Every other point of the bone is looked at: it is found once, as the body is made.)
+  const wayOut = (skin: Skin, from: number[], count: number) => {
+    const sp = skin.pos, sn = skin.normals(), n = bonePos.length / 3, near2 = (0.18 * b.radius) ** 2, band = 0.12 * b.radius;
+    const found = from.map((v) => {
+      const px = sp[v * 3], py = sp[v * 3 + 1], pz = sp[v * 3 + 2], l = Math.hypot(sn[v * 3], sn[v * 3 + 1], sn[v * 3 + 2]) || 1;
+      const nx = sn[v * 3] / l, ny = sn[v * 3 + 1] / l, nz = sn[v * 3 + 2] / l;
+      // the first bone near its way; or, where its way is clear of all of it, the bone that comes nearest
+      let depth = Infinity, nearest = Infinity, nearestAt = 0;
+      for (let i = 0; i < n; i += 2) {
+        const o = i * 3, x = bonePos[o] - px, y = bonePos[o + 1] - py, z = bonePos[o + 2] - pz, t = x * nx + y * ny + z * nz;
+        if (t <= 0) continue;
+        const off = x * x + y * y + z * z - t * t;
+        if (off < near2 && t < depth) depth = t;
+        if (off < nearest) { nearest = off; nearestAt = t; }
+      }
+      if (depth === Infinity) depth = nearestAt;
+      // and how open the wall is where it passes it
+      let open = Infinity;
+      for (let i = 0; i < n; i += 2) {
+        const o = i * 3, x = bonePos[o] - px, y = bonePos[o + 1] - py, z = bonePos[o + 2] - pz, t = x * nx + y * ny + z * nz;
+        if (Math.abs(t - depth) > band) continue;
+        const off = x * x + y * y + z * z - t * t;
+        if (off < open) open = off;
+      }
+      return { v, depth: depth + 0.04 * b.radius, open };
+    });
+    const best = new Set([...found].sort((x, y) => y.open - x.open).slice(0, count).map((f) => f.v)), chosen = found.filter((f) => best.has(f.v));
+    return { spots: chosen.map((f) => f.v), past: chosen.map((f) => f.depth) };
+  };
   // its membranes: they are held curled by damp air (see `feed`)
   const sheets: ReturnType<typeof growMembranes>[] = [];
+  // its arms, and the reading each grows by: they sway in the swell (see `feed`)
+  const armed: { arms: ReturnType<typeof growArms>; by?: By }[] = [];
+  // how much of the moon is lit, as it was last told: the sheen under its skin is roused that far (see `tick`)
+  let moonlit = 0;
+  const showing = quiet();
 
   const toMark = new THREE.Vector3(0, 0, 1);
   // the fungi on its bone, as places spores leave from
@@ -448,8 +498,13 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
         if (e.on === 'edge') wave = spots.map((v) => soft.phase(v));
       }
       if (!skin || spots.length === 0) return null;
-      extra = e.kind === 'arms' ? growArms(skin, spots, seed, { kind: e.arm ?? 'club', colour: hex(e.colour), tip: hex(e.tip ?? e.colour), length: e.size, thick: e.thick ?? e.size * 0.08, wave, cups: LITE ? 20 : 44, heart, urge })
-        : e.kind === 'nuclei' ? growNuclei(skin, spots, hex(e.colour), e.size, seed, heart)
+      if (e.kind === 'arms') {
+        let past: number[] | undefined;
+        if (e.past && soft && e.on === 'core') { soft.step(0, 0); const out = wayOut(skin, soft.spots('core', e.count * 4, seed), spots.length); spots = out.spots; past = out.past; }
+        const arms = growArms(skin, spots, seed, { kind: e.arm ?? 'club', colour: hex(e.colour), tip: hex(e.tip ?? e.colour), length: e.size, thick: e.thick ?? e.size * 0.08, wave, past, cups: LITE ? 20 : 44, heart, urge });
+        armed.push({ arms, by: e.by }); extra = arms;
+      }
+      else extra = e.kind === 'nuclei' ? growNuclei(skin, spots, hex(e.colour), e.size, seed, heart)
         : e.kind === 'fungus' ? growFungus(skin, spots, hex(e.colour), e.size, seed, e.form, heart)
         : e.kind === 'suckers' ? growSuckers(skin, spots, hex(e.colour), e.size, seed, e.tip ? hex(e.tip) : undefined, heart)
         : growCilia(skin, spots, hex(e.colour), e.size, seed, { tip: e.tip ? hex(e.tip) : undefined, thick: e.thick, wave, band: e.band ? hex(e.band) : undefined, bead: e.bead, ringed: e.ringed, heart, urge });
@@ -702,7 +757,12 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       }
       if (stirred.w >= 0 && (stirred.w += dt) > 8) stirred.w = -1;
       // what it shows in its skin comes on and goes, each part at its own speed; and none of it in what is dead
-      sig.step(signal, dt, 1 - gone);
+      // (and under it all, the moon: the sheen under its skin is roused by as much of the moon as is lit, a little, whatever
+      // else it is asked to show. The sheen is light that is not its own, as the moon's is. A third of full at the most:
+      // what it shows to a visitor or to another body is always more than what it shows to the moon)
+      showing.dark = signal.dark; showing.cloud = signal.cloud; showing.to = signal.to; showing.pace = signal.pace; showing.warn = signal.warn; showing.flicker = signal.flicker;
+      showing.sheen = Math.max(signal.sheen, MOON_SHEEN * moonlit);
+      sig.step(showing, dt, 1 - gone);
       // Its heart. It beats faster by whatever already sets the pace of the body it is in: rain for a body of chambers,
       // wind for a mantle or a ferrofluid, the moon for a core, how hard its gel is running for one of strands. It beats
       // faster and shallower where it ails; and as it dies it slows, and stops. A body with nothing soft in it has none.
@@ -752,10 +812,20 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     recipe, look, group, shell, tissue, strands, soft, extras, mark,
     centre: b.center.clone(),
     radius: b.radius,
-    span: Math.max(b.radius, ...sheets.map((m) => m.far(b.center))),
+    // (its arms are long and thin: it is framed with half of their reach, so that they are seen and it is still large)
+    span: Math.max(b.radius, ...sheets.map((m) => m.far(b.center)), ...armed.map((a) => { a.arms.step(0, 0); return b.radius + 0.5 * Math.max(0, a.arms.far(b.center) - b.radius); })),
     laid: () => sheets.flatMap((m) => m.laid()),
     feed(levels) {
       if (levels.damp !== undefined) { dampNow = levels.damp; for (const m of sheets) m.hold = levels.damp; }
+      // The wind of its place is in its sheets: they stream and flutter by this hour's wind. And the swell of its sea is
+      // in its arms: they sway by it, or, where no swell is read, by the reading they grow by, if that is water, or the
+      // wind, which is what moves water. (Where the visitor has asked for less motion, neither moves them.)
+      if (levels.wind !== undefined && !CALM) for (const m of sheets) m.wind = levels.wind;
+      if (!CALM) for (const a of armed) {
+        const by = a.by === 'swell' || a.by === 'tide' || a.by === 'flow' || a.by === 'wet' ? levels[a.by] ?? levels.swell : levels.swell ?? (a.by === 'wind' ? levels.wind : undefined);
+        if (by !== undefined) a.arms.sway = by;
+      }
+      if (levels.moon !== undefined) moonlit = Math.min(1, Math.max(0, levels.moon));
       const out = self.reach;
       for (const g of grows) { const at = out !== null && tendrils.has(g.extra) ? undefined : levels[g.by]; if (at !== undefined) { const l = raised(g.extra, at); wants.set(g.extra, l); g.extra.grow = Math.min(1, Math.max(0.05, l * (1 - 0.6 * ailing) + 0.3 * fed)) * (1 - 0.92 * gone); } }
       // (its hairs, vines and threads, where they answer to a reading of their own)

@@ -60,3 +60,40 @@ export function scheme(hue: number, strength = 0.7): Scheme {
     deep: css(lch(0.36, c * 0.95, hue - 70)),
   };
 }
+
+/**
+ * The same, soft: the colours of a thing that lives in water and is seen against white bone. Every one of them is
+ * light, so none reads as meat; the body's own are close neighbours, and the small things on it are the colour straight
+ * across the wheel, at the same lightness, so the two sit together as a sea slug's body and its gills do.
+ *
+ * `two` (0 to 1) is how far the body is in two opposed colours and not one: at 0 its bladders are neighbours of one
+ * hue; at 1 every other one is the colour across the wheel. It is by degrees: between, the far ones are turned part
+ * of the way round. `strength` is how much colour is in it, as in `scheme`, and never as much as there.
+ *
+ * Rose, coral and amber are the colours of flesh, and a soft body has them only in what is small on it or very pale.
+ * Its darker colours are taken from its own hue the way round the wheel that leads away from them: a gold or green
+ * body's up it, toward green and blue, as a leaf yellows; a blue or violet one's down it, toward teal. Its far
+ * colours go round by that way too, and stop short: at orchid going up, at gold going down. Which way is found from
+ * its hue by degrees, so a hue moved by hand moves them by degrees and they never jump: between the two ways (a body
+ * of blue-green) they stay by its own hue.
+ */
+export function pastel(hue: number, strength = 0.7, two = 0): Scheme {
+  const c = 0.045 + 0.075 * strength, far = Math.max(0, Math.min(1, two));
+  const own = ((hue % 360) + 360) % 360, x = own > 300 ? own - 360 : own;
+  const ramp = (v: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // which way round its darker and far colours are taken, and how far: 1 up the wheel, -1 down it
+  const way = x < 125 ? 2 * ramp(x, -10, 60) - 1 : 1 - 2 * ramp(x, 190, 220);
+  // (the farthest its fourth colour may go: to orchid going up, to gold going down)
+  const most = way > 0 ? Math.min(196, ORCHID - own) : own > 205 ? Math.min(164, own - GOLD) : 164;
+  // (a colour turned toward the far side of the wheel goes one way round from where it stands, through no grey)
+  const round = (by: number, to: number) => hue + by + (to - by) * far;
+  return {
+    tints: [css(lch(0.8, c, hue)), css(lch(0.87, c * 0.85, round(38, 168))), css(lch(0.68, c * 1.15, hue + 46 * way)), css(lch(0.75, c * 1.05, hue + way * (20 + (Math.max(20, most) - 20) * far)))],
+    accent: css(lch(0.8, c * 1.15, hue + 180)),
+    second: css(lch(0.89, c * 0.9, hue + 62)),
+    pale: css(lch(0.95, c * 0.3, hue + 150)),
+    deep: css(lch(0.56, c * 1.3, hue + 58 * way)),
+  };
+}
+/** where a soft body's far colours stop, either way round the wheel: short of the colours of flesh */
+export const ORCHID = 338, GOLD = 76;

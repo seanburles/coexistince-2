@@ -44,6 +44,23 @@ const specimens = defineCollection({
     look,
     /** how large it stands beside the others; left out, full size */
     scale: z.number().optional(),
+    /**
+     * A second form of its kind, which a few of the bodies grown for visitors have (see `Rare` in model/individual.ts):
+     * `share` of them, and `more` of them while the level `when` stands at `over` or above. Its skeleton and its look
+     * are its own, and so are the words for those; `says` tells a visitor which bodies are of this form, and why.
+     */
+    rare: z.object({
+      share: z.number().min(0).max(1),
+      when: z.enum(['wet', 'damp', 'moon', 'tide', 'warm', 'light', 'wind', 'mist', 'swell', 'haze', 'flow']).optional(),
+      over: z.number().min(0).max(1).optional(),
+      more: z.number().min(0).max(1).optional(),
+      says: z.string(),
+      exoskeleton: z.string(),
+      innerBody: z.string(),
+      view: z.tuple([z.number(), z.number(), z.number()]).optional(),
+      recipe,
+      look,
+    }).optional(),
     /** for a body made in the Creator dashboard: how it was asked for, so it can be opened there again; who made it; and which of the dashboard's bodies it is */
     design: design.optional(),
     maker: z.string().optional(),

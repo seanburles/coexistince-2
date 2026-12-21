@@ -3,7 +3,7 @@
 // signals/bind.ts for the rule: rest at the reading's own usual level, out above it, in below).
 // An earthquake is not a level but a thing that happens, and each is a shock.
 
-import type { Body, Levels, Stage } from './stage';
+import type { Body, Inner, Levels, Stage } from './stage';
 import type { Bind } from '../model/design';
 import { measure, sampleFor, shock, standing, type Measure, type Standing } from '../signals/bind';
 import { again } from '../signals/read';
@@ -39,15 +39,21 @@ export const pressureBy = (l: Levels, st: Standing | null | undefined) => 0.12 +
 
 const amount = (v: number, s: Sample) => `${Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2)}${s.unit ? ` ${s.unit}` : ''}`;
 
-/** Where a reading stands about its usual level, in words for a visitor: a figure, and what that does to the body. */
-export function standSays(t: Told): { value: string; z: number; says: string } {
+/**
+ * Where a reading stands about its usual level, in words for a visitor: a figure, and what that does to the body.
+ * `inner` is the kind of soft body it has. Only a body of chambers comes out through the pores of its wall when the
+ * reading is high: a mantle, a core or any other kind swells where it lies, and is drawn in when the reading is low
+ * (see `swell` in stage.ts). So the words are a body of chambers' only where the kind is that, or is not given.
+ */
+export function standSays(t: Told, inner?: Inner): { value: string; z: number; says: string } {
   const st = t.st;
   if (!st) return { value: '—', z: 0, says: t.m.event ? '' : `There is no ${t.m.name.toLowerCase()} to read there just now. It keeps its own time until there is.` };
   const pct = Math.round(st.z * 100), usual = t.m.id === 'moon' ? `${Math.round(st.mean * 100)}% lit` : amount(st.mean, st.sample);
   const part = t.channel === 'mass' ? 'body' : 'tendrils';
+  const through = !inner || inner === 'chambers';
   const says = Math.abs(pct) < 4 ? `At its usual level, ${usual}. Its ${part} ${t.channel === 'mass' ? 'is' : 'are'} at rest.`
-    : pct > 0 ? `Above its usual level of ${usual}: ${pct}% of the way to the most it has lately been. Its ${t.channel === 'mass' ? 'body stands out through its skeleton' : 'tendrils are out'} by so much.`
-    : `Below its usual level of ${usual}: ${-pct}% of the way to the least it has lately been. Its ${t.channel === 'mass' ? 'body is drawn back inside its skeleton' : 'tendrils are drawn back'} by so much.`;
+    : pct > 0 ? `Above its usual level of ${usual}: ${pct}% of the way to the most it has lately been. Its ${t.channel === 'mass' ? (through ? 'body stands out through its skeleton' : 'soft body is swollen') : 'tendrils are out'} by so much.`
+    : `Below its usual level of ${usual}: ${-pct}% of the way to the least it has lately been. Its ${t.channel === 'mass' ? (through ? 'body is drawn back inside its skeleton' : 'soft body is drawn in') : 'tendrils are drawn back'} by so much.`;
   return { value: `${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct)}%`, z: st.z, says };
 }
 
