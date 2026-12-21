@@ -31,10 +31,14 @@
 // little again where it goes through the wall. The cell does not move, since the bone is rigid: so the stalk is held at
 // it, and the root may rock under it, and only past the wall is the arm free to bend and sway.
 //
-// Past the wall it still knows the bone is there. Each ring of it is kept its own width clear of the skeleton, and the
-// rest of the arm goes on from where that ring was put: so an arm that swings against a bar slides round it, or lies
-// along it, and never passes through it. (The push is softer the nearer the ring is to its stalk, so the arm does not
-// kink at the cell it leaves by.)
+// Past the wall it hangs in the water as a thing with weight (see `ROPE`): what it is working toward is a shape, and
+// it comes to it slowly, its end last, never fast. And it still knows the bone is there. Each ring of it is kept its
+// own width clear of the skeleton, and the rest of the arm goes on from where that ring was put: so an arm that swings
+// against a bar slides round it, or lies along it, and never passes through it. (The push is softer the nearer the
+// ring is to its stalk, so the arm does not kink at the cell it leaves by.)
+//
+// And none of them should look like the leg of an insect: nothing jointed, nothing hard. A tendril draws down to a
+// hair and is all but clear toward its end; a tentacle is slender for most of its length, its skin wet and flecked.
 
 import * as THREE from 'three';
 import type { Skin } from './tissue';
@@ -83,8 +87,8 @@ const MADE: Record<ArmKind, { rings: number; sides: number; gives: number; light
 
 /** the rings of its stalk, the last of them the first ring of the arm itself */
 const STALK = 6;
-/** seconds: how long an arm's root takes to follow its skin's facing and place, to be swept, to be pointed, to feel the water going past, and to come off the bone */
-const SLOW = { facing: 0.5, place: 0.22, swept: 0.45, aimed: 0.35, going: 0.4, water: 0.7, pushed: 0.1 } as const;
+/** seconds: how long an arm's root takes to follow its skin's facing and place, to be swept, to be pointed, and to feel the water going past */
+const SLOW = { facing: 0.5, place: 0.22, swept: 0.45, aimed: 0.35, going: 0.4, water: 0.7 } as const;
 /**
  * And the fastest each of those may turn, in radians a second, however far it has to go. The end of a long arm goes
  * as fast as its root turns times its length: so a root that may turn a right angle in a tenth of a second throws
@@ -93,6 +97,19 @@ const SLOW = { facing: 0.5, place: 0.22, swept: 0.45, aimed: 0.35, going: 0.4, w
 const TURN = { facing: 0.4, swept: 1.0, aimed: 0.9 } as const;
 /** how far an arm is ever bent back by the water going past it, and the most that may change in a second */
 const TRAIL = { most: 1.1, change: 0.9 } as const;
+/**
+ * An arm hangs in the water as a thing with weight. Its shape (how it curls, the waves that pass down it, how the water
+ * and the pointer bend it) is only what it is working toward: each ring comes to its place in that shape over `near`
+ * seconds by its root and `far` toward its end, keeps going a little as it gets there, for `keeps` seconds, and is
+ * never moved faster than `most` of its own length in a second. Then its rings are held together, each its own
+ * distance from the one before, from the root out, and none is let into the bone. So the end of it lags, and drifts,
+ * and an arm that meets a bar lies along it.
+ */
+const ROPE: Record<ArmKind, { near: number; far: number; keeps: number; most: number }> = {
+  tendril: { near: 0.35, far: 1.6, keeps: 0.35, most: 0.18 },
+  tentacle: { near: 0.3, far: 1.0, keeps: 0.3, most: 0.28 },
+  club: { near: 0.2, far: 0.6, keeps: 0.2, most: 0.5 },
+};
 
 /** Turn the way held at `a[k]` toward (x, y, z), both of length 1: by `ease` of what is left to turn, and by no more than `most` radians. */
 function turnTo(a: Float32Array, k: number, x: number, y: number, z: number, ease: number, most: number) {
@@ -108,15 +125,20 @@ function turnTo(a: Float32Array, k: number, x: number, y: number, z: number, eas
   a[k] = nx / l; a[k + 1] = ny / l; a[k + 2] = nz / l;
 }
 
+/** A fixed scatter in [0, 1), the same every time it is made. */
+function flecks(n: number) { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); }
+
 /** How wide it is at ring `i`, as a part of its width at the root, and how much light it gives there. */
 function wide(kind: ArmKind, i: number, rings: number): [number, number] {
   const t = i / (rings - 1), last = i === rings - 1;
   if (kind === 'tendril') {
-    // a knot at every eighth ring, the last of them just short of its end: each a soft swelling, not a bead on a string
+    // A point of light at every eighth ring, the last of them just short of its end. They are lights in it and not
+    // swellings of it: swollen, they read as the joints of a leg. It draws down to a hair, as a jelly's does
     const from = Math.abs(((i + 7) % 8) - 4), knot = i >= 10 ? Math.exp(-((from / 1.25) ** 2)) : 0;
-    return [(1 - 0.5 * t) * (1 + 1.25 * knot) * (last ? 0.3 : 1), 0.1 + 0.3 * t + knot];
+    return [(0.08 + 0.92 * Math.pow(1 - t, 1.5)) * (1 + 0.12 * knot) * (last ? 0.3 : 1), 0.1 + 0.3 * t + knot];
   }
-  if (kind === 'tentacle') return [(0.04 + 0.96 * Math.pow(1 - t, 0.85)) * (last ? 0.3 : 1), 0];
+  // (a tentacle draws down slowly, so that most of it is slender, and its end is a thread)
+  if (kind === 'tentacle') return [(0.025 + 0.975 * Math.pow(1 - t, 1.25)) * (last ? 0.3 : 1), 0];
   // a club keeps its width, swells just short of its end, and closes
   const knob = Math.exp(-(((t - 0.86) / 0.085) ** 2));
   return [(0.5 + 0.5 * (1 - t) + 0.85 * knob) * (last ? 0.12 : 1), knob];
@@ -126,9 +148,13 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
   const rand = rng(seed), n = spots.length, kind = o.kind, { rings, sides, gives, light } = MADE[kind];
   // (every arm is drawn as its stalk and then itself: the stalk's last ring is the arm's first)
   const all = STALK - 1 + rings, count = n * all * sides;
-  const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Float32Array(count * 3), arm = new Float32Array(count * 3);
+  const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Float32Array(count * 4), arm = new Float32Array(count * 3);
+  // (where each point of a tentacle's skin is on it, along it and round it, as its small dark cells are laid out: see below)
+  const skinAt = new Float32Array(kind === 'tentacle' ? count * 4 : 0);
   const index: number[] = [];
   const base = new THREE.Color(o.colour), end = new THREE.Color(o.tip), pale = base.clone().lerp(new THREE.Color(0xfff1e6), 0.74), c = new THREE.Color();
+  // (the small dark cells in a tentacle's skin: its own colour, deeper and richer)
+  const dark = base.clone().offsetHSL(0.02, 0.3, -0.35);
   const width = new Float32Array(rings), shine = new Float32Array(rings);
   for (let i = 0; i < rings; i++) [width[i], shine[i]] = wide(kind, i, rings);
   const phase = spots.map((_, f) => (o.wave ? -o.wave[f] + rand() * 0.5 : rand() * 6.28));
@@ -141,10 +167,23 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
       // (its stalk is its own flesh, the colour it is where it leaves the body, a little deeper where it is seated)
       if (stalk) c.copy(base).multiplyScalar(0.9 + 0.1 * (ri / (STALK - 1)));
       else if (kind === 'tendril') c.copy(base).lerp(end, Math.min(1, 0.12 + 0.88 * Math.min(1, shine[i])));
-      // (a tentacle is its own colour along its back, and pale down the side its cups stand on)
-      else if (kind === 'tentacle') c.copy(base).lerp(end, 0.5 * Math.min(1, Math.max(0, (t - 0.55) / 0.4))).lerp(pale, 0.8 * Math.pow(Math.max(0, -Math.sin(a)), 0.7)).multiplyScalar(0.86 + 0.2 * t);
+      // A tentacle is its own colour along its back, and pale down the side its cups stand on; and its skin is a living
+      // one, as an octopus's is: flecked all over with small dark cells of its colour, denser on its back, and fewer and
+      // finer toward its end, with the colour in it coming and going in patches (not one smooth even paint)
+      else if (kind === 'tentacle') {
+        const back = Math.max(0, Math.sin(a)), belly = Math.pow(Math.max(0, -Math.sin(a)), 0.7);
+        const patchy = 0.5 + 0.5 * Math.sin(ri * 0.53 + f * 2.1) * Math.sin(j * 1.9 + ri * 0.21);
+        c.copy(base).lerp(end, 0.5 * Math.min(1, Math.max(0, (t - 0.55) / 0.4)));
+        c.multiplyScalar(0.72 + 0.34 * patchy * back);
+        c.lerp(pale, 0.75 * belly).multiplyScalar(0.86 + 0.2 * t);
+        // (round it as far as it is wide, so that a cell is as large across as along; fewer and fainter on its pale side)
+        const w = stalk ? 1.6 : wide(kind, i, rings)[0], k4 = v * 4;
+        skinAt[k4] = ri * 0.85; skinAt[k4 + 1] = Math.cos(a) * w * 4; skinAt[k4 + 2] = Math.sin(a) * w * 4; skinAt[k4 + 3] = (0.35 + 0.65 * back) * (1 - 0.55 * t);
+      }
       else c.copy(base).lerp(end, Math.min(1, Math.max(0, (t - 0.55) / 0.35))).multiplyScalar(0.8 + 0.3 * t);
-      col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b;
+      col[v * 4] = c.r; col[v * 4 + 1] = c.g; col[v * 4 + 2] = c.b;
+      // (how much of it is there to see: a tendril is all but clear toward its end, a tentacle's end a little)
+      col[v * 4 + 3] = stalk ? 0.95 : kind === 'tendril' ? 0.82 - 0.7 * Math.pow(t, 0.8) : kind === 'tentacle' ? 1 - 0.35 * Math.pow(t, 2) : 1;
       arm[v * 3] = t; arm[v * 3 + 1] = (stalk ? 0.25 * shine[0] : shine[i]) * light; arm[v * 3 + 2] = heart ? late[f] : phase[f];
       if (ri + 1 < all) {
         const p = (f * all + ri) * sides + j, q = (f * all + ri) * sides + ((j + 1) % sides);
@@ -155,12 +194,17 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
   geo.setAttribute('aArm', new THREE.BufferAttribute(arm, 3));
+  if (skinAt.length) geo.setAttribute('aSkin', new THREE.BufferAttribute(skinAt, 4));
   geo.setIndex(index);
+  // (a tentacle's skin is wet and soft, with a film of water on it, and not lacquered: what shone like glazed china read
+  // as a toy. A tendril is half clear, and lets what is behind it through)
   const mat = new THREE.MeshPhysicalMaterial({
-    vertexColors: true, roughness: kind === 'tentacle' ? 0.26 : 0.3, clearcoat: kind === 'tentacle' ? 0.9 : 0.6, clearcoatRoughness: 0.12,
+    vertexColors: true, roughness: kind === 'tentacle' ? 0.46 : 0.3, clearcoat: kind === 'tentacle' ? 0.45 : 0.6, clearcoatRoughness: kind === 'tentacle' ? 0.3 : 0.12,
+    sheen: kind === 'tentacle' ? 0.5 : 0, sheenRoughness: 0.6, sheenColor: pale,
     emissive: base.clone().multiplyScalar(0.06), side: THREE.DoubleSide,
+    transparent: kind !== 'club', depthWrite: kind !== 'tendril',
   });
   // Its own light: the colour of its end with the grey taken out of it, brightest at its knots, with a beat that travels
   // outward along it. The less it is out, the dimmer. (It is added before the lights have their say, so that a dead
@@ -178,6 +222,25 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
         // (under black light it already answers in its own colour, as every small thing does: its own light is turned well down, or it would drown the room)
         '  totalEmissiveRadiance += uArmGlow * vArm.y * uArmOut * (0.42 + 1.15 * arBeat) * (1.0 - 0.88 * uBlack); }\n#include <emissivemap_fragment>');
   });
+  // A tentacle's small dark cells, as an octopus's skin is flecked: drawn finer than its points stand, each a round
+  // spot of its colour deepened, of its own size, scattered and not in rows
+  if (kind === 'tentacle') patch(mat, 'arm flecks', (sh) => {
+    sh.uniforms.uFleck = { value: dark };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSkin;\nvarying vec4 vSkin;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkin = aSkin;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vSkin;\nuniform vec3 uFleck;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 fp = vSkin.xyz, fb = floor(fp); float fd = 9.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+    vec3 fc = fb + vec3(float(x), float(y), float(z));
+    vec3 fh = fract(sin(vec3(dot(fc, vec3(127.1, 311.7, 74.7)), dot(fc, vec3(269.5, 183.3, 246.1)), dot(fc, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
+    fd = min(fd, length(fp - fc - fh) - (0.2 + 0.24 * fh.x));
+  }
+  float fs = 1.0 - smoothstep(-0.03, 0.05, fd);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uFleck, fs * 0.92 * vSkin.w);
+}`);
+  });
   mat.userData.thin = kind === 'tendril' ? 0.9 : 0.5;
   lit(mat, 'small');
   const tubes = new THREE.Mesh(geo, mat);
@@ -185,7 +248,8 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
   tubes.frustumCulled = false;
 
   // each arm's own length and width, how it curls and at what pace, and the way it leans
-  const long = spots.map(() => o.length * (0.7 + 0.5 * rand())), fat = spots.map(() => o.thick * (0.85 + 0.3 * rand()));
+  // (a tentacle is slenderer than its body's build would make it: thick, it read as a horn)
+  const long = spots.map(() => o.length * (0.7 + 0.5 * rand())), fat = spots.map(() => o.thick * (kind === 'tentacle' ? 0.7 : 1) * (0.85 + 0.3 * rand()));
   const curl = spots.map(() => 0.5 + 0.9 * rand()), coil = spots.map(() => 2.2 + 1.8 * rand());
   const pace = spots.map(() => (o.wave ? 0.9 : 0.7 + 0.8 * rand()));
   const lean = spots.map(() => new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5));
@@ -210,8 +274,9 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
   group.add(tubes);
   let cupGeo: THREE.BufferGeometry | null = null, cupMat: THREE.Material | null = null, cupMesh: THREE.InstancedMesh | null = null;
   if (cups.length > 0) {
-    cupGeo = cup(pale.clone().lerp(base, 0.35).getHex(), 0xfff4ea, 10);
-    cupMat = lit(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.12, side: THREE.DoubleSide, emissive: pale.clone().multiplyScalar(0.05) }), 'small');
+    // (the cups are the arm's own pale flesh, their rims only a little lighter: white rings on it read as drawn on)
+    cupGeo = cup(pale.clone().lerp(base, 0.5).getHex(), pale.clone().lerp(base, 0.2).getHex(), 10);
+    cupMat = lit(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.25, side: THREE.DoubleSide, emissive: pale.clone().multiplyScalar(0.03) }), 'small');
     cupMesh = new THREE.InstancedMesh(cupGeo, cupMat, cups.length);
     cupMesh.castShadow = true;
     cupMesh.frustumCulled = false;
@@ -238,8 +303,10 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
     }
   }
   const Nr = new THREE.Vector3(), E = new THREE.Vector3(), Q = new THREE.Vector3();
-  // how far each ring is pushed off the bone, as it has come to be
-  const pushed = new Float32Array(o.keep ? n * rings * 3 : 0);
+  // Each arm as it hangs in the water: where every ring of it is, and where it was a step ago (see `ROPE`); the shape it
+  // is working toward this step; where its rings were before they were held together; and which arms are hung yet
+  const at = new Float32Array(n * rings * 3), was0 = new Float32Array(n * rings * 3), goal = new Float32Array(rings * 3), free = new Float32Array(rings * 3);
+  const hung = new Uint8Array(n);
   // one arm, ring by ring, as it stands this frame: where its middle is, the two ways across it, and how wide it is. Its cups are set by these
   const mid = new Float32Array(rings * 3), across = new Float32Array(rings * 3), under = new Float32Array(rings * 3), girth = new Float32Array(rings);
   const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), sc = new THREE.Vector3(), m = new THREE.Matrix4();
@@ -267,7 +334,7 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
       // the floor of the room, as this body has it just now: a tendril sinks toward it a little along its length
       G.set(0, -1, 0).transformDirection(inv);
       const ease = (over: number) => (!known ? 1 : dt > 0 ? 1 - Math.exp(-dt / over) : 0);
-      const take = known && dt > 0 ? 1 - Math.exp(-dt / SLOW.water) : 0, kFace = ease(SLOW.facing), kSeat = ease(SLOW.place), kSwept = ease(SLOW.swept), kGo = ease(SLOW.going), kPush = ease(SLOW.pushed);
+      const take = known && dt > 0 ? 1 - Math.exp(-dt / SLOW.water) : 0, kFace = ease(SLOW.facing), kSeat = ease(SLOW.place), kSwept = ease(SLOW.swept), kGo = ease(SLOW.going);
       will.step(dt);
       // the swell: it rises and dies away over seconds; a higher sea goes round more slowly
       surge += (Math.min(1, Math.max(0, self.sway)) - surge) * (dt > 0 ? 1 - Math.exp(-dt / 3) : 1);
@@ -411,7 +478,7 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
             nor[k] = nx; nor[k + 1] = ny; nor[k + 2] = nz;
           }
         }
-        // and then the arm itself, from the end of its stalk
+        // and then the arm itself, from the end of its stalk: first the shape it is working toward
         P.copy(E);
         for (let i = 0; i < rings; i++) {
           const t = i / (rings - 1);
@@ -419,16 +486,18 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
           if (kind === 'club') bend = ((curl[f] + 0.55 * Math.sin(beat - t * 2.4)) * unbent + 1.3 * swept) * t;
           else if (kind === 'tentacle') {
             // It leaves the body nearly straight, and its end is curled in on itself: tighter drawn in, looser reaching
-            // out. It works slowly, and a wave passes down it
-            bend = (curl[f] * 0.5 * t + coil[f] * (1.25 - 0.4 * g + 0.2 * Math.sin(beat * 0.4)) * Math.pow(t, 2.3)) * unbent + 0.26 * Math.sin(beat * 0.7 - t * 3.2) * t + 1.1 * swept * t;
-            side = 0.2 * Math.sin(beat * 0.33 + phase[f] - t * 2.1) * t;
+            // out. It works slowly, and waves pass down it, and its curl turns as it goes, so its end winds round as
+            // well as over and is never a hook drawn in one plane
+            bend = (curl[f] * 0.45 * t + coil[f] * (1.05 - 0.35 * g + 0.25 * Math.sin(beat * 0.4)) * Math.pow(t, 2.3)) * unbent + 0.4 * Math.sin(beat * 0.7 - t * 3.6) * t + 1.1 * swept * t;
+            side = (0.35 * Math.sin(beat * 0.33 + phase[f] - t * 2.6) + 0.5 * coil[f] * Math.pow(t, 2.5) * (0.6 + 0.4 * Math.sin(beat * 0.21 + phase[f]))) * t;
           } else {
-            // a tendril has no stiffness to speak of: slow waves pass down it, two ways at once
-            bend = (curl[f] * 0.45 * t + 0.6 * Math.sin(beat * 0.5 - t * 5.5) * (0.2 + 0.8 * t)) * (0.35 + 0.65 * unbent) + 1.3 * swept * t;
-            side = 0.5 * Math.sin(beat * 0.37 + phase[f] * 1.3 - t * 4.3) * t;
+            // a tendril has no stiffness to speak of: slow waves pass down it, two ways at once, slower than its beat
+            bend = (curl[f] * 0.4 * t + 0.4 * Math.sin(beat * 0.3 - t * 5.5) * (0.2 + 0.8 * t)) * (0.35 + 0.65 * unbent) + 1.3 * swept * t;
+            side = 0.32 * Math.sin(beat * 0.23 + phase[f] * 1.3 - t * 4.3) * t;
           }
           D.copy(N).multiplyScalar(Math.cos(bend)).addScaledVector(S, Math.sin(bend)).addScaledVector(W, side);
-          if (kind === 'tendril') { const h = 0.3 * Math.min(1, t * 1.5) * (1 - 0.8 * can); D.multiplyScalar(1 - h).addScaledVector(G, h); }
+          // (a tendril sinks a little along its length, and a tentacle a little toward its end, as a thing heavier than water does)
+          if (kind !== 'club') { const h = (kind === 'tendril' ? 0.3 : 0.16 * t) * Math.min(1, t * 1.5) * (1 - 0.8 * can); D.multiplyScalar(1 - h).addScaledVector(G, h); }
           // What turns it from there turns it by the part that lies across it, and never by the part along it. (Added to
           // it whole, a pull straight against the way it ran all but cancelled it: what was left pointed anywhere, and
           // swung right round at the least change in the pull.)
@@ -441,18 +510,57 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
           if (carried > 0) { const a = round - 2.4 * t - own[f], k = carried * Math.min(1, t * 1.6); D.addScaledVector(Sx, k * Math.sin(a)).addScaledVector(Sy, 0.35 * k * Math.cos(a)); }
           if (D.lengthSq() < 1e-6) D.copy(N);
           D.normalize();
-          if (i > 0) {
-            P.addScaledVector(D, step);
-            // (kept clear of the bone, by its own width and a little more)
-            // (each ring comes to where it is pushed over a moment, as a thing in water does, and the push is carried on
-            // down the rest of the arm from there)
-            if (o.keep) {
-              Q.copy(P); o.keep(Q, root * width[i] * 1.15 + len * 0.004 + 0.012);
-              const k = ((f * rings + i) * 3), by = i < 4 ? i / 4 : 1;
-              for (let c = 0; c < 3; c++) { const want = (Q.getComponent(c) - P.getComponent(c)) * by; pushed[k + c] += (want - pushed[k + c]) * kPush; }
-              P.x += pushed[k]; P.y += pushed[k + 1]; P.z += pushed[k + 2];
+          if (i > 0) P.addScaledVector(D, step);
+          goal[i * 3] = P.x; goal[i * 3 + 1] = P.y; goal[i * 3 + 2] = P.z;
+        }
+        // Then the arm as it hangs (see `ROPE`). Its first two rings are held where its stalk leaves them, so that it
+        // never kinks there; the rest come toward their places as things in water do
+        const b3 = f * rings * 3, rope = ROPE[kind];
+        const fresh = !hung[f] || !known;
+        if (fresh) { at.set(goal, b3); was0.set(goal, b3); hung[f] = 1; }
+        else if (dt > 0) {
+          const keep = Math.exp(-dt / rope.keeps), most = rope.most * Math.max(len, 1e-4) * dt;
+          for (let i = 2; i < rings; i++) {
+            const t = i / (rings - 1), k = 1 - Math.exp(-dt / (rope.near + (rope.far - rope.near) * t)), a = b3 + i * 3;
+            for (let c = 0; c < 3; c++) {
+              const x = at[a + c], v = (x - was0[a + c]) * keep;
+              was0[a + c] = x;
+              at[a + c] = x + v + (goal[i * 3 + c] - x - v) * k;
             }
+            const dx = at[a] - was0[a], dy = at[a + 1] - was0[a + 1], dz = at[a + 2] - was0[a + 2], d = Math.hypot(dx, dy, dz);
+            if (d > most) { const s = most / d; at[a] = was0[a] + dx * s; at[a + 1] = was0[a + 1] + dy * s; at[a + 2] = was0[a + 2] + dz * s; }
           }
+        }
+        for (let i = 0; i < 2; i++) for (let c = 0; c < 3; c++) at[b3 + i * 3 + c] = was0[b3 + i * 3 + c] = goal[i * 3 + c];
+        free.set(at.subarray(b3, b3 + rings * 3));
+        // (no ring is let bend sharply against its neighbours: an arm in water has no joints)
+        for (let i = 2; i < rings - 1; i++) for (let c = 0; c < 3; c++) {
+          const a = b3 + i * 3 + c;
+          at[a] += 0.3 * ((at[a - 3] + at[a + 3]) * 0.5 - at[a]);
+        }
+        // and each ring its own distance from the one before, from the root out, and clear of the bone by its own width
+        for (let pass = fresh ? 6 : 1; pass > 0; pass--) for (let i = 2; i < rings; i++) {
+          const a = b3 + i * 3;
+          let dx = at[a] - at[a - 3], dy = at[a + 1] - at[a - 2], dz = at[a + 2] - at[a - 1], d = Math.hypot(dx, dy, dz);
+          if (d < 1e-9) { dx = goal[i * 3] - goal[i * 3 - 3]; dy = goal[i * 3 + 1] - goal[i * 3 - 2]; dz = goal[i * 3 + 2] - goal[i * 3 - 1]; d = Math.hypot(dx, dy, dz) || 1; }
+          Q.set(at[a - 3] + (dx / d) * step, at[a - 2] + (dy / d) * step, at[a - 1] + (dz / d) * step);
+          if (o.keep) {
+            P.copy(Q); o.keep(P, root * width[i] * 1.1 + len * 0.003 + 0.01);
+            // (softer by its stalk, so that it does not kink at the cell it leaves by)
+            Q.lerp(P, i < 5 ? (i - 1) / 4 : 1);
+          }
+          at[a] = Q.x; at[a + 1] = Q.y; at[a + 2] = Q.z;
+        }
+        // (what holding it together moved it by is mostly not kept as a going: or it would spring)
+        if (fresh) was0.set(at.subarray(b3, b3 + rings * 3), b3);
+        else for (let i = 2; i < rings; i++) for (let c = 0; c < 3; c++) { const a = b3 + i * 3 + c; was0[a] += 0.85 * (at[a] - free[i * 3 + c]); }
+        // and it is drawn round where it hangs
+        for (let i = 0; i < rings; i++) {
+          const t = i / (rings - 1), a = b3 + i * 3, lo = b3 + Math.max(0, i - 1) * 3, hi = b3 + Math.min(rings - 1, i + 1) * 3;
+          P.set(at[a], at[a + 1], at[a + 2]);
+          D.set(at[hi] - at[lo], at[hi + 1] - at[lo + 1], at[hi + 2] - at[lo + 2]);
+          if (D.lengthSq() < 1e-12) D.copy(N);
+          D.normalize();
           // (the two ways across it are carried along it without turning about its length, so it is round all the way)
           U.addScaledVector(D, -U.dot(D));
           if (U.lengthSq() < 1e-8) U.set(D.y, -D.x, 0);
@@ -460,7 +568,7 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
           U.normalize();
           V.crossVectors(D, U);
           // (the beat goes down it as a thickening)
-          const r = root * width[i] * (heart ? 1 + 0.2 * heart.beat(late[f] + 0.7 * t) : 1) + len * 0.002;
+          const r = root * width[i] * (heart ? 1 + 0.2 * heart.beat(late[f] + 0.7 * t) : 1) + len * 0.002 * (1 - 0.8 * t);
           mid[i * 3] = P.x; mid[i * 3 + 1] = P.y; mid[i * 3 + 2] = P.z;
           across[i * 3] = U.x; across[i * 3 + 1] = U.y; across[i * 3 + 2] = U.z;
           under[i * 3] = -V.x; under[i * 3 + 1] = -V.y; under[i * 3 + 2] = -V.z;
@@ -482,7 +590,7 @@ export function growArms(skin: Skin, spots: number[], seed: number, o: Arms): Ex
           // (which way it faces: out of the underside, and a little to its own side of it)
           D.copy(C).multiplyScalar(0.88).addScaledVector(B, 0.48 * cu.side).normalize();
           // (with a heart, each cup opens as the beat passes it on its way down the arm)
-          const open = heart ? 1.5 * heart.beat(late[f] + 0.7 * cu.at) - 0.4 + 0.1 * Math.sin(secs * 0.6 + cu.phase) : Math.sin(secs * 0.9 + cu.phase), big = 0.47 * r + 1e-5;
+          const open = heart ? 1.5 * heart.beat(late[f] + 0.7 * cu.at) - 0.4 + 0.1 * Math.sin(secs * 0.6 + cu.phase) : Math.sin(secs * 0.9 + cu.phase), big = (0.36 + 0.08 * flecks(next * 7.3)) * r + 1e-5;
           A.addScaledVector(D, r * 0.86);
           cupMesh.setMatrixAt(next, m.compose(A, q.setFromUnitVectors(up, D), sc.set(big * (1 + 0.1 * open), big * (1 - 0.2 * open), big * (1 + 0.1 * open))));
           next++;

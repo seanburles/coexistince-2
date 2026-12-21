@@ -406,23 +406,25 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     });
   };
   // Arms rooted deep in a body have its skeleton to pass. Of the places they might be rooted, these are the ones that
-  // look out through its most open cells; and for each, how far it is from there, straight out, to just past the first
-  // bone on its way. (Every other point of the bone is looked at: it is found once, as the body is made.)
+  // look out through its most open cells; and for each, how far it is from there, straight out, to just past the last
+  // bone on its way: a body with two walls has both to pass, and an arm let out of the first would be shut in by the
+  // second. (Every other point of the bone is looked at: it is found once, as the body is made.)
   const wayOut = (skin: Skin, from: number[], count: number) => {
     const sp = skin.pos, sn = skin.normals(), n = bonePos.length / 3, near2 = (0.18 * b.radius) ** 2, band = 0.12 * b.radius;
     const found = from.map((v) => {
       const px = sp[v * 3], py = sp[v * 3 + 1], pz = sp[v * 3 + 2], l = Math.hypot(sn[v * 3], sn[v * 3 + 1], sn[v * 3 + 2]) || 1;
       const nx = sn[v * 3] / l, ny = sn[v * 3 + 1] / l, nz = sn[v * 3 + 2] / l;
       // the first bone near its way; or, where its way is clear of all of it, the bone that comes nearest
-      let depth = Infinity, nearest = Infinity, nearestAt = 0;
+      let depth = Infinity, last = 0, nearest = Infinity, nearestAt = 0;
       for (let i = 0; i < n; i += 2) {
         const o = i * 3, x = bonePos[o] - px, y = bonePos[o + 1] - py, z = bonePos[o + 2] - pz, t = x * nx + y * ny + z * nz;
         if (t <= 0) continue;
         const off = x * x + y * y + z * z - t * t;
         if (off < near2 && t < depth) depth = t;
+        if (off < near2 && t > last) last = t;
         if (off < nearest) { nearest = off; nearestAt = t; }
       }
-      if (depth === Infinity) depth = nearestAt;
+      if (depth === Infinity) depth = last = nearestAt;
       // and how open the wall is where it passes it
       let open = Infinity;
       for (let i = 0; i < n; i += 2) {
@@ -431,61 +433,80 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
         const off = x * x + y * y + z * z - t * t;
         if (off < open) open = off;
       }
-      return { v, depth: depth + 0.04 * b.radius, open };
+      return { v, depth: last + 0.04 * b.radius, open };
     });
     const best = new Set([...found].sort((x, y) => y.open - x.open).slice(0, count).map((f) => f.v)), chosen = found.filter((f) => best.has(f.v));
     return { spots: chosen.map((f) => f.v), past: chosen.map((f) => f.depth) };
   };
   // What the arms may not pass through: the bone. Its surface points and the way each faces are laid out in a grid of
-  // cells as wide as the farthest an arm is ever kept from it, found once and only when an arm first asks. A point of an
-  // arm that is nearer the bone's surface than it may be, on the outside of it or within it, is moved out along the way
-  // the surface faces there, by as much as it is short, each nearby point of the bone having its say by how near it is:
-  // so the push comes on and goes off smoothly as an arm moves, and does not hop from one bar to the next.
-  let boneGrid: { cell: number; at: Map<number, number[]> } | null = null;
+  // cells, found once and only when an arm first asks. For a point of an arm, the bone's surface near it is taken from
+  // its nearest points (each having its say by how little farther it is than the nearest), and where the point is
+  // nearer that surface than it may be, on the outside of it or within it, it is moved straight out from it by as much
+  // as it is short. So the push comes on and goes off smoothly as an arm moves, and does not hop from one bar to the
+  // next; and a point between the bone's own points is found as well as one on them.
+  let boneGrid: { cell: number; at: Map<number, number[]>; way: Float32Array } | null = null;
+  const near: number[] = [], nearD: number[] = [];
   const keepOff = (p: THREE.Vector3, clear: number) => {
     if (!boneGrid) {
-      const cell = 0.06 * b.radius, at = new Map<number, number[]>(), n = bonePos.length / 3;
-      for (let v = 0; v < n; v += 2) {
+      const cell = 0.05 * b.radius, at = new Map<number, number[]>(), n = bonePos.length / 3;
+      for (let v = 0; v < n; v++) {
         const key = (Math.floor(bonePos[v * 3] / cell) + 512) * 1048576 + (Math.floor(bonePos[v * 3 + 1] / cell) + 512) * 1024 + (Math.floor(bonePos[v * 3 + 2] / cell) + 512);
         const list = at.get(key);
         if (list) list.push(v); else at.set(key, [v]);
       }
-      boneGrid = { cell, at };
+      const way = new Float32Array(boneNor.length);
+      for (let v = 0; v < n; v++) { const o = v * 3, l = Math.hypot(boneNor[o], boneNor[o + 1], boneNor[o + 2]) || 1; way[o] = boneNor[o] / l; way[o + 1] = boneNor[o + 1] / l; way[o + 2] = boneNor[o + 2] / l; }
+      boneGrid = { cell, at, way };
     }
-    const { cell, at } = boneGrid, reach = Math.min(cell, clear * 2.2), cx = Math.floor(p.x / cell), cy = Math.floor(p.y / cell), cz = Math.floor(p.z / cell);
-    let wx = 0, wy = 0, wz = 0, wsum = 0;
+    const { cell, at, way } = boneGrid, cx = Math.floor(p.x / cell), cy = Math.floor(p.y / cell), cz = Math.floor(p.z / cell);
+    near.length = 0; nearD.length = 0;
+    let least = Infinity, first = -1;
+    const cell2 = cell * cell;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
       const list = at.get((cx + i + 512) * 1048576 + (cy + j + 512) * 1024 + (cz + k + 512));
       if (!list) continue;
       for (const v of list) {
         const o = v * 3, dx = p.x - bonePos[o], dy = p.y - bonePos[o + 1], dz = p.z - bonePos[o + 2], d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 >= reach * reach) continue;
-        const w = 1 - Math.sqrt(d2) / reach, ww = w * w;
-        const nl = Math.hypot(boneNor[o], boneNor[o + 1], boneNor[o + 2]) || 1, nx = boneNor[o] / nl, ny = boneNor[o + 1] / nl, nz = boneNor[o + 2] / nl;
-        // (only the face of the bone toward it has a say: the far side of a bar faces away, and would push it through)
-        // (and it loses its say gradually as the point passes behind it, not at once)
-        const s = dx * nx + dy * ny + dz * nz, short = clear - s, side = Math.min(1, Math.max(0, (s + 0.6 * clear) / (0.4 * clear)));
-        if (side <= 0 || short <= 0) continue;
-        const wf = ww * side;
-        wx += nx * short * wf; wy += ny * short * wf; wz += nz * short * wf; wsum += ww;
+        if (d2 > cell2) continue;
+        near.push(v); nearD.push(d2);
+        if (d2 < least) { least = d2; first = v; }
       }
     }
-    if (wsum > 1e-6) p.set(p.x + wx / wsum, p.y + wy / wsum, p.z + wz / wsum);
+    // (nothing of the bone near enough to matter)
+    if (first < 0) return;
+    least = Math.sqrt(least);
+    if (least > clear + 0.6 * cell) return;
+    const width = 0.3 * clear + 0.15 * cell;
+    let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0, sum = 0;
+    for (let q = 0; q < near.length; q++) {
+      const e = (Math.sqrt(nearD[q]) - least) / width;
+      if (e > 3) continue;
+      const w = Math.exp(-e * e), o = near[q] * 3;
+      x += bonePos[o] * w; y += bonePos[o + 1] * w; z += bonePos[o + 2] * w;
+      nx += way[o] * w; ny += way[o + 1] * w; nz += way[o + 2] * w; sum += w;
+    }
+    x /= sum; y /= sum; z /= sum;
+    let nl = Math.hypot(nx, ny, nz);
+    // (deep in a thin bar its two faces have an equal say and face opposite ways: then the nearest alone is believed)
+    if (nl < 0.35 * sum) { const o = first * 3; x = bonePos[o]; y = bonePos[o + 1]; z = bonePos[o + 2]; nx = way[o]; ny = way[o + 1]; nz = way[o + 2]; nl = 1; }
+    nx /= nl; ny /= nl; nz /= nl;
+    const s = (p.x - x) * nx + (p.y - y) * ny + (p.z - z) * nz;
+    if (s < clear) p.set(p.x + nx * (clear - s), p.y + ny * (clear - s), p.z + nz * (clear - s));
   };
   // For arms already rooted under the open cells of a wall: how far each is, straight out from its root, to just past
-  // the first bone in its way; 0 where nothing is in its way (it is outside the wall already, or there is none).
+  // the last bone in its way; 0 where nothing is in its way (it is outside the wall already, or there is none).
   const pastOf = (skin: Skin, spots: number[]) => {
     const sp = skin.pos, sn = skin.normals(), n = bonePos.length / 3, near2 = (0.18 * b.radius) ** 2;
     return spots.map((v) => {
       const px = sp[v * 3], py = sp[v * 3 + 1], pz = sp[v * 3 + 2], l = Math.hypot(sn[v * 3], sn[v * 3 + 1], sn[v * 3 + 2]) || 1;
       const nx = sn[v * 3] / l, ny = sn[v * 3 + 1] / l, nz = sn[v * 3 + 2] / l;
-      let depth = Infinity;
+      let depth = 0;
       for (let i = 0; i < n; i += 2) {
         const o = i * 3, x = bonePos[o] - px, y = bonePos[o + 1] - py, z = bonePos[o + 2] - pz, t = x * nx + y * ny + z * nz;
-        if (t <= 0 || t >= depth) continue;
+        if (t <= depth || t > 0.9 * b.radius) continue;
         if (x * x + y * y + z * z - t * t < near2) depth = t;
       }
-      return depth === Infinity || depth > 0.9 * b.radius ? 0 : depth + 0.04 * b.radius;
+      return depth === 0 ? 0 : depth + 0.04 * b.radius;
     });
   };
   // its membranes: they are held curled by damp air (see `feed`)

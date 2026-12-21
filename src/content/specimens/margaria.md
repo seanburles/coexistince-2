@@ -11,7 +11,7 @@ inner: "chambers"
 view: [0.96, 0.15, 0.22]
 innerName: "pressure chambers"
 exoskeleton: "Beaded: rows of beads stand along its heavier ribs, each row small at its ends and large at its middle, the largest five times the smallest. Some of its cells are closed with a pierced sheet, set back behind the ribs. Its bone is inked: white, with its beads black. It was made from Monteverde, Costa Rica."
-innerBody: "Pressure chambers, green and violet. It carries nuclei, hairs, vines, threads that hang from its bone, fungi on its bone and cups on its ribs."
+innerBody: "Pressure chambers, rose. It carries nuclei, hairs, vines, threads that hang from its bone, fungi on its bone and cups on its ribs."
 response: "Its body answers to the rain at Monteverde. Where that usually stands, it is at rest. Above it, its chambers stand out through the pores of its skeleton; below it, it draws back inside. The readings are real. How far it moves by them is the work’s own rule, not a measurement."
 encounter: "It carries moisture and is short of nutrients and charge. It gives what it carries to a body that is short of it, and takes what it is short of in return."
 carries: "water"
@@ -19,25 +19,24 @@ needs: ["food", "charge"]
 harmed: []
 reaches: "drop"
 hunts: false
-gives: { kind: "nuclei", on: "shell", colour: "#7af1ef", count: 24, size: 0.03 }
+gives: { kind: "nuclei", on: "shell", colour: "#feb584", count: 24, size: 0.03 }
 scale: 1.0576
 look:
-  tints: ["#a1ce7b", "#dbcafd", "#20b098", "#d990d7"]
-  core: "#108680"
-  gel: "#ebedfe"
+  tints: ["#cc478b", "#f57051", "#502e90", "#9f3698"]
+  core: "#372292"
+  gel: "#badcb6"
   bone: "ink"
   boneTint: "#ffffff"
   skin: "cells"
-  soft: true
   elements:
-    - { kind: "nuclei", on: "creases", colour: "#7af1ef", count: 134, size: 0.0272, by: "wet" }
-    - { kind: "cilia", on: "crowns", colour: "#dba3fe", count: 263, size: 0.1258, ringed: true, by: "damp" }
-    - { kind: "vines", on: "wall", colour: "#016739", tip: "#7af1ef", count: 12, size: 0.0212, by: "warm" }
-    - { kind: "drape", on: "shell", colour: "#359e52", tip: "#ebedfe", count: 249, size: 0.3585, by: "damp" }
+    - { kind: "nuclei", on: "creases", colour: "#feb584", count: 134, size: 0.0272, by: "wet" }
+    - { kind: "cilia", on: "crowns", colour: "#00d096", count: 263, size: 0.1258, ringed: true, by: "damp" }
+    - { kind: "vines", on: "wall", colour: "#016739", tip: "#feb584", count: 12, size: 0.0212, by: "warm" }
+    - { kind: "drape", on: "shell", colour: "#359e52", tip: "#badcb6", count: 249, size: 0.3585, by: "damp" }
     - { kind: "mist", on: "air", colour: "#dfe9ee", count: 528, size: 0.085, by: "mist" }
     - { kind: "mist", on: "air", colour: "#d2a66a", count: 200, size: 0.06, by: "haze" }
-    - { kind: "fungus", on: "shell", colour: "#a17011", count: 54, size: 0.0748, form: "shelf", by: "wet" }
-    - { kind: "suckers", on: "shell", colour: "#dba3fe", tip: "#ebedfe", count: 73, size: 0.0484 }
+    - { kind: "fungus", on: "shell", colour: "#885cd5", count: 54, size: 0.0748, form: "shelf", by: "wet" }
+    - { kind: "suckers", on: "shell", colour: "#00d096", tip: "#badcb6", count: 73, size: 0.0484 }
 recipe:
   seed: 10124269
   cells: 178
@@ -81,7 +80,6 @@ design:
   inner: null
   bone: "ink"
   hue: null
-  palette: "soft"
   temper: { bold: 0, hardy: 0 }
   mass: { place: "monteverde", measure: "rain" }
   reach: null

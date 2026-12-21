@@ -11,7 +11,7 @@ inner: "core"
 view: [0.96, 0.15, 0.22]
 innerName: "core with vines"
 exoskeleton: "A horn: a tube wound part of the way round on itself, narrow at one end and wide at the other. A second wall stands inside the first. Some of its cells are closed over with a pierced veil, as snow lies in a net; polyps stand on its ribs, and icicles hang under them. Its bone is finished as lace: half clear, with white veins through it, as sea ice has. It was made from Longyearbyen, Svalbard."
-innerBody: "A core with vines, blue, with vessels standing on its tissue. Lilac hairs and beads are on it, and a few amber vines grow out from it through both walls as its days lengthen. Seven tentacles of pale blue muscle, curled at their ends and with two rows of cups, are rooted on it where it looks out through the most open cells, and reach out past the wall."
+innerBody: "A core with vines, deep blue, with vessels standing on its tissue. Lilac hairs and beads are on it, and a few amber vines grow out from it through both walls as its days lengthen. Seven tentacles of blue muscle, curled at their ends and with two rows of cups, are rooted on it where it looks out through the most open cells, and reach out past the wall."
 response: "Its body answers to the swell at Longyearbyen. Where that usually stands, it is at rest. Above it, its core swells; below it, it draws in. Its tentacles follow the same sea by its height this hour: about two thirds out in a flat sea, all the way out in waves of four metres, and they sway wider the higher it runs. Its core draws in more often the more of the moon is lit. It has tentacles because the sea is about Longyearbyen and its ground is steep, so that it has to hold on. The readings are real. How far it moves by them is the work’s own rule, not a measurement."
 encounter: "It carries spores and is short of moisture and nutrients. It gives what it carries to a body that is short of it, and takes what it is short of in return."
 carries: "spores"
@@ -19,24 +19,23 @@ needs: ["water", "food"]
 harmed: []
 reaches: "vines"
 hunts: false
-gives: { kind: "nuclei", on: "shell", colour: "#fda66d", count: 24, size: 0.03 }
+gives: { kind: "nuclei", on: "shell", colour: "#fc933a", count: 24, size: 0.03 }
 scale: 1.032
 look:
-  tints: ["#0592c6", "#ffe8e7"]
+  tints: ["#004673", "#f7c3b6"]
   bone: "lace"
   boneTint: "#cfdcf2"
   skin: "veined"
-  soft: true
   elements:
-    - { kind: "vines", on: "core", colour: "#fda66d", tip: "#ddd4ff", count: 6, size: 0.033, by: "light" }
-    - { kind: "cilia", on: "core", colour: "#cecfff", tip: "#ddd4ff", count: 37, size: 0.1601, by: "warm" }
-    - { kind: "nuclei", on: "core", colour: "#ddd4ff", count: 26, size: 0.0265 }
+    - { kind: "vines", on: "core", colour: "#fc933a", tip: "#d9b5fd", count: 6, size: 0.033, by: "light" }
+    - { kind: "cilia", on: "core", colour: "#998cfa", tip: "#d9b5fd", count: 37, size: 0.1601, by: "warm" }
+    - { kind: "nuclei", on: "core", colour: "#d9b5fd", count: 26, size: 0.0265 }
     - { kind: "mist", on: "air", colour: "#dfe9ee", count: 388, size: 0.085, by: "mist" }
     - { kind: "mist", on: "air", colour: "#d2a66a", count: 200, size: 0.06, by: "haze" }
-    - { kind: "cilia", on: "shell", colour: "#ddd4ff", tip: "#ffe8e7", count: 242, size: 0.0933, thick: 0.06, bead: true, by: "swell" }
-    - { kind: "fungus", on: "shell", colour: "#008f7a", count: 7, size: 0.0583, form: "coral", by: "wet" }
+    - { kind: "cilia", on: "shell", colour: "#d9b5fd", tip: "#f7c3b6", count: 242, size: 0.0933, thick: 0.06, bead: true, by: "swell" }
+    - { kind: "fungus", on: "shell", colour: "#048d87", count: 7, size: 0.0583, form: "coral", by: "wet" }
     - { kind: "drape", on: "shell", colour: "#dcebf5", tip: "#ffffff", count: 167, size: 0.1473, thick: 0.07 }
-    - { kind: "arms", on: "core", colour: "#66cbfe", tip: "#ddd4ff", count: 7, size: 1.3561, thick: 0.078, arm: "tentacle", past: true, least: 0.6, by: "swell" }
+    - { kind: "arms", on: "core", colour: "#1886cf", tip: "#d9b5fd", count: 7, size: 1.3561, thick: 0.078, arm: "tentacle", past: true, least: 0.6, by: "swell" }
 recipe:
   seed: 1010007239
   cells: 133

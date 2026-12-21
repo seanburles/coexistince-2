@@ -43,9 +43,11 @@
 //        water          fills. How large it stands*, how many cells it has*, how hard its chambers press*, how much
 //                       colour it holds*
 //        dryness        armours. Thick ribs, and spines*
-//        warmth         colours. Cold is blue; from there a place of damp air warms through teal and green to gold,
-//                       and a place of dry air through violet to magenta, and no further: the colours of flesh
-//                       (rose, coral, amber) are no body's own
+//        warmth         colours. Cold is blue. A body in the soft colours warms from there through teal and green
+//                       to gold in a place of damp air, through violet to magenta in a place of dry air, and no
+//                       further; one in the deep colours on round through rose and coral to amber, the colours of
+//                       flesh. Which it wears is by its kind and its place, and chance: a mantle, or a body from
+//                       where the sea is all about, is likelier to be soft
 //        the year's swing   divides. The folds round the body*, and bands in its tissue*
 //        life about it  how many colours it wears. By the greenness of its ground, or the sea where it is mostly
 //                       sea: bare ground wears one colour and its neighbours; a rainforest or a reef wears colours
@@ -278,6 +280,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     skin: pdraw(), skinOther: pdraw(), veined: pdraw(), pearls: pdraw(), veil: pdraw(), horns: pdraw(), strings: pdraw(),
     // (drawn after the rest, so that those fall as they fell)
     morph: pdraw(), river: pdraw(), riverLine: pdraw(), rivers: pdraw(),
+    palette: pdraw(),
   };
 
   const windy = clamp((wind - 4) / 22), damp = clamp((humid - 20) / 72);
@@ -519,9 +522,15 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   // violet, magenta) and no further: it stops short of rose, coral and amber, which are the colours of flesh, and
   // which a soft body has only in what is small on it or very pale (see `pastel`). The line between the two sides is
   // the same as for how deep its colours are: 56% humid, over its year. A place near it makes bodies of both.
-  // (A maker may give a body made before the method these colours, or keep one made by it in the old ones: `Hand.palette`.
-  // Nothing of its skeleton turns on which.)
-  const softly = hand?.palette === 'soft' || (ruled && hand?.palette !== 'deep');
+  // Not every body made by the method wears them: they are one way a body may be coloured, and its kind and its place
+  // say how likely. A mantle is a jelly, and a jelly's colours are the soft ones; a body from where the sea is all about
+  // is likelier to be coloured as the things of a reef are; strands and chambers are as often the deep colours of
+  // living flesh, rose and coral and amber among them, as soft ones; and a body from the cold, half and half, as the
+  // things of cold water are either pale and clear or red. The rest wear the deep colours the first bodies had.
+  // (A maker may give any body either: `Hand.palette`. Nothing of its skeleton turns on which.)
+  const softOdds = clamp((inner === 'mantle' ? 0.65 : inner === 'core' ? 0.45 : inner === 'chambers' ? 0.35 : 0.25) + 0.3 * sea, 0.15, 0.85);
+  const ownSoft = ruled && pd.palette < softOdds;
+  const softly = hand?.palette === 'soft' || (ownSoft && hand?.palette !== 'deep');
   const dampYear = clamp((c.humidity - 20) / 72);
   const sideOf = (method: boolean) => method && dampYear + 0.14 * (pd.side - 0.5) > 0.5;
   const wetSide = sideOf(softly), nearSides = softly && Math.abs(dampYear - 0.5) < 0.07;
@@ -534,7 +543,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   const turnedBy = Math.round(turnOf(softly, wheel(at('hue') ?? warm)));
   const hue = byHue ? ((hand!.hue! % 360) + 360) % 360 : hueOf(softly, wetSide);
   // (its bone takes its tint by the hue its number alone gives: a maker's choice of soft or deep recolours no skeleton)
-  const boneBy = byHue || softly === ruled ? hue : hueOf(ruled, sideOf(ruled));
+  const boneBy = byHue || softly === ownSoft ? hue : hueOf(ownSoft, sideOf(ownSoft));
   reasons.push({
     span: recent, measure: 'Mean temperature', figure: `${tempMonth.toFixed(1)} °C`,
     gives: byHue ? `Its month would have made it ${hueName((wheel(warm) + 360) % 360)}. Its hue was set by hand (see below).` : !own_('hue') ? `Its month would have made it ${hueName((wheel(warm) + 360) % 360)}. It is ${hueName(hue)}.${elsewhere('Its hue was')}` : `Its hue: ${hueName(hue)}, ${Math.round(hue)}° round the wheel${!softly ? ' that runs from blue in the cold through violet and rose to amber in the heat.' : `. Cold is blue for every body. From there a place of damp air warms through the colours of the sea and the leaf, teal and green to gold; a place of dry air through the colours of dusk, violet to magenta, and stops there short of red. ${wetSide ? 'Its air is damp' : 'Its air is dry'} (${c.humidity.toFixed(0)}% humid over its year)${nearSides ? ', though only just: bodies from here fall on either side, and this one fell on this' : ''}.`}${turnedBy ? ` (${Math.abs(turnedBy)}° of that is this body's own, by chance.)` : ''}${live && Math.abs(tempMonth - c.temperature) > 4 ? ` The year's mean is ${c.temperature.toFixed(1)} °C: in another season it is another colour.` : ''}`,
@@ -550,8 +559,8 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   // washed nearly to grey one way, deeper than the dampest place's the other)
   const strength0 = clamp(0.3 + 0.7 * (at('depth') ?? damp) + shift(0.08), 0.2, 1);
   const strength = n('depth') < 0 ? strength0 + n('depth') * (strength0 + 0.25) : strength0 + 0.45 * n('depth');
-  // A body made by the method wears the soft scheme (see `pastel`): light colours, as things that live in water have,
-  // which sit on white bone and never read as meat. (A ferrofluid is black, and stays so.) How far apart its colours
+  // A body in the soft colours (see `softly`, and `pastel`) has light ones, as things that live in water have, which
+  // sit on white bone and never read as meat. (A ferrofluid is black, and stays so.) How far apart its colours
   // stand is by how much life is about its place, which is the greenness of its ground over the year, or the sea where
   // it is mostly sea: one colour and its neighbours on bare ground, colours from across the wheel in a rainforest or on
   // a reef, where the things that live there are of every colour.

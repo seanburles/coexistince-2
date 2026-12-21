@@ -171,8 +171,16 @@ trailed in a river by 7% of all: 74% of Forest Park's bodies (929 m³/s over the
 rain in the week), 61% of the Hoh's (23 m³/s, 89 mm) and 8% of Cherrapunji's (4.9 m³/s, which is
 at the line, in a dry week).
 
-**Colour.** Warmth gives a body its hue: the mean of the last thirty days, where −5 °C is all the
-way cold and 30 °C all the way warm. Cold is blue for every body. From there a body warms by the
+**Colour.** A body made by the method is in one of two palettes. The deep one is the saturated scheme
+the first bodies had, the colours of living flesh among them; the soft one is the light colours of things
+that live in water. Which a body wears is by its kind and its place, and chance: a mantle is soft about
+two times in three, a body from the cold about half the time, one of chambers about one in three, one of
+strands one in four, and the sea about a place makes any of them likelier to be soft, by up to a third
+again. A maker may choose either for any body (below).
+
+Warmth gives a body its hue: the mean of the last thirty days, where −5 °C is all the
+way cold and 30 °C all the way warm. Cold is blue for every body. In the deep colours a body warms
+from there through violet and rose to amber. In the soft colours a body warms by the
 side the water in its air puts it on. A place of damp air (more than 56% humid over its year)
 warms through the colours of the sea and the leaf: teal, green, gold. A place of dry air warms
 through the colours of dusk: blue-violet, violet, magenta, and no further. A place near that line
