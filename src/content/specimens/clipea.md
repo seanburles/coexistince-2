@@ -10,30 +10,28 @@ action: 'A fringe of short spines combs under its edge, all one way and then bac
 inner: chambers
 innerName: sifting chambers
 exoskeleton: 'A low dome in five like parts, as a sand dollar is: a flower of five petals on its back, each two rows of pores; five slots clean through it between the petals, each with a lip and pillars inside; and a fringe of short spines under its edge. Its back is nearly whole and its sole an open net.'
-innerBody: 'A low cushion of bladders, leaf green and aqua with sea green between, seen through the slots and the sole. Aqua beads lie in the creases, ringed lilac hairs stand on the crowns, and a fringe of beaded aqua fingers hangs under the edge with lilac cups among them. Ten long tendrils reach out through its pores, pale and lit lilac at their knots.'
-response: 'How high the sea stands at South Beach. At high water it is well covered and feeding; at low water it is all but bare, and holds on to what it has. How much it has sifted is the work''s own invention. Its tendrils follow the tide there: they reach further and sway wider the faster it comes in, and are drawn in as it goes out.'
+innerBody: 'A low cushion of bladders, orange and ochre with wine between, seen through the slots and the sole. Yellow-green beads lie in the creases, ringed blue hairs stand on the crowns, and a fringe of beaded fingers hangs under the edge with pale cups among them.'
+response: 'How high the sea stands at South Beach. At high water it is well covered and feeding; at low water it is all but bare, and holds on to what it has. How much it has sifted is the work''s own invention.'
 encounter: 'Covered and fed, it puts out an arm of gel through a slot. Bare at low water it has room, and takes what it is given.'
 carries: food
 needs: [spores, charge]
 reaches: strand
-gives: { kind: cilia, on: shell, colour: '#cfaafe', tip: '#8cf0e4', bead: true, count: 20, size: 0.12, thick: 0.08 }
+gives: { kind: cilia, on: shell, colour: '#03c4ee', tip: '#cccf64', bead: true, count: 20, size: 0.12, thick: 0.08 }
 look:
-  blob: '#b0ca7b'
-  tints: ['#b0ca7b', '#8ae8df', '#2db08c', '#4bc5b0']
-  core: '#128778'
-  gel: '#e9eeff'
+  blob: '#c75e17'
+  tints: ['#c75e17', '#bf9a1d', '#772051', '#b03b36']
+  core: '#690c57'
+  gel: '#a8dcde'
   bone: roe
   boneTint: '#e3ecd6'
   skin: jelly
-  soft: true
   elements:
-    - { kind: nuclei, on: creases, colour: '#8cf0e4', count: 264, size: 0.0336, by: tide }
-    - { kind: cilia, on: crowns, colour: '#cfaafe', count: 136, size: 0.1631, by: damp, ringed: true }
+    - { kind: nuclei, on: creases, colour: '#cccf64', count: 264, size: 0.0336, by: tide }
+    - { kind: cilia, on: crowns, colour: '#03c4ee', count: 136, size: 0.1631, by: damp, ringed: true }
     - { kind: vines, on: wall, colour: '#4b5c33', tip: '#cccf64', count: 4, size: 0.0249, by: warm }
     - { kind: mist, on: air, colour: '#dfe9ee', count: 240, size: 0.085, by: mist }
-    - { kind: cilia, on: shell, colour: '#8cf0e4', tip: '#e9eeff', count: 302, size: 0.1182, thick: 0.06, by: tide, bead: true, ringed: true }
-    - { kind: suckers, on: shell, colour: '#cfaafe', tip: '#e9eeff', count: 50, size: 0.0505 }
-    - { kind: arms, arm: tendril, on: crowns, colour: '#e9eeff', tip: '#cfaafe', count: 10, size: 2, thick: 0.011, least: 0.35, by: tide }
+    - { kind: cilia, on: shell, colour: '#cccf64', tip: '#a8dcde', count: 302, size: 0.1182, thick: 0.06, by: tide, bead: true, ringed: true }
+    - { kind: suckers, on: shell, colour: '#03c4ee', tip: '#a8dcde', count: 50, size: 0.0505 }
 recipe:
   seed: 4976
   cells: 346

@@ -15,7 +15,7 @@ import { growTissue, type Skin, type Tissue } from '../body/tissue';
 import { growStrands, type Strands } from '../body/strands';
 import { atRest, growBoils, growCilia, growFungus, growMist, growNuclei, growSuckers, growVines, weave, type Extra, type FungusForm, type Urge } from '../body/elements';
 import { growArms, type ArmKind } from '../body/arms';
-import { growMembranes, type Laid, type Seat } from '../body/membranes';
+import { growMembranes, type Beside, type Moves, type Laid, type Seat } from '../body/membranes';
 import { SKINS, type Dress, type SkinName } from '../body/skin';
 import { LIGHT, TOUCH, redress, setMode, type Mode } from '../body/light';
 import { quiet, shown as signalled, type Signal } from '../body/signal';
@@ -82,6 +82,9 @@ export interface Element {
   slack?: number;
   pores?: number;
   rows?: number;
+  /** and, by hand: how many times as many ribs a sheet has as it would have of itself; and how its movement is changed, and what it moves by */
+  rays?: number;
+  moves?: Moves<By>;
   /** on arms: which kind they are (see src/body/arms.ts) */
   arm?: ArmKind;
   /**
@@ -228,6 +231,10 @@ export interface Body {
   radius: number;
   /** how far it reaches from its middle with what it holds out past its skeleton, its sheets: what a camera must take in. Never less than `radius`, which is its skeleton's alone, and is what it bumps with */
   span: number;
+  /** Where another body is beside it: a point in the water between the two, and the way to the other, in the room. Its sheets then keep to their own side (see membranes.ts). Null, as it is unless told: it has the room to itself */
+  beside(where: Beside | null): void;
+  /** change how its sheets move, while it is shown (see membranes.ts). Nothing of it is grown again */
+  movesAs(moves: Moves<By>): void;
   /** its sheets as they lie open and at rest, in its own space: what a print of them is made from (see src/export/sheets.ts). None, where it holds none */
   laid(): Laid[];
   /** the place on it a label should point to: its leading port, or where it reaches furthest */
@@ -511,6 +518,8 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
   };
   // its membranes: they are held curled by damp air (see `feed`)
   const sheets: ReturnType<typeof growMembranes>[] = [];
+  // (sheets held out in water, and the reading of its sea each moves by: see `Membranes.water`)
+  const afloat = new Map<ReturnType<typeof growMembranes>, By>(), wet = (by?: By) => by === 'swell' || by === 'tide';
   // its arms, and the reading each grows by: they sway in the swell (see `feed`)
   const armed: { arms: ReturnType<typeof growArms>; by?: By }[] = [];
   // how much of the moon is lit, as it was last told: the sheen under its skin is roused that far (see `tick`)
@@ -536,7 +545,7 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
       const vecs = (f: number[]) => { const out: THREE.Vector3[] = []; for (let i = 0; i < f.length; i += 3) out.push(new THREE.Vector3(f[i], f[i + 1], f[i + 2])); return out; };
       const seats: Seat[] = (e.on === 'edge' ? shell.wall.margins ?? [] : []).filter((m) => m.at.length >= 6).slice(0, e.count).map((m) => ({ rim: vecs(m.at), ways: vecs(m.way), face: new THREE.Vector3(...m.face), deep: 0.17 * m.long }));
       if (skin && seats.length < e.count) seats.push(...seated(skin, e.count - seats.length, seed));
-      if (seats.length > 0) { const made = growMembranes(skin, seats, seed, { colour: hex(e.colour), tip: hex(e.tip ?? e.colour), length: e.size, slack: e.slack, pores: e.pores, rows: e.rows, bead: e.band ? hex(e.band) : undefined, lite: LITE, heart, urge }); sheets.push(made); extra = made; }
+      if (seats.length > 0) { const made = growMembranes(skin, seats, seed, { colour: hex(e.colour), tip: hex(e.tip ?? e.colour), length: e.size, slack: e.slack, pores: e.pores, rows: e.rows, bead: e.band ? hex(e.band) : undefined, lite: LITE, water: wet(e.by), rays: e.rays, moves: CALM ? {} : e.moves, heart, urge }); sheets.push(made); if (wet(e.by)) afloat.set(made, e.by!); extra = made; }
     } else if (e.kind === 'vines') {
       const pick = rng(seed), routes: THREE.Vector3[][] = [];
       const second = shell.wall.depth > 0 ? { cells: shell.wall.inner, depth: shell.wall.depth } : null;
@@ -888,13 +897,18 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
     radius: b.radius,
     // (its arms are long and thin: it is framed with half of their reach, so that they are seen and it is still large)
     span: Math.max(b.radius, ...sheets.map((m) => m.far(b.center)), ...armed.map((a) => { a.arms.step(0, 0); return b.radius + 0.5 * Math.max(0, a.arms.far(b.center) - b.radius); })),
+    beside(where) { for (const m of sheets) m.beside = where; },
+    movesAs(moves) { if (!CALM) for (const m of sheets) m.moves = moves; },
     laid: () => sheets.flatMap((m) => m.laid()),
     feed(levels) {
       if (levels.damp !== undefined) { dampNow = levels.damp; for (const m of sheets) m.hold = levels.damp; }
       // The wind of its place is in its sheets: they stream and flutter by this hour's wind. And the swell of its sea is
       // in its arms: they sway by it, or, where no swell is read, by the reading they grow by, if that is water, or the
       // wind, which is what moves water. (Where the visitor has asked for less motion, neither moves them.)
-      if (levels.wind !== undefined && !CALM) for (const m of sheets) m.wind = levels.wind;
+      // (Sheets held out in water have its sea in them and no wind: its swell, or its tide where no swell is read.)
+      if (!CALM) for (const m of sheets) { const by = afloat.get(m), level = by ? levels[by] ?? levels.swell ?? levels.tide : levels.wind; if (level !== undefined) m.wind = level; }
+      // (and where a maker gave their movement readings of its own, how those stand. One that is not read at its place is left at the middle)
+      if (!CALM) for (const m of sheets) for (const k of ['pace', 'sway', 'ripple'] as const) { const by = m.moves[k]?.by; m.told[k] = by && by !== 'always' ? levels[by as By] : undefined; }
       if (!CALM) for (const a of armed) {
         const by = a.by === 'swell' || a.by === 'tide' || a.by === 'flow' || a.by === 'wet' ? levels[a.by] ?? levels.swell : levels.swell ?? (a.by === 'wind' ? levels.wind : undefined);
         if (by !== undefined) a.arms.sway = by;

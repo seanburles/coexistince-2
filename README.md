@@ -41,7 +41,7 @@ into the working folder for you to commit. Nothing needs setting up to try it.
 |---|---|
 | `src/body/` | How a body is grown: the shell (sites on a sphere, a Voronoi lattice, a distance field, a mesh), the bone finish, tissue, strands, the soft inner bodies, the smaller things that grow on them, and the thin sheets a body holds out past its skeleton (`membranes.ts`) |
 | `src/stage/` | The room: lights and camera, one body on a stage, the encounter between two, the outline of each one's bone that keeps them out of one another (`hull.ts`), and the bridge they build when they join |
-| `src/model/creature.ts` | The rules that turn a place's readings into a body, each with its reason in words (the method they follow is written at its head, and under *The dashboard* below), and the chance that settles what the readings leave open (`?seed=` has the same body again; 0 is the plain one) |
+| `src/model/creature.ts` | The rules that turn a place's readings into a body, each with its reason in words (what a new body is made by, and what a body kept earlier is still made by, are written at its head and under *The dashboard* below), and the chance that settles what the readings leave open (`?seed=` has the same body again; 0 is the plain one) |
 | `src/model/individual.ts` | A named specimen grown for a visitor is one of its kind, and not the same one twice; and, for a specimen that has a rarer second form, which of the two this one is |
 | `src/signals/` | The sources, read on the server, and the invented levels made from them |
 | `src/pages/api/` | `signals.json` (the exhibition's readings) and `place/[id].json` (the readings at one place or station) |
@@ -49,7 +49,7 @@ into the working folder for you to commit. Nothing needs setting up to try it.
 | `src/model/layers.ts` | What moves what: every reading a place gives, as a level from nothing to all of it; the attributes of a body by layer, each with its place's own rule; and the kinds of thing that grow on it |
 | `src/dash/creator.ts` | The Creator's page: the stage, the weights, the live readings, saving and publishing |
 | `src/dash/atlas.ts` | The map a reading is chosen on |
-| `src/signals/spots.ts`, `src/data/stations.json` | Everywhere a reading can be taken at: the twenty-one places and the stations, and where each falls on the map |
+| `src/signals/spots.ts`, `src/data/stations.json` | Everywhere a reading can be taken at: the twenty-three places and the stations, and where each falls on the map |
 | `src/data/land.json` | The outline of the world's land for that map, as one path |
 | `src/server/` | The dashboard's server side: who may come in (`auth.ts`), where bodies are kept (`store.ts`), the rules for a saved body and the writing of a specimen's file (`animals.ts`), and how a file reaches the repository (`publish.ts`, `github.ts`) |
 | `src/middleware.ts` | The door: everything under `/dashboard` and `/api/dashboard` needs a signed-in maker |
@@ -61,7 +61,7 @@ into the working folder for you to commit. Nothing needs setting up to try it.
 | `src/export/stl.ts` | What is printed, as a file for a printer, and the check that it is one closed piece |
 | `src/export/sheets.ts` | A body's sheets made solid and laid into the field its skeleton's skin is drawn over, so that bone and sheet print as one piece: a sheet hung from a frame as it stands, one that leaves through the wall tied to the bone beside it |
 | `src/content/` | The named bodies and the About text, as files |
-| `src/data/places.json` | The twenty-one places, with a year of climate and their ground. Written by the scripts |
+| `src/data/places.json` | The twenty-three places, with a year of climate and their ground. Written by the scripts |
 | `scripts/` | `climate.mjs` (the year, from the Open-Meteo archive) then `land.mjs` (tree cover and greenness from NASA MODIS, height from the Copernicus model). Run by hand when places change; either takes the ids of the places to read (`node scripts/climate.mjs mcmurdo`) and leaves the rest as they are on file. `maker.mjs` names a maker who may sign in. `visitor.mjs` runs by itself before `dev` and `build` |
 
 Every public page carries a title, a description and a picture for wherever its link is shared (`src/layouts/Site.astro`): `public/og.jpg` for most, and a specimen's own still for its page. The addresses in those tags need the site's own address, which is `site` in `astro.config.mjs`: `SITE_URL` if it is set, or else the address Vercel gives the project. The mark in the browser tab is `public/favicon.svg` (with `favicon.ico` and `apple-touch-icon.png` drawn from it).
@@ -90,7 +90,130 @@ On the deployed site, with the first two missing the dashboard is shut; with no 
 nothing can be saved; with no GitHub token bodies can be saved but not published. Each of these
 is said on the dashboard's own page.
 
-**Why a body is as it is: the method.** Anything on a body the Creator makes can be asked about
+**How a new body is made now: the return.** From 20 to 22 December 2026 the whole collection was
+taken toward a folder of Montse's examples: five more builds, then a lean toward them, then the
+method (all three are written out below, because a body kept in those days is still made by
+them). Her word on it was that it had grown too complicated, that most things were better
+before, and that those styles were meant for one or two kinds of animal. So the rules went back
+to what they were on 19 December (commit `b0ccf43`), and what came of the examples is kept for
+two kinds, each at a place of its own. The engine did not go back: the layers and what moves
+them, chambers that fill and empty bladder by bladder, the arms, and sheets in the print are as
+they are now.
+
+*What went back.* A body numbered from 100,000,000 on (`RETURNED` in `src/model/creature.ts`),
+which is where the Creator numbers a new one, is thrown for among the builds there were on 19
+December and no others. It leans toward nothing. It carries none of the method's marks of a
+place: no sails by the rule, no trunks, pearls, veils, horns or threads. Chance makes none
+winged, and it has arms only where its maker gives it some. Its tissue is what a place gave
+then: clear jelly with the sea on most sides, packed cells under closed forest, bands where its
+year swings hard, and otherwise its kind's own. (One build of that day has sails of bone, the
+*winged* one that Aléria is. It is thrown for as it was then, by about three bodies in a
+hundred.) The specimens are the files and the pictures of that day, with the two new ones below.
+Venária, Margária, Velária, Lintéria and Cotília are no longer shown; the two that were called
+Patágia and Flabélia have given their names to the new ones; Aléria answers to the wind over Forest
+Park again; and
+Orilia, Véspora and Auliria have no rarer winged form. All of it is in the history
+(`git show 84135cf:src/content/specimens/linteria.md`).
+
+*What was checked.* The code of 19 December and the code as it is now were each set to make the
+same bodies. Of 5,520 numbered below 100,000 (every place, from its year and from weather, with
+and without things asked by hand), none differs. Of 5,040 numbered from 100,000,000 at the
+twenty-one older places, each against the body the older code makes for that number, 2,004 are
+that body whole, 3,036 are that body in another palette (352 of those with clear tissue, which
+two of the palettes give), and none differs in any other way.
+
+*Palettes.* A new body wears one of six (`PALETTES` in `src/body/colour.ts`). Which one is thrown
+for, by weights its place gives (`paletteOdds` in `creature.ts`): so most bodies of a place are in
+the colours such a place is known by, and not all of them are.
+
+| Palette | Its colours, from cold to warm | Its weight at a place |
+|---|---|---|
+| First colours | The saturated scheme the first bodies had: blue, through violet and rose to amber, the colours of living flesh among them | 1, everywhere |
+| Earth and flesh | Solid colours, as of moss, bark, soil and flesh: green, through olive and ochre to rust and terracotta | By its trees (all of it where 70% of its ground is under them) and by how green it is the year round; less where part of its ground is sea |
+| Cold water | Cool light colours with little pigment in them: violet-blue, through blue to teal. Its tissue is clear | By how hard its coldest month is (from 2 °C down to −12 °C), and by its snow |
+| Reef | Warm and cool together: turquoise or blue with coral, gold or magenta on it, or the other way about (two bodies in five). Its tissue is clear | By the sea about it, where its coldest month is warm (from 16 °C up to 22 °C) |
+| Pastel | Light colours that sit on white bone: blue, through teal and green to gold in damp air, or through violet to magenta in dry air | 0.15 everywhere; up to 0.8 more by the share of its ground that is sea; 0.5 more for a mantle, which is a jelly |
+| Mineral | Dusty light colours, as of sand, salt and fired clay: straw, through ochre to red rock, with the green of weathered copper on it | By how much of its ground is bare (from 30% to 90%) and by how little rain it has (from 600 mm a year down to 100); less where part of its ground is sea |
+
+A palette whose weight at a place comes to less than 0.12 is not thrown for there. Where a body's
+palette is one of the two clear ones and its place gave it no tissue of its own, its tissue is
+clear jelly; where its place did give one, half are. A ferrofluid is black, and a body with
+nothing alive inside has nothing to colour: neither wears a palette. Within a palette warmth
+still gives the hue (the mean of the last thirty days, from −5 °C to 30 °C), life about a place
+still says how far apart its colours stand, and chance still turns the hue a little. A maker may
+name any palette for any body on the Body tab (`Hand.palette`), and its skeleton keeps the tint it
+had. The *Why* tab says which palette a body wears, how likely its place makes each, and by which
+readings.
+
+Of 300 bodies from each place, in a hundred: Forest Park earth and flesh 62, first colours 34,
+pastel 5; Malé reef 53, pastel 29, first colours 18; Longyearbyen cold water 50, first colours 24,
+mineral 17, pastel 10; San Pedro de Atacama mineral 51, first colours 45, pastel 4; Hilo first
+colours 46, earth and flesh 22, pastel 18, reef 15; Chamonix first colours 43, cold water 29,
+earth and flesh 20, pastel 8. Death Valley and Tamanrasset make ferrofluids, which are black.
+
+*The two kinds.* Two places are each known for one animal, and every body made from either is
+built after it (`after` in `src/data/places.json`, `kin` in `creature.ts`). They are the only
+bodies with wings of the newer sort, and the only ones that carry anything of the five later
+builds.
+
+| | Medusa | Butterfly |
+|---|---|---|
+| Its place | Jellyfish Lake, on Eil Malk in Palau: a marine lake, joined to the sea through the rock, where golden jellyfish cross the water after the sun every day | El Rosario, in Michoacán, Mexico: the fir forest above 3,000 m where monarch butterflies pass the winter |
+| Its year | 28.1 °C; 4,022 mm of rain on 278 days; the sea on 96% of the ground about it | 9.2 °C; 1,483 mm of rain; 3,266 m up; 71% of its ground under trees |
+| What lives in it | A mantle | Chambers |
+| Its skeleton | A slender body with wide windows, and three or four frames standing from it as the bones of a hand do | A slim body with two fans of bone lace or four, an upper pair and a lower, the end of every ray rolled; pearls where the lace ends; two feelers at its head; tails hanging below |
+| What it holds out | From each frame a wide clear sheet of its own tissue, pleated, and beaded along its free edge; and about a dozen long lit tendrils | Nothing soft. Its wings are bone, and stand still |
+| What moves that | The water it floats in. Its sheets ripple slowly by the tide or the swell there and do not stream down the wind (`Membranes.water` in `src/body/membranes.ts`); its tendrils sway by the same. In a flat sea its sheets are still three quarters out (`SHEETS_OUT` in `creature.ts`), and the swell opens them the rest of the way | Nothing: what moves in it is its chambers, as in any body |
+| Its palettes, in a hundred | Reef 46, pastel 34, first colours 20 | Earth and flesh 68, first colours 28, pastel 4 |
+| In the Exhibition | Patágia (`patagia.md`), body no. 100,000,007. Its body follows the tide there, its tendrils and sheets the swell | Flabélia (`flabelia.md`), body no. 123,456,789. Its body follows the warmth of the air there |
+
+The medusa is made of the build hung with sheets and the butterfly of the crested one (see *What
+a body does*), each with figures of its own. Both specimens were made in the Creator and
+published from it, with nothing asked of their skeletons; their names are working names. Five
+bodies were looked over for printing in the Creator (Patágia and two more medusas with their
+sheets laid in, Flabélia, and one more butterfly), and the bare skeletons of 79 new bodies outside
+it (27 medusas, 32 butterflies, 20 from the other places): each is one closed piece. At 120 mm a
+medusa's sheets are 0.5 to 0.6 mm thick, which the page says is thin for most printers.
+
+On the Skeleton tab, the six weights that came with the later builds (Veined, Veiled, Pearled,
+Fanned, Horned, Sheeted) are shown for a new body only where it has something for them to move:
+Pearled on a medusa; Pearled and Horned on a butterfly. (How long their wings are is on the Wings
+tab, both ways, so Fanned and Sheeted are not shown for them.) The later walls and designs are not
+in its Shape and Wall lists. A body numbered below 100,000,000 keeps all of them.
+
+### Its wings, by hand
+
+A body that holds out sheets, fans or sails has a tab of its own in the Creator, *Wings*. A body
+with none has no such tab. What is asked there is kept as `wings` in its design (`Wings` in
+`src/model/design.ts`), and with nothing asked every body is exactly what it was.
+
+| | Sheets of soft tissue (a medusa) | Fans of bone (a butterfly) | Sails of bone (Aléria's build) |
+|---|---|---|---|
+| Length | from under half to 1.6 times as long. The frames they hang from stay as they are | the same | the same |
+| Spikes | 3 to 11 to each: one to each finger of its frame, so the frame gains fingers. A sheet with no frame has 3 to 8 | 3 to 18 rays to each | its veins, 3 to 9 |
+| Speed, size of movement, ripples | each a slider, and a reading it can rise and fall with | none: bone does not move | none |
+
+Movement (`Move` in `src/body/membranes.ts`) is changed on the living animal at once, and nothing is
+grown again. *Speed* is how quickly folds and ripples go along a sheet, from a quarter to 2.8 times
+its own pace; *size of movement* is how far it folds over at each beat, from not at all to 2.3
+times; *ripples* are how deep the waves are that run out to its edge, from none. Each goes by what
+it always went by (its heart; and for ripples the wind, or its sea) until it is given a reading of
+its own, or made steady. A reading is live: the body goes on answering to it on its page and in the
+Exhibition. Measured on a sheet by itself (`studies/return/moves.mjs`, kept out of the project),
+each slider moves its own part evenly in both directions and hardly touches the other two. 242
+skeletons with length and spikes at the ends of their sliders were each one closed piece. In a
+print with its sheets, a medusa with both at their most lost one sheet of three, which could not be
+joined to the bone; the page says so when that happens.
+
+Every figure here is the work's own first guess, and each is in one place: the six palettes and
+their weights, the two places, and how each kind is built.
+
+**Why a body is as it is: the method (bodies numbered from 10,000,000 up to 100,000,000).** This
+is how bodies were made on 21 and 22 December, and how one numbered in that range is still made,
+so that a body kept then opens as it was. A new body is not made by it (above): of what follows,
+the two rules, *What moves them* and *Chance is kept* hold for a new body as well; the marks of a
+place, the few that are winged, arms in a river, the two palettes and the four further tissues do
+not. Anything on a body the Creator makes can be asked about
 (why has this one sails, why are its ribs this thick, why is its inside this colour?), and each has
 an answer: one reading of its place, and a reason for giving that reading to that part. The *Why*
 tab says it for the body on the stage, with the figure. The method is written out at the head of
@@ -242,13 +365,20 @@ finishes or tissues a body has where more than one holds, how many sails and arm
 long they are, and which side a place close to a line falls on. It never gives a body a thing its
 place has no reading for.
 
-**Which bodies.** A body numbered from 10,000,000 on (`PLACED`) is made by all of this, and the
-Creator numbers a new body from there. One numbered below it is exactly the body it was: what it
-carries of sails, trunks, pearls, veils, horns and threads is by its lean (see *What a body does*),
-whatever its place; its colours are the deep ones; and it has arms only where its maker gave it
-some. That was checked by making 24,444 bodies numbered below it (every place, 97 numbers, from
-the year and from live weather, with six different things asked by hand) with the code as it was
-before the method and as it is now: none differs.
+**Which bodies.** A body is its place and its number, and its number says which rules made it:
+
+| Numbered | Made by |
+|---|---|
+| below 100,000 | The builds there were when bodies were first kept |
+| from 100,000 (`NEWER`) | Those, and the five later builds |
+| from 1,000,000 (`LEANT`) | The lean toward those five (see *What a body does*) |
+| from 10,000,000 (`PLACED`) | The method, above |
+| from 100,000,000 (`RETURNED`) | The return: the first builds again, a palette by its place, and the two kinds. The Creator numbers a new body from here |
+
+Whatever its number, a body kept is the body it was. For the method that was checked by making
+24,444 bodies numbered below 10,000,000 (every place, 97 numbers, from the year and from live
+weather, with six different things asked by hand) with the code as it was before the method and
+as it was after: none differed. For the return, see *What was checked*, above.
 
 Every line and amount in the method is the work's own first guess, and each is in one place: the
 wind that fills a sail (`SAIL`, 20 km/h) and the cold that closes a sea (`FROZEN`, −2 °C); 15% of
@@ -278,14 +408,16 @@ was thrown, and each moves the geometry by degrees with no threshold anywhere:
 | Veined | Parts a net into a few wide fields: the ribs between one field and the next grow heavy and are drawn smooth, the ribs within a field grow fine |
 | Veiled | Closes its cells with fine pierced work, hung from the ribs round each cell and set back behind them: a few cells, then most. Armoured closes the pores of that work |
 | Pearled | Stands pearls on its junctions and the points of its spines, then in rows along its heavier ribs |
-| Fanned | Stands fans of forking rays from it, two or four, with lace between the rays; on a body that has fans, lengthens them |
+| Fanned | Stands fans of forking rays from it, two or four, with lace between the rays; on a body that has fans, lengthens them (as Length does, on the Wings tab, both ways) |
 | Horned | Stands long prongs from its two ends, two or four, bowed as the arms of a lyre are; on a body that has horns, lengthens them |
 | Sheeted | Holds thin sheets of its own soft tissue out past its skeleton, each through an open cell of the wall, longer the further it is pushed. Where its build has fans, the first of them are hung from the fans' rims; on a body that has sheets, it lengthens them. A sheet keeps the cell it left by while it is lengthened and while the body's other weights are moved. Lacy opens their film, Armoured closes it, and Pearled adds rows of beads along their free edge. A body with nothing alive inside has none |
 
 The last six act on a net alone. A wall of hoops, slats, plates, scales, bands, blades or pleats
 has no cells to veil and no ribs to carry a pearl, and a pillbox or a sand dollar is one design:
 each says so beside the slider. How many fans, prongs and sheets a body is given is its own
-chance, drawn once from its place and its number, so the weight moves only their size.
+chance, drawn once from its place and its number, so the weight moves only their size. For a new
+body these six are shown only on a medusa or a butterfly, and only those of them that have
+something of its own to move (see *How a new body is made now*).
 
 Four *nudges* (size, folds, openness, thickness) move what the place gave either way. Openness
 opens a body further at its end and, where it holds chambers, gives a net more ports or fewer. A
@@ -300,9 +432,10 @@ its wall is drawn from its own run of numbers and every junction has its own lot
 thing only adds, and never moves what was already there. With nothing asked for it is exactly
 the body the place makes.
 
-The inner animal, its hue and its bone can be chosen or left to the place, and so can its colours,
-soft or deep. *Its arms* are a shore's: a place with the sea about it gives its bodies some (see
-the method, above), and any body may be given some by hand, or more, or have its place's taken
+The inner animal, its hue and its bone can be chosen or left to the place, and so can its palette
+(for a body kept under the method, soft or deep). *Its arms*: a new body has none unless it is a
+medusa, which trails tendrils, or its maker gives it some. (Under the method a place with the sea
+about it gave its bodies arms.) Any body may be given some by hand, or more, or have its own taken
 away. They are one of three kinds (`src/body/arms.ts`):
 
 | Kind | What it is | Grown by |
@@ -311,7 +444,8 @@ away. They are one of three kinds (`src/body/arms.ts`):
 | Tentacles | Muscle: thick at the root, curled at the end, with two rows of cups down the inside of the curl | Chambers |
 | Clubs | Fingers that keep their width and end in a knob | A mantle, a ferrofluid |
 
-A shore gives tendrils, or tentacles where its ground is steep. Arms added by hand to a body whose
+A medusa's are tendrils (under the method a shore gave tendrils, or tentacles where its ground is
+steep). Arms added by hand to a body whose
 place gave none are the kind its life grows (the last column), unless the maker names another.
 Three weights move them, and none moves another: how many (from none of what its place gave to
 two and a half times as many), how long, how thick. *What else reaches out from it* adds to or takes
@@ -434,11 +568,11 @@ season it was made in.
 **What it answers to.** Its body and its tendrils (hairs, vines, hanging threads) can each be
 bound to a reading of their own: tide, waves, sustained wind, gusts, rain, river flow, water in
 the soil, temperature, humidity, the moon, or earthquakes anywhere. A reading may be taken at
-any of the twenty-one places or at one of forty-two *stations* (`src/data/stations.json`), each
+any of the twenty-three places or at one of forty-two *stations* (`src/data/stations.json`), each
 chosen for the one thing it is known for: the tide in the Bay of Fundy, the swell at Nazaré, the
 wind at Cape Horn, the Amazon at Óbidos. *Choose on the map* opens the world with all of them on
 it; choosing one asks what can be read there now, and choosing a reading binds it. A station is
-only somewhere to listen: a body can be made from the twenty-one places alone, since only they have
+only somewhere to listen: a body can be made from the twenty-three places alone, since only they have
 a year and a ground on file. A river station stands on the cell of the river model its river
 runs through, found by looking at the cells round the town (the cell beside it is a side
 stream), so it can be a few kilometres from the town it is named for. The rule is in `src/signals/bind.ts`: the reading's own mean over what led up to now
@@ -547,7 +681,7 @@ Six more things came after those, from Montse's membrane studies and her keyword
 
 And one thing that is not bone. *Membranes* (`src/body/membranes.ts`) are thin sheets of the body's own soft tissue, held out past the skeleton: hung along the rims of its fans or frames where its build has them (`on: 'edge'` on the element), or let out through an open cell of the wall. Fans stood on a net by hand carry none, so its sheets keep to the cells they came out of and one weight does not move what the other made. A sheet let out through the wall keeps its cell, and the way it lies, while the body is changed by degrees (`seated` in `src/stage/stage.ts`). Each sheet has a part of the wall to itself, laid out on the wall's own layout of cells, and leaves by the clearest cell there, by that cell's own lot. What is in a sheet's way is read from the wall's own account of what stands off it (`Wall.stands` in `src/body/shell.ts`: its fans, frames, horns and threads, and for a quarter as much its own ribs; its spines, thorns, pearls and veils are not in it), only within the fan the sheet opens into, as for a sheet as long as the body is wide, and in steps that each double the last. So spines, pearls and a sheet's own length never move a sheet, and a little more of anything else seldom does. When one does move (a veil closed its cell, a fan or a bulb came to stand where it was, the end was opened over it), it moves alone, to another cell of its own part. Each is pleated from where it is held, pierced with a honeycomb of pores, and beaded along its free edge. At every beat of the body's heart a fold is sent out along a sheet from its root, and reaches the free edge 420 thousandths of a second later at a resting heart; damp air holds the sheet curled, and dry air lets it go, from the root first. And the wind of the body's place is in them: a sheet streams down the room's wind, more toward its free edge, with ripples running out along it from where it is held, in gusts; in still air none of that is in it. A camera takes in a body with its sheets and with half the reach of its arms (`Body.span` in `src/stage/stage.ts`), so that long thin arms are seen and the body is still large in the picture; it still bumps by its bone alone.
 
-Five builds are made of these (`veined`, `beaded`, `veiled`, `crested`, `sheeted` in `src/model/creature.ts`). They were added after bodies were already being kept, and a kept body is its place and its number: so only bodies numbered from 100,000 (`NEWER`) are thrown for among them, every body below that is exactly the body it was, and the Creator numbered a new body from 100,000 on (it numbers one from 1,000,000 now: see below). The first three are ways of building a wall, and may be named for another shape as any wall may (a whole design keeps its own); the last two are whole designs, each with cells, ports and ends of its own, which its reason in the Creator states. The crested one has no ports, even where it holds chambers: on so slim a body a port, which is a cell and its whole ring, is a sixth of the wall, and two run into one opening, where the chambers would come out as one cap over its veils and the roots of its fans. Without ports they stand in its open cells. The Openness nudge gives neither design ports, and it does not open the sheeted one, whose horns stand on its two ends; the crested one it opens at its end by degrees, and about half as far as it opens a plain body (`form.open` by 0.15 at most, in place of 0.28), so that the opening seldom reaches a junction one of its fans stands on.
+Five builds are made of these (`veined`, `beaded`, `veiled`, `crested`, `sheeted` in `src/model/creature.ts`). They were added after bodies were already being kept, and a kept body is its place and its number: so only bodies numbered from 100,000 (`NEWER`) are thrown for among them, every body below that is exactly the body it was, and the Creator numbered a new body from 100,000 on for a while (see *Which bodies*, above). A new body is thrown for among none of the five now: the crested and the sheeted one are what the butterfly and the medusa are built from, and the other three are made only by a body kept from those days. The first three are ways of building a wall, and may be named for another shape as any wall may (a whole design keeps its own); the last two are whole designs, each with cells, ports and ends of its own, which its reason in the Creator states. The crested one has no ports, even where it holds chambers: on so slim a body a port, which is a cell and its whole ring, is a sixth of the wall, and two run into one opening, where the chambers would come out as one cap over its veils and the roots of its fans. Without ports they stand in its open cells. The Openness nudge gives neither design ports, and it does not open the sheeted one, whose horns stand on its two ends; the crested one it opens at its end by degrees, and about half as far as it opens a plain body (`form.open` by 0.15 at most, in place of 0.28), so that the opening seldom reaches a junction one of its fans stands on.
 
 Each has a study on the bench (`/lab/shell`), and each is one of the builds a place may throw in the Creator (`src/model/creature.ts`). Every plan goes through the same field and skin, so each skeleton is one closed piece, with nothing thinner than the field can hold: that is what makes it printable. A crumb left joined to nothing, or a bubble shut inside the bone, is dropped from the skin before it is used. While a body grows, its skin is a membrane that thins and clears as it swells, and the ribs that rise from it are milk-white until they harden (`src/body/embryo.ts`).
 
@@ -555,23 +689,19 @@ What passes between two bodies is seen on them (`Body.take`, `Body.spend` in `sr
 
 While a body is still a balloon, the skeleton it is about to grow is already marked on its skin (`src/body/embryo.ts`): pale veins lie where each rib will rise, widen and stand a little proud as the growing nears them, and the rib comes up out of its vein. The other, chance markings of the skin are still there, fainter.
 
-The nine later specimens (`src/content/specimens/lamiria.md` to `clipea.md`) are bodies the Creator made, one of each of its nine later builds, written down as specimens so that they can be met in the Exhibition. Their names are working names, each from the Latin for its rule, and are one line to change. Each answers to a reading of its own, read in the same two places as the first five's: the week's rain, the height of the sun (worked out from the hour, in `src/signals/sun.ts`), the water in the soil, cloud, wind, gusts, temperature, the length of the day, and the height of the tide. `drive()` in `src/signals/drive.ts` turns each into the body's own variable, and the archived hours in `src/signals/replays.ts` carry the real figures for them. (One of the nine, Aléria, has since been made again at Malé: see below.)
+The nine later specimens (`src/content/specimens/lamiria.md` to `clipea.md`) are bodies the Creator made, one of each of its nine later builds, written down as specimens so that they can be met in the Exhibition. Their names are working names, each from the Latin for its rule, and are one line to change. Each answers to a reading of its own, read in the same two places as the first five's: the week's rain, the height of the sun (worked out from the hour, in `src/signals/sun.ts`), the water in the soil, cloud, wind, gusts, temperature, the length of the day, and the height of the tide. `drive()` in `src/signals/drive.ts` turns each into the body's own variable, and the archived hours in `src/signals/replays.ts` carry the real figures for them.
 
-The five latest (`venaria.md`, `margaria.md`, `velaria.md`, `flabelia.md`, `patagia.md`) are one of each of the five later builds, made as the Creator makes a body and written down as it publishes one. Each is a body its own place threw, from the weather of the hour it was made in, with nothing asked of its skeleton; four were given a finish for their bone. Each has its design in its file, so it opens in the Creator and lives on the site by the weather of the place it was made from. Four are bodies of chambers, which swell and draw in by one reading each: the Amazon at Óbidos, the rain at Monteverde, the swell at Peʻahi, the damp of the air in the Hoh (which was Patágia's: it has since been made again at Malé, see below). The fifth has a core, which does not stand out through its skeleton, so its vines and hairs answer to the moon over Tromsø instead. Their names are working names too.
+Two more are the two kinds (see *How a new body is made now*, under *The dashboard*): Patágia (`patagia.md`), a medusa of Jellyfish Lake, and Flabélia (`flabelia.md`), a butterfly of El Rosario. Each was made in the Creator and published from it, has its design in its file, and lives by a reading taken at its own place. `purple-guy.md` is a body a maker kept, as it was kept.
 
-For a while all of them leant one way: the fourteen older specimens whose skeleton is written out in their own file were each given something of those five builds (frames with sheets, fans of lace, trunks, veils, pearls), by no rule. That put sheets and pearls on nearly every animal, and a thing that is on every animal says nothing of any place. So it was taken back: those fourteen are again the files they were before it (commit `6eb00f1`). Nine of them, and four of the five latest, then had the colours of their soft bodies changed to the soft ones the method gives, each from the year of the place its body was made from (`from` in its file; for Orilia, which has none, Forest Park, where its rain is read). Only the `look` of each file was changed, nothing of any skeleton, and their words say what is on them now. Clípea, which answers to the tide at South Beach, was given ten tendrils that follow that tide. `purple-guy.md` is as its maker kept it.
+What was here between 20 and 22 December and is not now, so that it can be found again. Five specimens stood for the five later builds, each a body its place threw: Venária, Margária, Velária, and the first Flabélia and Patágia (commit `6eb00f1`). For a while every older specimen was given something of those builds, by no rule, and then given its own skeleton back; nine of them had the colours of their soft bodies changed to pastel ones. Two were made by the method so that what a shore gave could be met: Lintéria at Malé and Cotília at Longyearbyen. Patágia and Aléria were made again at Malé, the one place whose bodies held sails out by the method's rule. And about one in ten of the Orilias, Vésporas and Aulirias grown was of a rarer winged form (three in ten while a reading stood over a line), written as a `rare:` block in each file. All of that went with the return: the fifteen older files and their pictures are exactly those of 19 December (`git diff b0ccf43 -- src/content/specimens public/stills` shows the two new specimens and nothing else). The last state before it is commit `84135cf`.
 
-Two more were made by the method, so that what a shore gives can be met in the Exhibition: Lintéria (`linteria.md`), body no. 10,000,011 of Malé, a sleeve with a gold mantle, ten tendrils that follow the swell there and three sheets that stream by its wind; and Cotília (`cotilia.md`), body no. 10,000,007 of Longyearbyen, a horn of lace with a blue core and seven tentacles with cups that follow the swell there. Nothing was asked of either by hand. Their names are working names.
+A specimen may still have a second, rarer form, though none has one now. Every body grown for a visitor is one of its kind (`src/model/individual.ts`), and a `rare:` block in a specimen's file gives a form that some of them are grown in: `share` and `more` (how many, and how many while a reading stands over a line), `when` and `over` (the reading and its line), `says` (what the page tells a visitor), and a recipe, a look and words of its own. The specimen's page says which form the one grown now is, and `?form=rare` or `?form=usual` in the address asks for one outright; the Exhibition grows them by the same throw. The visitor pages (`/specimens/<name>/visitor`) always grow the usual form.
 
-Two of the older ones were then made again by the method, because of where they lived. Patágia's sheets were made from the Hoh, and Aléria's sails of bone answered to the wind over Forest Park: a forest has no shore to sail from. Both are now bodies of Malé, the one place of the twenty-one whose bodies hold sails out as a kind. Patágia (`patagia.md`) is body no. 10,000,004 there and answers to its tide; Aléria (`aleria.md`) is no. 10,000,018 and answers to its gusts. Malé makes mantles, so two things were asked of each by hand, and each says so in its Why and on its page: chambers, and its build by name (Hung with sheets; Winged), so that each of those two builds still has an animal to be met. Everything else is what Malé gave: their colours, the finish of their bone, twelve tendrils and eleven, the polyps on their ribs. A body whose wall already stands sails of bone is let no sheets out as well, so Aléria has none, and its sails are said to stand still: this hour's wind moves only what is soft. The two files as they were are in the history (`git show 9fbd3b5:src/content/specimens/patagia.md`).
-
-Three of the first five have a second, rarer form. Every body grown for a visitor is one of its kind (`src/model/individual.ts`), and about one in ten of the Orilias, Vésporas and Aulirias grown is of a winged form: slimmer, with four frames that hold out sheets of its own tissue, which is the skeleton each wore while all the specimens leant (above). Three in ten are while a reading stands over a line: the wind in the park at 20 km/h or more for Orilia and Véspora, and the moon more than nine tenths lit for Auliria. The form is the `rare:` block of each file: `share` and `more` (how many), `when` and `over` (the reading and its line), `says` (what the page tells a visitor), and a recipe, a look and words of its own. The specimen's page says which form the one grown now is, and `?form=rare` or `?form=usual` in the address asks for one outright; the Exhibition grows them by the same throw. The visitor pages (`/specimens/<name>/visitor`) always grow the usual form.
-
-Of the twenty-two, then, four hold anything out into the wind as a kind: Lintéria and Patágia have sheets, Aléria has sails of bone and Flabélia fans of bone. The first three are Malé's. Flabélia answers to the swell at Peʻahi and was made from Hilo, both in the tropics, though Hilo is not windy enough for fans by the method. Five trail arms in a sea: Clípea, Lintéria, Cotília, Patágia and Aléria. Four were made by the method: Lintéria, Cotília, Patágia and Aléria. The other four of the five latest were made before it, each as one of the five later builds whatever its place: so not all that they carry is what the method would give their place now. And eight of the nine later ones answer to readings taken at Forest Park and South Beach, though each was made from the year of another place. They are kept as they were made. Whether to make them again by the method, or to say on its page where each was made, is not settled.
+Of the seventeen, then, three hold anything out as a kind: Patágia has sheets, Flabélia fans of bone, and Aléria the sails of bone it had before any of this. One trails arms: Patágia. The nine later ones answer to readings taken at Forest Park and South Beach, though each was made from the year of another place. They are kept as they were made.
 
 While they leant, fans, frames, horns and threads were made to stand from a junction of any wall that has junctions, and not from a net alone, and they still can (`bears`, in `network` in `src/body/shell.ts`, and in `src/model/creature.ts`). A pillbox and a sand dollar are flat, a wall of pleats is one folded sheet, and a tube wound on itself has no junction free: those carry none, and the Creator's Fanned and Horned weights say so there. (Wound the other way about, a body that carries fans or frames is not wound: its Shell weight says so.) A sheet can be let out through any wall.
 
-And a body numbered from 1,000,000 up to 10,000,000 (`LEANT` to `PLACED` in `src/model/creature.ts`) leans by rule. The five later builds are thrown for twice as often, and a body of any other build is given some of what they are made of, by chances that are its own (see "its lean" there): trunks, pearls or veils on a net; frames with sheets, or fans of lace, on any wall that can stand them, with the body drawn slimmer under them; horns and threads; or sheets let out through its wall. The Creator numbered a new body from there for a while. It numbers one from 10,000,000 now, where the lean gives way to the method (see *Why a body is as it is*, above): from there a body carries those things only as the marks of its place, hangs no threads, and chance gives it none of them. Every body numbered below is exactly the body it was.
+And a body numbered from 1,000,000 up to 10,000,000 (`LEANT` to `PLACED` in `src/model/creature.ts`) leans by rule. The five later builds are thrown for twice as often, and a body of any other build is given some of what they are made of, by chances that are its own (see "its lean" there): trunks, pearls or veils on a net; frames with sheets, or fans of lace, on any wall that can stand them, with the body drawn slimmer under them; horns and threads; or sheets let out through its wall. The Creator numbered a new body from there for a while, and then from 10,000,000, where the lean gives way to the method (see *Why a body is as it is*, above): from there a body carries those things only as the marks of its place, hangs no threads, and chance gives it none of them. It numbers one from 100,000,000 now, where none of that is given to any body but the two kinds. Every body numbered below is exactly the body it was.
 
 One weight is given up for it. A frame stands on the junction that faces its way best, wherever on the wall that is, so opening or closing an end can stand it somewhere else: of fifty such bodies, an end opened by 0.07 moved a frame on seven, and by 0.15 on fifteen. A weight moves a body by degrees and never throws it again, so a body that carries frames, fans or horns by its lean keeps its ends and its ports as they were thrown, and its Open weight says there is nothing there to move. About half of the bodies numbered from 1,000,000 to 10,000,000 are such, and so is a body made by the method that stands frames, fans or horns as the marks of its place.
 
@@ -587,7 +717,9 @@ Nothing moves without something seen to move it (`src/stage/swim.ts`, `src/stage
 
 Neither is ever inside the other (`src/stage/hull.ts`). Bone is hard. How far each one's bone stands out from its middle, in any direction, is found once from the bone itself; and however each is turned, the places they make for are kept as far apart as what each stands out toward the other, with a little water between. Where their own strokes bring them together all the same, they bump: each is put back clear, loses the speed it had toward the other, and what is soft in it pales and draws in where they met (`Body.stir`). It is the outline that is kept clear, so a horn of one is not let into the open mouth of the other: they meet a little early there, and never late. Hairs, arms and whatever one holds out to the other are soft, and may lie across it.
 
-Alone, the places they make for are kept farther apart than that (`ALONE` in `src/stage/encounter.ts`): by 0.8 more, about a quarter of what a skeleton here measures across, and by a quarter of however far each holds its sheets out past its bone. It closes to the little water above as they come together and opens again as they part, so the two are seen to be two, and are seen to meet; and each begins as far from the other as it will rest, so the room is fitted to where they are going to be. A sheet is soft and is not counted in the outline, so it may lie across the other while they meet. Measured at six moments of one meeting of Orilia and Auliria, which each hold four sheets out: coming up, recovering and resting, with 0.7 to 1.75 of water between their bone, no part of a sheet lay past where the other's bone begins; reaching, giving and parting, with 0.1 to 0.3 between, up to 13 parts in a hundred of a body's sheets did, and none lay deep inside the other. Both amounts are the work's own guess.
+Alone, the places they make for are kept farther apart than that (`ALONE` in `src/stage/encounter.ts`): by 0.8 more, about a quarter of what a skeleton here measures across, and by a quarter of however far each holds its sheets out past its bone. It closes to the little water above as they come together and opens again as they part, so the two are seen to be two, and are seen to meet; and each begins as far from the other as it will rest, so the room is fitted to where they are going to be. Both amounts are the work's own guess.
+
+A sheet is soft and is not counted in the outline. It keeps to its own side all the same (`Beside` in `src/body/membranes.ts`): there is a plane through the middle of the water between their bones, and a sheet that would cross it draws in, as far as it must and no further, and streams back from the other; it opens again as they part. Before this Patágia's nearest sheet lay across whatever it met and hid what passed between them. Measured every seven seconds through a whole meeting of Patágia and Flabélia (joining, one skeleton, dividing and the bud) and through a hunt by Auliria: no sheet came nearer the other's bone than 0.17. The camera, too, comes no nearer a body that holds sheets than keeps all of them in the picture.
 
 What is left of one that has died is not moved by that water. It stays where it died, and only bone puts it clear. The one that lives keeps the water from where the dead one lived, since another of its kind will begin there, and keeps it by its own strokes: each is carried only while it is itself still growing, so a living one goes on swimming while the new one grows beside it. Measured on the same two, with Orilia drained: in the 150 seconds it hung, what was left of it moved 0.00 sideways and settled 0.34, as it is meant to, while Auliria swam off from 0.1 of water to 1.6 in a quarter of a minute; and when the new Orilia began, Auliria's fastest was 0.4 a second, a swimming pace.
 
@@ -768,10 +900,11 @@ shown as simulated.
 
 ## Not here yet
 
-- The method in the Exhibition. Eighteen of the twenty-two specimens were made before it (see *What a body does*): what they carry, and where they were made, has not been brought under it.
-- Three whole designs under the method. The winged, the crested and the build hung with sheets are thrown, for a body made by the method, only on a windswept shore in the tropics whose life is not a mantle. Of the twenty-one places that is Malé with its life changed by hand, which is how Patágia and Aléria were made. The crested and the sheeted one carry things of their own beside their sails (veils, pearls and threads; trunks, pearls and horns) that the method keeps to snow, rain, forest and high ground everywhere else. They have not been parted: Patágia, at Malé, has the trunks, pearls and horns of its design.
-- The amounts of the two newest rules are first guesses: one body in ten made winged and three in ten in wind, the ramp from 16 to 20 km/h, 18 °C for a warm sea, 5 m³/s for a river, one to seven in ten by the week's rain, two to six arms. So are the lines for the rarer forms of Orilia, Véspora and Auliria.
-- The rarer form on the visitor pages: a specimen's visitor page always grows its usual form.
+- The two kinds have not been judged. Which two places, and every figure of the medusa and the butterfly (how many frames and fans, how long, how beaded, how many tendrils), are first guesses. The ranges of the Wings sliders are guesses as well. (That wings of bone stand still and sheets of soft tissue move is settled, and is not one of the guesses.)
+- The palettes have not been judged either: the colours of each, every weight in `paletteOdds`, the 0.12 below which a palette is not thrown for, the two reef bodies in five worn the other way about, and the half of the bodies of a clear palette that are given clear tissue.
+- What went with the return and may be wanted back: arms by rule on a shore and in a river (a new body has arms only by hand, or as a medusa); the rarer winged forms of Orilia, Véspora and Auliria; the five specimens no longer shown. And one thing that stayed and may not be wanted: the older winged build, Aléria's sails of bone, is still thrown for by about three bodies in a hundred.
+- A medusa's sheets in a print. Printed at 120 mm a medusa's sheets are 0.5 to 0.6 mm thick; nothing has been tried in a slicer or on a printer.
+- Rarer forms: no specimen has one now, and a specimen's visitor page would always grow its usual form.
 - Reordering the specimens from the dashboard (a new one stands last; `order` in its file is one line to change).
 - Temperament in the room: bold and shy decide hunting, what harms a body, and how it takes a visitor on the visitor bench; not yet how it moves in the Exhibition.
 - Sound is a first trial. The terms on which another site may play the Locus Sonus microphones could not be read (its page of terms came back empty), so its keepers should be asked before this is shown in public. Which sounds the animals answer, and how, is not settled: they follow how loud the sound is, in all and band by band, and nothing else about it. The clap and the soft voice have been tried with made sounds only (a burst of noise with a ringing tail, a voice-like tone in syllables), not yet with a real microphone in a real room; nor with the room's sound coming out of loudspeakers beside it, where the microphone is no longer asked to take the page's own sound out. Sound and health is built, in both forms, and is a first trial as well: every number in it is the work's own guess (how regular counts as keeping time, how far a heart will give, how hard and how long noise must be, how close a note must be, how much each does), and so is which cycle stands for wind, rain, cloud, soil and earthquakes. It has been tried with made sounds only (claps keeping time and not, a voice-like run of syllables soft and loud, held tones), not with a real microphone, and not with the room's live sound at all. A visitor is given no note to sing to: the page says how far off they are, and nothing is played. There is no live source yet for natural radio (the old NASA feed is gone), and none is imitated.

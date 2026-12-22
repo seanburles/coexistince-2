@@ -10,6 +10,8 @@
 
 import type { ArmKind } from '../body/arms';
 import type { FinishName } from '../body/bone';
+import type { MoveKey, Moves } from '../body/membranes';
+import type { PaletteId } from '../body/colour';
 import type { By, Inner } from '../stage/stage';
 import type { AttrId, GrowthKey } from './layers';
 
@@ -101,6 +103,13 @@ export interface Tie { attr: AttrId; from: string; much: number }
  */
 export interface Growth { off?: boolean; many?: number; long?: number; by?: By | 'always' }
 
+/**
+ * Its wings, by hand, where it has any: sheets of soft tissue, fans of bone, or sails of bone. Shorter or longer, and
+ * fewer or more of the spikes each is drawn out to (on a sail, of the veins that run its length): each from -1 to 1,
+ * and neither moves the other. And, of its sheets alone, how they move. Bone does not move.
+ */
+export interface Wings { long?: number; rays?: number; moves?: Moves<By> }
+
 /** What reaches out from its soft body, by hand: each from -1 (none of what its place gave) through 0 (as given) to 1 (far more). Arms too, for a body whose place gave it some (a shore does); where it gave none, they are added from nothing, and less than nothing does nothing. */
 export interface Grow {
   /** its fine hairs */
@@ -142,7 +151,7 @@ export interface Hand {
    * null: what its number gives, which is soft for a body made by the method and deep for one made before it. Its
    * skeleton is the same either way.
    */
-  palette?: 'soft' | 'deep' | null;
+  palette?: PaletteId | 'soft' | 'deep' | null;
   grow?: Partial<Grow>;
   /** which kind its arms are. Left out or null: the kind its life grows (see `ARM_OF`) */
   arm?: ArmKind | null;
@@ -154,6 +163,7 @@ export interface Hand {
   /** the hue its bone takes, degrees round the wheel; null or left out, the colour its finish takes */
   boneHue?: number | null;
   growths?: Partial<Record<GrowthKey, Growth>>;
+  wings?: Wings;
 }
 
 export interface Design extends Hand {
@@ -170,6 +180,7 @@ export interface Design extends Hand {
   ties: Tie[];
   surface: Surface;
   growths: Partial<Record<GrowthKey, Growth>>;
+  wings: Wings;
   /** what its body swells and shrinks by, and what its hairs, vines and threads reach out by. Null: nothing */
   mass: Bind | null;
   reach: Bind | null;
@@ -227,6 +238,13 @@ export const GROWS: { key: 'hairs' | 'vines' | 'threads'; name: string; less: st
   { key: 'vines', name: 'Vines', less: 'None', more: 'Many, heavy', one: 'vine', many: 'vines' },
   { key: 'threads', name: 'Threads', less: 'None', more: 'A curtain', one: 'thread', many: 'threads' },
 ];
+/** How its sheets' movement may be changed: each of these, and the reading it goes by. `own` is what it goes by where no reading is given it. */
+export const MOVES: { key: MoveKey; name: string; less: string; more: string; says: string; own: string }[] = [
+  { key: 'pace', name: 'Speed', less: 'Slow', more: 'Quick', says: 'How quickly the folds and the ripples go along them', own: 'its own heartbeat' },
+  { key: 'sway', name: 'Size of movement', less: 'Still', more: 'Sweeping', says: 'How far they fold over at each beat', own: 'its own heartbeat' },
+  { key: 'ripple', name: 'Ripples', less: 'None', more: 'Deep', says: 'Waves that run out from where they are held to their free edge', own: 'the wind' },
+];
+
 /** How its arms may be moved from what their kind is. */
 export const ARM_WEIGHTS: { key: 'armLong' | 'armThick'; name: string; less: string; more: string }[] = [
   { key: 'armLong', name: 'Length', less: 'Short', more: 'Long' },
@@ -244,7 +262,7 @@ export const ARM_OF: Record<Inner, ArmKind> = { chambers: 'tentacle', strands: '
 export const whole = (d: Design): Design => ({
   ...d, push: { ...PUSH0, ...d.push }, nudge: { ...NUDGE0, ...d.nudge }, grow: { ...GROW0, ...d.grow },
   // (a body kept before readings could be given to its attributes has none given, no surface moved, and all that grew on it)
-  ties: d.ties ?? [], surface: { ...SURFACE0, ...d.surface }, growths: d.growths ?? {},
+  ties: d.ties ?? [], surface: { ...SURFACE0, ...d.surface }, growths: d.growths ?? {}, wings: d.wings ?? {},
   // (a body kept before arms had kinds had clubs, whatever its life: it keeps them)
   arm: d.arm === undefined ? ((d.grow?.arms ?? 0) > 0 ? 'club' : null) : d.arm,
 });
@@ -256,12 +274,16 @@ export const plain = (place: string, turn: number): Design => ({
   grow: { ...GROW0 },
   inner: null, bone: null, hue: null, arm: null,
   temper: { bold: 0, hardy: 0 },
-  ties: [], surface: { ...SURFACE0 }, growths: {},
+  ties: [], surface: { ...SURFACE0 }, growths: {}, wings: {},
   mass: null, reach: null,
 });
+
+/** true where the maker has asked anything of its wings */
+export const winged = (w: Wings | undefined): boolean => !!w && (Math.abs(w.long ?? 0) > 0.02 || Math.abs(w.rays ?? 0) > 0.02 || Object.values(w.moves ?? {}).some((m) => !!m && (Math.abs(m.much ?? 0) > 0.02 || !!m.by)));
 
 /** true where the maker has asked anything of the body's making at all */
 export const asked = (h: Hand | null | undefined): boolean =>
   !!h && (Object.values(h.push ?? {}).some((v) => (v ?? 0) > 0) || Object.values(h.nudge ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || !!h.inner || !!h.bone || typeof h.hue === 'number' || !!h.palette || Object.values(h.grow ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || !!h.pick?.shape || !!h.pick?.wall
     || (h.ties?.length ?? 0) > 0 || Object.values(h.surface ?? {}).some((v) => Math.abs(v ?? 0) > 0.02) || typeof h.boneHue === 'number'
-    || Object.values(h.growths ?? {}).some((g) => !!g && (g.off || Math.abs(g.many ?? 0) > 0.02 || Math.abs(g.long ?? 0) > 0.02 || !!g.by)));
+    || Object.values(h.growths ?? {}).some((g) => !!g && (g.off || Math.abs(g.many ?? 0) > 0.02 || Math.abs(g.long ?? 0) > 0.02 || !!g.by))
+    || winged(h.wings));

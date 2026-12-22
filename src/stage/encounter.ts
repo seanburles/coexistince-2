@@ -260,6 +260,9 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
   // again, since a sheet is soft and lies across whatever is beside it.
   const ALONE = 0.8 + 0.25 * (Math.max(0, a.span - a.radius) + Math.max(0, b.span - b.radius));
   let knocked = 9;
+  // where each has the other beside it, for its sheets
+  const toA = { at: new THREE.Vector3(), way: new THREE.Vector3(-1, 0, 0) }, toB = { at: new THREE.Vector3(), way: new THREE.Vector3(1, 0, 0) };
+  a.beside(toB); b.beside(toA);
   /** How far short of clear two places for them are (above 0: bone would be in bone). It leaves the line from the first to the second in `way`. */
   const short = (pa: THREE.Vector3, pb: THREE.Vector3, water: number) => {
     way.copy(pb).sub(pa);
@@ -519,6 +522,11 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
       }
       a.group.position.copy(swimA.pos);
       b.group.position.copy(swimB.pos);
+      // (the sheets of either keep to its own side of the middle of the water between their bones)
+      const gap = -short(swimA.pos, swimB.pos, 0);
+      toB.way.copy(way); toA.way.copy(way).negate();
+      toB.at.copy(swimA.pos).addScaledVector(way, hullA.reach(way) + gap / 2);
+      toA.at.copy(toB.at);
     }
 
     if (meeting && e.phase !== 'husk') {

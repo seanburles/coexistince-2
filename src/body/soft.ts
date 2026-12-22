@@ -109,6 +109,8 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
   const [body, body2, band, edge] = tints.map((t) => new THREE.Color(t));
   const c = new THREE.Color();
   const dirs = new Float32Array(n * 3), near = new Float32Array(n), lip = new Float32Array(n), along = new Float32Array(n), late = new Float32Array(n);
+  // (how far the form stands from its middle each point's way, and which way round it that is: neither ever changes, and the first is slow to find)
+  const unit = new Float64Array(n), round = new Float64Array(n);
   for (let i = 0; i < U; i++) {
     for (let j = 0; j < V; j++) {
       const v = i * V + j, u = i / (U - 1), w = (j / (V - 1)) * 2 - 1;
@@ -143,6 +145,7 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
   mesh.renderOrder = 2;
 
   const FOLDS = 15, d = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
+  for (let v = 0; v < n; v++) { d.set(dirs[v * 3], dirs[v * 3 + 1], dirs[v * 3 + 2]); unit[v] = form.radius(d); round[v] = Math.atan2(d.z, d.x); }
   // (how far its folds have slipped along it: kept as a sum, so that when the air changes they go on from where they are)
   let run = 0, slip = 0, held = 0.5, clap = 0, clapTo = 0, roused = 0;
   // its heart is at its closed end: the beat goes up it to the lip, each point as late as it lies along the way
@@ -192,14 +195,14 @@ export function growMantle(R: Recipe, wall: Wall, tints: number[], seam: THREE.V
         d.set(dirs[v * 3], dirs[v * 3 + 1], dirs[v * 3 + 2]);
         const fold = Math.sin(u * FOLDS * Math.PI * 2 * 0.45 - slip + e * 2.2);
         const wave = heart ? heart.beat(late[v]) : Math.exp(-Math.pow((u - crest) / 0.07, 2));
-        const frill = Math.sin(Math.atan2(d.z, d.x) * 11 + run * 0.8 + u * 9);
+        const frill = Math.sin(round[v] * 11 + run * 0.8 + u * 9);
         let s = base * (1 - 0.13 * e) + e * deep * fold * (1 - l) + e * 0.07 * wave * (1 - l)
           + l * (0.2 + 0.07 * frill + 0.05 * wave + 0.1 * clap + (roused > 0 ? 0.14 : 0.17) * roused) - 0.06 * clap * (1 - l) + 0.014 * wave * (1 - e) * (1 - l)
           + 0.03 * roused * (1 - l) * (roused > 0 ? e : 1)
           + 0.012 * Math.sin(secs * 0.6 + u * 5);
         // nowhere is it let out as far as the wall, but at the lip, which stands out of the open end
         s = Math.min(s, base + 0.05 + l * 0.6);
-        form.place(d, s * self.size, 0, p);
+        form.put(d, unit[v] * (s * self.size), p);
         pos[v * 3] = p.x; pos[v * 3 + 1] = p.y; pos[v * 3 + 2] = p.z;
       }
       normalsInto(pos, index, nor);

@@ -1,4 +1,4 @@
-// Everywhere a reading can be taken at. A body can only be made from one of the twenty-one places
+// Everywhere a reading can be taken at. A body can only be made from one of the twenty-three places
 // (each has a year and a ground on file, which is what a body is made from). But what a body
 // answers to while it is shown may be read anywhere: so beside the places there are stations,
 // each chosen for one thing it is known for (a great tide, a great river, a wind that does not

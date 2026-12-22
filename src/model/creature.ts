@@ -31,8 +31,9 @@
 // what chance gave it, beside what its readings gave it. Body number 0 of a place is the
 // plain one, with nothing left to chance.
 //
-// What reads what: the method. A body numbered from `PLACED` on is made by all of it. The lines marked * were always
-// so, for every body.
+// What reads what: the method. A body numbered from `PLACED` up to `RETURNED` is made by all of it. The lines marked *
+// were always so, for every body, and are what a body numbered from `RETURNED` on is made by: for that one, see
+// `RETURNED` below for what it has beside (a palette by its place, and the two kinds).
 //
 // Two rules say which reading may move which part of a body.
 //   1. The slower a reading changes, the harder the part it moves. The ground and the year build bone: what kind of
@@ -83,12 +84,13 @@
 
 import { closed, type Form, type Recipe } from '../body/shell';
 import { rng } from '../body/rng';
-import { scheme, pastel, css, lch, toLch, GOLD, ORCHID } from '../body/colour';
+import { scheme, pastel, css, lch, toLch, GOLD, ORCHID, PALETTES, PALETTE_IDS, type Palette, type PaletteId } from '../body/colour';
 import { FINISHES, type Finish, type FinishName } from '../body/bone';
 import type { By, Element, Inner, Look } from '../stage/stage';
-import { ARM_OF, ARMS, PUSHES, type Grow, type Hand, type Push, type Surface } from './design';
-import { ATTRS, GROWTHS, growthOf, movedTo, ruleOf, source, stands, usual as usualOf, type AttrId, type Drive, type GrowthKey } from './layers';
+import { ARM_OF, ARMS, MOVES, PUSHES, type Grow, type Hand, type Push, type Surface } from './design';
+import { ATTRS, GROWS_BY, GROWTHS, growthOf, movedTo, ruleOf, source, stands, usual as usualOf, type AttrId, type Drive, type GrowthKey } from './layers';
 import type { ArmKind } from '../body/arms';
+import type { Moves } from '../body/membranes';
 
 export interface Climate {
   /** rain and melted snow in the year, mm; days with 1 mm or more; snowfall in the year, cm */
@@ -119,6 +121,12 @@ export interface Place {
   lat: number; lon: number;
   climate: Climate;
   land?: Land;
+  /**
+   * The one animal the place is known for, where it is known for one: its bodies are built after it (see "the two
+   * kinds", in `creature`). 'medusa': the jellyfish of a lake of sea water. 'butterfly': the butterflies that winter in
+   * one forest. No other place has wings of either sort.
+   */
+  after?: 'medusa' | 'butterfly';
 }
 
 /** The weather as it has just been: this hour, the last two days, the last thirty. */
@@ -194,6 +202,12 @@ export interface Creature {
   drives: Drive[];
   /** each kind of thing that grows on it, or could */
   growths: Grown[];
+  /** the palette it wears, whether a maker named it, and how likely its place makes each (a body numbered from `RETURNED` on) */
+  palette?: { id: PaletteId; name: string; says: string; hand: boolean; own: PaletteId; odds: PaletteOdds[] };
+  /** its wings, where it has any: what they are, how many of them, how many spikes (or veins) each has of itself and has now, and, of soft ones, what their ripples go by of themselves */
+  wings?: { kind: 'sheets' | 'fans' | 'sails'; soft: boolean; hung: boolean; count: number; given: number; now: number; ripplesBy?: By };
+  /** the animal it is built after, where its place is known for one and it is of that kind */
+  after?: 'medusa' | 'butterfly';
 }
 
 /** One kind of thing that grows on a body: how many its place gave and it has now, and what it grows by. */
@@ -227,7 +241,18 @@ export const LEANT = 1000000;
  * numbered below it is the body it was.
  */
 export const PLACED = 10000000;
+/**
+ * Bodies numbered from here on are made as bodies were made before any of the three above: thrown for among the first
+ * builds only, with no lean and none of the method's marks. Three things are theirs beside. Their colours are one of
+ * several palettes, thrown for by weights their place gives (see `paletteOdds`). A place known for one animal builds
+ * its bodies after that animal, and those two kinds are the only ones with wings (see `Place.after`). And an arm
+ * rooted in a core is counted from the first bone it passes. The Creator numbers a new body from here. One numbered
+ * below it is the body it was.
+ */
+export const RETURNED = 100000000;
 const LATER = ['veined', 'beaded', 'veiled', 'crested', 'sheeted'];
+/** How far out a medusa's sheets are in a flat sea, 0 to 1: the swell opens them the rest of the way. A medusa is known by its sheets, so a calm day does not draw them back to stubs. */
+const SHEETS_OUT = 0.75;
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) % 9973; };
 /** the year's mean wind a shore must have to hold sails out, km/h: a moderate breeze. And the year's mean below which its sea is under ice, °C */
 const SAIL = 20, FROZEN = -2;
@@ -242,6 +267,37 @@ export const hueName = (h: number) => HUES.find(([to]) => (((h % 360) + 360) % 3
 const n0 = (x: number) => Math.round(x).toLocaleString('en-US');
 const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 const LIVES: Record<Inner, string> = { core: 'a core with vines', ferro: 'a ferrofluid', strands: 'capillary strands', mantle: 'a mantle', chambers: 'pressure chambers', none: '' };
+
+export interface PaletteOdds { id: PaletteId; name: string; weight: number; share: number; why: string }
+/**
+ * How likely each palette is for a body of this kind from this place. Every palette a place has any reason for is
+ * thrown for, and the first colours are thrown for everywhere: so a place does not paint every body alike, but most
+ * of its bodies are in the colours such a place is known by. Each weight is one reading of the place, or two.
+ *   earth and flesh   by how much of its ground is under trees, and how green it is the year round
+ *   cold              by how hard its coldest month is, and its snow
+ *   reef              by the sea about it, where its coldest month is warm
+ *   pastel            a little everywhere; more by the sea, and for a mantle, which is a jelly
+ *   mineral           by how much of its ground is bare, and how little rain it has
+ * (Every figure here is a first guess, and each is in this one place.)
+ */
+export function paletteOdds(place: Place, inner: Inner): PaletteOdds[] {
+  const c = place.climate, L = place.land;
+  const land = 1 - (L ? clamp(L.sea) : 0), sea = L ? clamp(L.sea) : 0;
+  const canopy = L ? clamp((L.tree ?? 0) / 70) : 0, lush = L ? clamp((L.green - 0.4) / 0.4) : 0, bare = L ? clamp(((L.bare ?? 0) - 30) / 60) : 0;
+  const frost = clamp((2 - c.coldest) / 14), snowy = clamp(c.snow / 230), warmSea = sea * clamp((c.coldest - 16) / 6), parched = clamp((600 - c.rain) / 500);
+  const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
+  const all: Omit<PaletteOdds, 'share' | 'name'>[] = [
+    { id: 'first', weight: 1, why: 'Thrown for everywhere.' },
+    { id: 'earth', weight: (1.7 * canopy + 0.5 * lush) * land, why: `Under trees: ${L?.tree ?? 0}% of its ground, green at ${(L?.green ?? 0).toFixed(2)} over the year.` },
+    { id: 'cold', weight: 2 * frost + 0.6 * snowy, why: `Its coldest month: ${c.coldest.toFixed(1)} °C, with ${n0(c.snow)} cm of snow in the year.` },
+    { id: 'reef', weight: 2.4 * warmSea, why: `Warm sea about it: ${pct(sea)} of its ground, and a coldest month of ${c.coldest.toFixed(1)} °C.` },
+    { id: 'pastel', weight: 0.15 + 0.8 * sea + (inner === 'mantle' ? 0.5 : 0), why: `A little everywhere; more by the sea (${pct(sea)} here)${inner === 'mantle' ? ', and for a mantle, which is a jelly' : ''}.` },
+    { id: 'mineral', weight: (1.8 * bare + 0.7 * parched) * land, why: `Bare ground: ${L?.bare ?? 0}% of it, with ${n0(c.rain)} mm of rain in the year.` },
+  ];
+  // (a palette with next to no reason for it at a place is not thrown for there at all)
+  const kept = all.filter((p) => p.weight >= 0.12), sum = kept.reduce((n, p) => n + p.weight, 0);
+  return kept.map((p) => ({ ...p, name: PALETTES[p.id].name, share: p.weight / sum })).sort((a, b) => b.weight - a.weight);
+}
 
 /**
  * A body for a place. `turn` is which of the bodies the place could make this one is: 0 is
@@ -273,7 +329,10 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   // --- the method's own chances, for a body numbered from `PLACED` on. They are a run of their own, and every one of
   // them is drawn whether or not it is used: so nothing else about a body turns on them, and what one reading gives
   // never moves what another gave ---
-  const ruled = turn >= PLACED;
+  const back = turn >= RETURNED, ruled = turn >= PLACED && !back;
+  // (and the chances of a body numbered from `RETURNED` on: a run of their own too, all drawn)
+  const rdraw = rng(hash(place.id) * 5237 + turn * 9811 + 61);
+  const rd = { palette: rdraw(), flip: rdraw(), side: rdraw(), two: rdraw(), clear: rdraw() };
   const pdraw = rng(hash(place.id) * 3571 + turn * 8263 + 97);
   const pd = {
     side: pdraw(), two: pdraw(), sail: pdraw(), sails: pdraw(), sailLong: pdraw(), sailSlack: pdraw(), stand: pdraw(), arm: pdraw(), arms: pdraw(), armLong: pdraw(),
@@ -383,8 +442,8 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   // (the builds that came later draw their chances from a run of their own, so the ones before them are built as they were)
   const more = rng(hash(place.id) * 6151 + turn * 7727), span = (lo: number, hi: number) => lo + (hi - lo) * more();
   // (and the ones that came after bodies were being kept, from another: see the end of the list)
-  const late = rng(hash(place.id) * 2713 + turn * 5381 + 29), lspan = (lo: number, hi: number) => lo + (hi - lo) * late(), newer = ruled ? 1 : turn >= LEANT ? 2 : turn >= NEWER ? 1 : 0;
-  const builds: Build[] = inner === 'strands' ? [
+  const late = rng(hash(place.id) * 2713 + turn * 5381 + 29), lspan = (lo: number, hi: number) => lo + (hi - lo) * late(), newer = back ? 0 : ruled ? 1 : turn >= LEANT ? 2 : turn >= NEWER ? 1 : 0;
+  const every: Build[] = inner === 'strands' ? [
     { weight: 1.3, says: '', loaded: '', form: {} },
     { weight: 0.5 + sea, id: 'dome', is: { flat: 0.4 }, says: 'a dome, its arms hanging from it as scallops', loaded: 'Sea about a place makes that likelier.', form: { taper: -within(0.3, 0.45) }, stretch: [1, within(1.6, 2), 1] },
     { weight: 0.7, id: 'clover', says: 'a clover of fat lobes', loaded: '', form: { lobes: 2 + Math.floor(rand() * 2), fold: within(0.58, 0.66) }, stretch: [1, within(1.15, 1.45), 1] },
@@ -448,6 +507,38 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     { weight: only('sails') * newer * (0.3 + 1.2 * windYear), id: 'crested', is: { fanned: 1, pearled: 0.7 }, part: 'whole', says: 'crested: two fans stand from a slim body, one to each side, and neither is quite the image of the other. A few rays leave the root of each and fork as they go, as the rays of a fin do, with lace between them whose holes are graded from pinholes by the root to windows at its edge. Pearls stand where the lace ends, and threads hang below the body, curled at their ends', loaded: 'A windy year makes that likelier.', form: { lobes: 0, fold: 0, open: 0, mirror: lspan(0.8, 0.95) }, stretch: [0.5, lspan(0.95, 1.1), 0.6], wall: { crests: 2, crest: lspan(1.1, 1.4), fingers: 7 + Math.floor(late() * 4), veil: lspan(0.45, 0.65), pearls: lspan(0.6, 0.85), strings: 4 + Math.floor(late() * 4), cells: 40 + Math.floor(late() * 12), ports: 0, spikes: 0, inner: 0, order: 0 } },
     { weight: only('sails') * newer * (0.3 + 1.2 * damp), id: 'sheeted', is: { sheeted: 1, horned: 1 }, part: 'whole', says: 'hung with sheets: a slender body with wide windows, horns at its ends, and four frames standing from it as the bones of a hand do, an upper pair and a lower. From the ends of the fingers of each frame a thin sheet of its own tissue is held out: pleated as a fan is, pierced in rows, beaded along its free edge, and drawn out at each rib into a curled thread', loaded: 'Damp air makes that likelier.', form: { lobes: 0, fold: 0, open: 0, twist: 0, dimple: -lspan(0.2, 0.4), mirror: lspan(0.82, 0.95) }, stretch: [0.42, lspan(0.95, 1.1), 0.45], wall: { cells: 26 + Math.floor(late() * 10), rib: lspan(0.028, 0.032), flat: 1.2, web: 0.6, veined: lspan(0.6, 0.8), ports: Math.min(inner === 'chambers' ? 9 : 0, 2 + Math.floor(late() * 2)), spikes: 0, horns: late() < 0.7 ? 4 : 2, pearls: lspan(0.5, 0.7), crests: 4, crest: lspan(0.9, 1.15), fingers: 5 + Math.floor(late() * 2), mesh: 3, curl: 0, sheet: 1, pore: 1, inner: 0, order: 0 }, sheets: { size: lspan(1.15, 1.6), pores: lspan(0.3, 0.9), rows: 3 + Math.floor(late() * 7), slack: lspan(1.14, 1.28), dark: late() < 0.35 } },
   ];
+  // --- the two kinds (a body numbered from `RETURNED` on). The five builds that came last are thrown for by no place
+  // any more, and are not offered to a maker. What was kept of them is two kinds of body, each the kind of one place
+  // and built after the one animal that place is known for (`Place.after`).
+  //   a medusa      after the jellyfish of a lake of sea water. A slender body that holds wide clear sheets of its own
+  //                 tissue out on frames, beaded in rows along their free edges, and trails tendrils in its water
+  //   a butterfly   after those that winter in one fir forest. Fans of bone lace stand from it in pairs, as wings do,
+  //                 their rays rolled at the ends; feelers stand from its head, and tails hang below it
+  // Every body of such a place is of its kind, and no body of any other place has wings of either sort. Chance says
+  // how many sheets or fans it has, how long, how open and how beaded: a run of its own. ---
+  const kdraw = rng(hash(place.id) * 9241 + turn * 3187 + 41), kspan = (lo: number, hi: number) => lo + (hi - lo) * kdraw(), kint = (lo: number, n: number) => lo + Math.floor(kdraw() * n);
+  const kin: Build | null = !back || !place.after || inner === 'none' || inner === 'ferro' ? null : place.after === 'medusa' ? (() => {
+    const frames = kdraw() < 0.3 ? 3 : 4;
+    return {
+      id: 'sheeted', weight: 1, is: { sheeted: 1 }, part: 'whole' as const, loaded: '',
+      says: `a medusa: a slender body with wide windows, and ${frames === 3 ? 'three' : 'four'} frames standing from it as the bones of a hand do. From the ends of the fingers of each frame a wide clear sheet of its own tissue is held out: pleated as a fan is, beaded in rows along its free edge, and drawn out at each rib into a curled thread`,
+      form: { lobes: 0, fold: 0, open: 0, twist: 0, dimple: -kspan(0.15, 0.35), mirror: kspan(0.82, 0.95) },
+      // (a mantle is drawn out and pressed already, by its own kind)
+      stretch: (inner === 'mantle' ? [0.7, kspan(0.64, 0.72), 0.95] : [0.44, kspan(0.95, 1.1), 0.47]) as [number, number, number],
+      wall: { cells: kint(26, 10), rib: kspan(0.026, 0.031), flat: 1.2, web: 0.6, veined: kspan(0.5, 0.75), ports: Math.min(inner === 'chambers' ? 9 : 0, kint(2, 2)), spikes: 0, pearls: kspan(0.45, 0.7), crests: frames, crest: kspan(0.85, 1.1), fingers: kint(5, 2), mesh: 3, curl: 0, sheet: 1, pore: 1, order: 0 },
+      sheets: { size: kspan(1.7, 2.3), pores: kspan(0.04, 0.28), rows: kint(7, 6), slack: kspan(1.2, 1.3), dark: false },
+    };
+  })() : (() => {
+    const fans = kdraw() < 0.65 ? 4 : 2;
+    return {
+      id: 'crested', weight: 1, is: { fanned: 1, pearled: 0.7, horned: 1 }, part: 'whole' as const, loaded: '',
+      says: `a butterfly: ${fans === 4 ? 'four fans stand from a slim body, an upper pair and a lower' : 'two fans stand from a slim body, one to each side'}, as wings do, and no one is quite the image of its fellow. A few rays leave the root of each and fork as they go, with lace between them whose holes are graded from pinholes by the root to windows at its edge, and the end of every ray is rolled. Pearls stand where the lace ends. Two feelers stand from its head, bowed as the arms of a lyre are, and tails hang below it, curled at their ends`,
+      form: { lobes: 0, fold: 0, open: 0, mirror: kspan(0.84, 0.96) },
+      stretch: [0.5, kspan(0.95, 1.1), 0.6] as [number, number, number],
+      wall: { crests: fans, crest: kspan(1.25, 1.6), fingers: kint(8, 4), curl: kspan(0.55, 0.95), veil: kspan(0.45, 0.65), pearls: kspan(0.6, 0.85), strings: kint(2, 3), horns: 2, horn: kspan(0.8, 1.1), cells: kint(40, 12), ports: 0, spikes: 0, inner: 0, order: 0 },
+    };
+  })();
+  const builds = back ? every.filter((b) => !LATER.includes(b.id ?? '')) : every;
   // The build is thrown for by the place alone. Nothing a maker pushes moves the throw: a push is an amount, laid over
   // the body afterwards (see "by hand", below), so the body under a slider is the same body all the way along it.
   // A maker may name its shape, its wall, or both, outright: so a shell may be plated, or a star slatted, two kinds in
@@ -457,6 +548,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   const net: Build = { id: 'net', weight: 0, says: '', loaded: '', form: {} };
   const thrown: Build = (() => {
     if (!free) return builds[0];
+    if (kin) return kin;
     let at = rand() * builds.reduce((sum, b) => sum + b.weight, 0);
     for (const b of builds) { at -= b.weight; if (at <= 0) return b; }
     return builds[0];
@@ -530,23 +622,37 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   // (A maker may give any body either: `Hand.palette`. Nothing of its skeleton turns on which.)
   const softOdds = clamp((inner === 'mantle' ? 0.65 : inner === 'core' ? 0.45 : inner === 'chambers' ? 0.35 : 0.25) + 0.3 * sea, 0.15, 0.85);
   const ownSoft = ruled && pd.palette < softOdds;
-  const softly = hand?.palette === 'soft' || (ownSoft && hand?.palette !== 'deep');
+  // A body numbered from `RETURNED` on wears one of several palettes (see `PALETTES` in colour.ts). Which one is thrown
+  // for by the weights its place gives (`paletteOdds`): so most bodies of a forest are in the colours of earth and
+  // flesh, most of a cold place in those of cold water, most of a tropical shore in those of a reef, and the colours
+  // the first bodies had are thrown for everywhere. A maker may name one for any body.
+  // (a ferrofluid is black whatever is asked, and a body with no life has nothing to colour: both keep the first colours)
+  const coloured = inner !== 'ferro' && inner !== 'none';
+  const odds_ = back && coloured ? paletteOdds(place, inner) : [];
+  const ownPal: PaletteId = (() => { let at = rd.palette; for (const o of odds_) { at -= o.share; if (at <= 0) return o.id; } return odds_[0]?.id ?? 'first'; })();
+  const named_ = hand?.palette, handPal: PaletteId | null = !named_ || !coloured ? null : named_ === 'soft' ? 'pastel' : named_ === 'deep' ? 'first' : PALETTE_IDS.includes(named_) ? named_ : null;
+  const pal: Palette | null = back ? PALETTES[handPal ?? ownPal] : null;
+  const softly = pal ? pal.soft : hand?.palette === 'soft' || (ownSoft && hand?.palette !== 'deep');
   const dampYear = clamp((c.humidity - 20) / 72);
-  const sideOf = (method: boolean) => method && dampYear + 0.14 * (pd.side - 0.5) > 0.5;
+  const sideOf = (method: boolean) => method && dampYear + 0.14 * ((back ? rd.side : pd.side) - 0.5) > 0.5;
   const wetSide = sideOf(softly), nearSides = softly && Math.abs(dampYear - 0.5) < 0.07;
   const wheelOf = (method: boolean, wet: boolean) => (t: number) => (!method ? 250 + 165 * t : wet ? 250 - 165 * t : 250 + 85 * t);
-  const wheel = wheelOf(softly, wetSide);
+  // (a reef's body is in two opposed colours, a cool one and a warm: chance says which of the two is its own)
+  const wheelIn = (q: Palette) => (t: number) => q.wheel(t, sideOf(true)) + (q.id === 'reef' && rd.flip < 0.4 ? 180 : 0);
+  const wheel = pal ? wheelIn(pal) : wheelOf(softly, wetSide);
   // (Chance turns a body's colour a little, its own way. It never turns a soft body's into the colours of flesh: the
   // nearer its month has put it to them, at either end of its wheel, the less room it has to turn that way.)
   const turnOf = (method: boolean, base: number) => (!method ? turned : turned * Math.min(1, Math.max(0, turned < 0 ? base - GOLD : ORCHID - base) / 22));
   const hueOf = (method: boolean, wet: boolean) => { const base = wheelOf(method, wet)(at('hue') ?? warm); return (base + turnOf(method, base) + 360) % 360; };
-  const turnedBy = Math.round(turnOf(softly, wheel(at('hue') ?? warm)));
-  const hue = byHue ? ((hand!.hue! % 360) + 360) % 360 : hueOf(softly, wetSide);
+  /** the hue a body numbered from `RETURNED` on has in a palette (only a pastel is kept out of the colours of flesh) */
+  const hueIn = (q: Palette) => { const base = wheelIn(q)(at('hue') ?? warm); return (((base + turnOf(q.id === 'pastel', ((base % 360) + 360) % 360)) % 360) + 360) % 360; };
+  const turnedBy = Math.round(pal ? turnOf(pal.id === 'pastel', ((wheel(at('hue') ?? warm) % 360) + 360) % 360) : turnOf(softly, wheel(at('hue') ?? warm)));
+  const hue = byHue ? ((hand!.hue! % 360) + 360) % 360 : pal ? hueIn(pal) : hueOf(softly, wetSide);
   // (its bone takes its tint by the hue its number alone gives: a maker's choice of soft or deep recolours no skeleton)
-  const boneBy = byHue || softly === ownSoft ? hue : hueOf(ownSoft, sideOf(ownSoft));
+  const boneBy = pal ? (byHue || !handPal ? hue : hueIn(PALETTES[ownPal])) : byHue || softly === ownSoft ? hue : hueOf(ownSoft, sideOf(ownSoft));
   reasons.push({
     span: recent, measure: 'Mean temperature', figure: `${tempMonth.toFixed(1)} °C`,
-    gives: byHue ? `Its month would have made it ${hueName((wheel(warm) + 360) % 360)}. Its hue was set by hand (see below).` : !own_('hue') ? `Its month would have made it ${hueName((wheel(warm) + 360) % 360)}. It is ${hueName(hue)}.${elsewhere('Its hue was')}` : `Its hue: ${hueName(hue)}, ${Math.round(hue)}° round the wheel${!softly ? ' that runs from blue in the cold through violet and rose to amber in the heat.' : `. Cold is blue for every body. From there a place of damp air warms through the colours of the sea and the leaf, teal and green to gold; a place of dry air through the colours of dusk, violet to magenta, and stops there short of red. ${wetSide ? 'Its air is damp' : 'Its air is dry'} (${c.humidity.toFixed(0)}% humid over its year)${nearSides ? ', though only just: bodies from here fall on either side, and this one fell on this' : ''}.`}${turnedBy ? ` (${Math.abs(turnedBy)}° of that is this body's own, by chance.)` : ''}${live && Math.abs(tempMonth - c.temperature) > 4 ? ` The year's mean is ${c.temperature.toFixed(1)} °C: in another season it is another colour.` : ''}`,
+    gives: byHue ? `Its month would have made it ${hueName((wheel(warm) + 360) % 360)}. Its hue was set by hand (see below).` : !own_('hue') ? `Its month would have made it ${hueName((wheel(warm) + 360) % 360)}. It is ${hueName(hue)}.${elsewhere('Its hue was')}` : `Its hue: ${hueName(hue)}, ${Math.round(hue)}° round the wheel${pal ? `, where the warmth of its month puts it in its palette (${pal.name}).` : !softly ? ' that runs from blue in the cold through violet and rose to amber in the heat.' : `. Cold is blue for every body. From there a place of damp air warms through the colours of the sea and the leaf, teal and green to gold; a place of dry air through the colours of dusk, violet to magenta, and stops there short of red. ${wetSide ? 'Its air is damp' : 'Its air is dry'} (${c.humidity.toFixed(0)}% humid over its year)${nearSides ? ', though only just: bodies from here fall on either side, and this one fell on this' : ''}.`}${turnedBy ? ` (${Math.abs(turnedBy)}° of that is this body's own, by chance.)` : ''}${live && Math.abs(tempMonth - c.temperature) > 4 ? ` The year's mean is ${c.temperature.toFixed(1)} °C: in another season it is another colour.` : ''}`,
   });
 
   if (byHue) reasons.push({ span: 'By hand', measure: 'Its hue', figure: `${Math.round(hue)}°`, gives: `${hueName(hue)[0].toUpperCase()}${hueName(hue).slice(1)}, by hand. Its other colours are found from this one, as they always are.` });
@@ -566,12 +672,17 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   // a reef, where the things that live there are of every colour.
   const gentle = softly && inner !== 'ferro' && inner !== 'none';
   const alive = Math.max(L?.green ?? 0, 0.75 * sea);
-  const apart = gentle ? clamp((alive - 0.2) / 0.5 + 0.6 * (pd.two - 0.5)) : 0;
-  const s = gentle ? pastel(hue, strength, apart) : scheme(hue, strength);
+  const apart = gentle ? clamp((alive - 0.2) / 0.5 + 0.6 * ((back ? rd.two : pd.two) - 0.5)) : 0;
+  const s = pal ? (coloured ? pal.scheme(hue, strength, apart) : scheme(hue, strength)) : gentle ? pastel(hue, strength, apart) : scheme(hue, strength);
   reasons.push({ span: days, measure: 'Mean humidity', figure: `${humid.toFixed(0)}%`, gives: !own_('depth') ? `${damp > 0.6 ? 'Damp air' : damp > 0.3 ? 'Middling air' : 'Dry air'}.${elsewhere('The depth of its colours was')}` : damp > 0.6 ? 'Damp air. Its colours are saturated.' : damp > 0.3 ? 'Middling air. Its colours are neither dusty nor full.' : 'Dry air. Its colours are dusty.' });
 
-  if (hand?.palette && inner !== 'ferro' && inner !== 'none') reasons.push({ span: 'By hand', measure: 'Its colours', figure: hand.palette, gives: hand.palette === 'soft' ? 'Soft, by hand: the light colours of a thing that lives in water, on the side of the wheel the air of its place puts it.' : 'Deep, by hand: the saturated colours the first bodies had.' });
-  if (gentle) {
+  if (pal && coloured) {
+    const list = odds_.map((o) => `${o.name.toLowerCase()} ${(o.share * 100).toFixed(0)}%`).join(', '), mine = odds_.find((o) => o.id === ownPal);
+    if (handPal) reasons.push({ span: 'By hand', measure: 'Its palette', figure: pal.name, gives: `${pal.says} Named by hand. Its place would have given it ${PALETTES[ownPal].name.toLowerCase()} (of the bodies made here: ${list}).` });
+    else reasons.push({ span: 'By chance', measure: 'Its palette', figure: pal.name, gives: `${pal.says} A body wears one of several sets of colours, and its place says how likely each is. Of the bodies made here: ${list}. ${mine && mine.id !== 'first' ? `${mine.why} ` : ''}This one fell to ${pal.name.toLowerCase()}.` });
+  }
+  if (!pal && hand?.palette && inner !== 'ferro' && inner !== 'none') reasons.push({ span: 'By hand', measure: 'Its colours', figure: hand.palette, gives: hand.palette === 'soft' ? 'Soft, by hand: the light colours of a thing that lives in water, on the side of the wheel the air of its place puts it.' : 'Deep, by hand: the saturated colours the first bodies had.' });
+  if (gentle && (!pal || pal.id === 'pastel')) {
     // (the other colour it wears: a mantle's is the band toward its lip, any other body's its second colour)
     const other = hueName(inner === 'mantle' ? toLch(parseInt(s.tints[3].slice(1), 16))[2] : hue + 38 + 130 * apart), own = hueName(hue);
     reasons.push({ span: 'Its ground', measure: 'Greenness of its ground, and the sea about it', figure: `${(L?.green ?? 0).toFixed(2)}, ${(sea * 100).toFixed(0)}%`, gives: `The more life about a place, the more unlike the colours its bodies wear. ${apart > 0.66 ? `${sea > 0.3 && 0.75 * sea > (L?.green ?? 0) ? 'The sea is about this one' : 'Its ground is green the year round'}: its colours stand across the wheel from one another, ${own} and ${other}.` : apart > 0.25 ? `Its ground is green for part of the year: its colours stand well apart on the wheel, ${own} and ${other}.` : `Its ground is bare: its colours are close neighbours${other !== own ? `, ${own} and ${other}` : `, all of them ${own}`}.`} They are kept light, as the colours of things that live in water are, so that they sit on white bone. Rose, coral and amber are the colours of flesh: it has them only in what is small on it or very pale, and its darker colours are taken the other way round the wheel.` });
@@ -722,7 +833,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   const born = (held: string): Mark => ({ span: days, measure: live ? 'Mean wind, as it was made' : 'Mean wind of its year', figure: `${wind.toFixed(1)} km/h`, gives: `Of the bodies a place makes with chambers, a mantle or a core, one in ten is made winged, as an aphid colony, most of whose young are wingless, bears some with wings; and three in ten in a spell of wind a sail could use (${SAIL} km/h over two days), for wings are for leaving on the wind. This is one of them${wind >= SAIL ? ', made in such a spell' : wind > SAIL - 4 ? ', made in wind near that' : ''}: ${held}. It has two, the fewest a body holds out, and they are shorter than the sails of a windswept shore's body. This hour's wind moves them.` });
   type Hung = NonNullable<Build['sheets']> & { count: number };
   let leant: { sheets: Hung | null; framed: boolean; stood: boolean; horned: boolean } | null = null;
-  if (turn >= LEANT && !LATER.includes(build.id ?? '')) {
+  if (turn >= LEANT && !back && !LATER.includes(build.id ?? '')) {
     const ldraw = rng(hash(place.id) * 4517 + turn * 6841 + 53), lot = (lo: number, hi: number) => lo + (hi - lo) * ldraw(), chance = (p: number) => ldraw() < p;
     const d = {
       veined: chance(0.7), veinedBy: lot(0.5, 0.95), pearls: chance(0.5), pearlsBy: lot(0.4, 0.85), veil: chance(0.4), veilBy: lot(0.25, 0.55), pore: lot(0.4, 0.7), mirror: chance(0.6), mirrorBy: lot(0.6, 0.9),
@@ -1170,7 +1281,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   // is (a lee shore, a fjord), the tide there; and where that is not read either, the wind over its water, which is
   // what raises a sea. (Made from its year alone, with no weather read, it is the swell. And a body made before the
   // method goes by the swell wherever it is from, as it always did.)
-  const seaBy: By = !ruled || !w || w.waves === undefined || typeof w.waves === 'number' ? 'swell' : typeof w.seaTrend === 'number' ? 'tide' : 'wind';
+  const seaBy: By = !(ruled || kin) || !w || w.waves === undefined || typeof w.waves === 'number' ? 'swell' : typeof w.seaTrend === 'number' ? 'tide' : 'wind';
   // a body with the sea about it carries polyps on its ribs, which open with the swell; and its stores go by the tide
   if (sea > 0.15) {
     elements.push({ kind: 'cilia', on: 'shell', colour: s.second, tip: s.pale, count: Math.round(120 + 220 * sea), size: 0.11, thick: 0.06, by: seaBy });
@@ -1244,7 +1355,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   // And one by a river, with no sea about it, may trail a few in the river (see `sign.river`): fewer than a shore's and
   // shorter, more of them for a greater river; and how far out they are, and how wide they sway, is how the river stands
   // between its least and its most of the last thirty days. They are never drawn in further than half their length.
-  const trails = !!sign?.arms, wades = !trails && !!sign?.river;
+  const trails = !!sign?.arms || (!!kin && place.after === 'medusa'), wades = !trails && !!sign?.river;
   const armsGiven = trails ? Math.max(3, Math.round(4 + 8 * sea + 3 * (pd.arms - 0.5))) : wades ? Math.max(2, Math.round(2 + 1.5 * clamp(Math.log10(flow! / RIVER) / 2) + 2.4 * pd.rivers)) : 0;
   const armKind: ArmKind = hand?.arm ?? (trails || wades ? (rugged > 0.4 ? 'tentacle' : 'tendril') : ARM_OF[inner]);
   /** its river and its week, as figures; and how many bodies in ten trail arms in a river in a week like this one */
@@ -1292,7 +1403,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
       // (A core lies deep inside its skeleton. On a body made by the method its arms are rooted where they look out through
       // the most open cells, and are as long as this from the first bone they pass: see `Element.past`. One made before
       // it keeps its arms as they were, their length counted from the core.)
-      elements.push({ kind: 'arms', arm: armKind, on: inner === 'chambers' ? 'crowns' : inner === 'strands' ? 'nodes' : inner === 'mantle' ? 'edge' : 'core', colour, tip, count: armsNow, size: length, thick: girth, least: trails ? 0.6 : wades ? 0.5 : 0.35, by, ...(ruled && inner === 'core' ? { past: true } : {}) });
+      elements.push({ kind: 'arms', arm: armKind, on: inner === 'chambers' ? 'crowns' : inner === 'strands' ? 'nodes' : inner === 'mantle' ? 'edge' : 'core', colour, tip, count: armsNow, size: length, thick: girth, least: trails ? 0.6 : wades ? 0.5 : 0.35, by, ...((ruled || back) && inner === 'core' ? { past: true } : {}) });
       grows.push({ by, what: trails ? `Its ${armName} reach further out through its skeleton, and sway wider` : wades ? `Its ${armName} reach further out into the river, and sway wider` : `Its ${armName} reach out through its skeleton` });
       if (wades) reasons.push({ span: recent, measure: 'The river nearest it, and the rain of its week', figure: riverSays, gives: `A river runs by it, and not a brook: the line is ${RIVER} m³/s, as a mean over the last thirty days. A body by a river, with no sea about it, may trail arms in the river, and the wetter its week the likelier: one in ten in a dry week, seven in ten in a soaking one, and ${riverTen} in ten in a week like this. This is one of them: ${armsGiven} ${armName}, ${armKind === 'tendril' ? 'long and fine, and lit along their length' : armKind === 'tentacle' ? 'muscle, curled at their ends, with two rows of cups' : 'fingers that end in a knob'}${hand?.arm ? ' (their kind was named by hand)' : rugged > 0.4 ? `. Its ground is steep (${n0(L!.relief)} m of rise and fall), and it has to hold on in the current: so they are tentacles and not tendrils` : ''}. Fewer than a shore's body trails, and shorter; the greater the river, the more. How the river stands between its least and its most of the month says how far out they are and how wide they sway: about half out at its lowest, all the way at its highest.${atLine(flow!, RIVER, 1.5) ? ' Its river stands close to the line for this: bodies from here fall on either side of it.' : ''}` });
       if (trails) reasons.push({ span: 'Its ground', measure: 'Sea about it, for its arms', figure: pct(sea), gives: `Sea about it. It trails ${armsGiven} ${ARMS[armKind].name.toLowerCase()} in its sea, as a jelly does: ${armKind === 'tendril' ? 'long and fine, and lit along their length' : armKind === 'tentacle' ? 'muscle, curled at their ends, with two rows of cups' : 'fingers that end in a knob'}${hand?.arm ? ' (their kind was named by hand)' : rugged > 0.4 ? `. Its ground is steep (${n0(L!.relief)} m of rise and fall), and it has to hold on: so they are tentacles and not tendrils` : ''}. The more sea about a place, the more of them. ${by === 'swell' ? 'This hour’s swell says how far out they are and how wide they sway: about two thirds out in a flat sea, all the way in waves of 4 m' : by === 'tide' ? 'No wave height is read off its shore, so the tide there says how far out they are and how wide they sway: all the way while the sea comes in fast, about two thirds out while it goes out fast' : 'Neither waves nor tide are read off its shore, so the wind over its water, which is what raises a sea, says how far out they are and how wide they sway: about two thirds out in still air, all the way in a wind of 40 km/h'}. Only a body from a shore has them.${atLine(sea, 0.15, 0.04) ? ' Its place stands close to the line for this: bodies from here fall on either side of it.' : ''}` });
@@ -1354,13 +1465,51 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   // added to it, and no chance is drawn for them: so everything else on the body is as it was without them. A film is
   // the pale of the colour across the wheel from its life, washed nearly to grey; its edge and its pearls are near white;
   // and on inked bone its beads are black glass, as the beads of that bone are ---
+  // (a medusa's are held out in its water: its swell moves them, or its tide, and no wind reaches them)
+  const afloat = !!kin && build === kin && place.after === 'medusa';
+  // --- by hand: its wings. Shorter or longer; and fewer or more spikes to each (veins, on a sail). Neither touches the
+  // other, nor anything else on the body. How its sheets move is told to them, and changes nothing about how they are made ---
+  const asks = hand?.wings ?? {}, longer = clamp(asks.long ?? 0, -1, 1), rayAsk = clamp(asks.rays ?? 0, -1, 1), drawn = Math.pow(2, longer * (longer < 0 ? 1.1 : 0.7)), sheeted = !!hung && inner !== 'none', framed = sheeted && !!(build.wall?.crests || leant?.framed);
+  let wings: Creature['wings'], rayed = 1;
+  if (recipe.wings) {
+    const given = recipe.veins ?? 5, now = clamp(Math.round(given * Math.pow(2, 0.8 * rayAsk)), 3, 9);
+    if (longer) recipe.span = (recipe.span ?? 1.5) * drawn;
+    if (now !== given) recipe.veins = now;
+    wings = { kind: 'sails', soft: false, hung: false, count: recipe.wings, given, now };
+  }
+  if (recipe.crests) {
+    // (the frames a sheet is hung on are not made longer with it: they keep to the body, and the sheet goes on from them)
+    const given = recipe.fingers ?? 9, now = clamp(Math.round(given * Math.pow(2, 0.9 * rayAsk)), 3, framed ? 11 : 18);
+    if (longer && !framed) recipe.crest = (recipe.crest ?? 1) * drawn;
+    if (now !== given) { recipe.fingers = now; rayed = now / given; }
+    wings = { kind: 'fans', soft: false, hung: framed, count: recipe.crests, given, now };
+  }
+  if (sheeted && hung) {
+    if (longer) hung = { ...hung, size: hung.size * drawn };
+    if (!framed) rayed = Math.pow(2, 0.9 * rayAsk);
+    wings = { kind: 'sheets', soft: true, hung: framed, count: hung.count, given: framed ? wings!.given : 4, now: framed ? wings!.now : clamp(Math.round(4 * rayed), 3, 9), ripplesBy: afloat ? (seaBy === 'wind' ? 'swell' : seaBy) : 'wind' };
+  }
+  // (what of their movement was asked, with whatever was put back as it was left out)
+  const moves = (() => { const out: Moves<By> = {}; for (const { key } of MOVES) { const m = asks.moves?.[key], much = clamp(m?.much ?? 0, -1, 1); if (m && (Math.abs(much) > 0.02 || m.by)) out[key] = { ...(Math.abs(much) > 0.02 ? { much } : {}), ...(m.by ? { by: m.by } : {}) }; } return wings?.soft && Object.keys(out).length ? out : null; })();
+  if (wings && (longer || rayAsk || moves)) {
+    const told = [...(longer ? [`length ${longer > 0 ? '+' : '−'}${Math.abs(longer).toFixed(2)}`] : []), ...(wings.now !== wings.given ? [`${wings.now} ${wings.kind === 'sails' ? 'veins' : 'spikes'} to each, from ${wings.given}`] : []),
+      ...(moves ? MOVES.filter((m) => moves[m.key]).map((m) => { const x = moves[m.key]!; return `${m.name.toLowerCase()}${x.much ? ` ${x.much > 0 ? '+' : '−'}${Math.abs(x.much).toFixed(2)}` : ''}${x.by ? ` ← ${x.by === 'always' ? 'steady' : GROWS_BY.find((b) => b.id === x.by)!.name.toLowerCase()}` : ''}`; }) : [])];
+    if (told.length) reasons.push({ span: 'By hand', measure: 'Its wings', figure: told.join('; '), gives: `${wings.kind === 'sheets' ? 'Its sheets were' : wings.kind === 'fans' ? 'Its fans were' : 'Its sails were'} changed by hand${moves ? ', and so was how they move' : ''}. Nothing else about the body turns on it.` });
+    for (const m of MOVES) { const by = moves?.[m.key]?.by; if (by && by !== 'always') { const g = grows.find((x) => x.by === by), what = m.key === 'pace' ? 'Its sheets move quicker' : m.key === 'sway' ? 'Its sheets fold further over' : 'Ripples run deeper along its sheets'; if (g) g.what += `. ${what}`; else grows.push({ by, what }); } }
+  }
   if (hung && inner !== 'none') {
     // (hung from the rims of its fans or frames where its build has them, and any more than those let out through its
     // wall; on a net all of them are let out through the wall, whatever fans are stood on it by hand: so the one weight
     // never moves what the other made)
-    elements.push({ kind: 'membranes', on: build.wall?.crests || leant?.framed ? 'edge' : 'wall', colour: css(lch(0.76, 0.025 + 0.04 * clamp(strength), hue + 172)), tip: css(lch(0.95, 0.012, hue + 62)), count: hung.count, size: hung.size, slack: hung.slack, pores: hung.pores, rows: hung.rows, ...(hung.dark || made?.bone === 'ink' ? { band: '#15161b' } : {}) });
+    elements.push({ kind: 'membranes', on: build.wall?.crests || leant?.framed ? 'edge' : 'wall', colour: css(lch(0.76, 0.025 + 0.04 * clamp(strength), hue + 172)), tip: css(lch(0.95, 0.012, hue + 62)), count: hung.count, size: hung.size, slack: hung.slack, pores: hung.pores, rows: hung.rows, ...(hung.dark || made?.bone === 'ink' ? { band: '#15161b' } : {}), ...(afloat ? { by: seaBy === 'wind' ? 'swell' as By : seaBy, least: SHEETS_OUT } : {}), ...(rayed !== 1 ? { rays: rayed } : {}), ...(moves ? { moves } : {}) });
     const told = grows.find((g) => g.by === 'damp'), what = 'Its sheets hold a fold longer before they let it go';
     if (told) told.what += `. ${what}`; else grows.push({ by: 'damp', what });
+    // (unless a maker gave their ripples another reading, or took them away)
+    if (afloat && !moves?.ripple?.by && (moves?.ripple?.much ?? 0) > -0.98) {
+      const by: By = seaBy === 'wind' ? 'swell' : seaBy, sea_ = grows.find((g) => g.by === by), ripples = 'Slow ripples run out along its sheets';
+      if (sea_) sea_.what += `. ${ripples}`; else grows.push({ by, what: ripples });
+      reasons.push({ span: 'This hour', measure: by === 'tide' ? 'The tide at its place' : 'The swell at its place', figure: w && typeof (by === 'tide' ? w.seaTrend : w.waves) === 'number' ? (by === 'tide' ? `${Math.abs(w.seaTrend!).toFixed(2)} m/h` : `${w.waves!.toFixed(1)} m`) : 'not read', gives: 'Its sheets are held out in water, and not in air. They are moved by its sea: slow ripples run out along them, deeper the more the water is moving. No wind reaches them, and they are not carried to one side.' });
+    }
     reasons.push({ span: days, measure: 'Mean humidity', figure: `${humid.toFixed(0)}%`, gives: 'At each beat a fold is sent out along its sheets, from where they are held to their free edge. Damp air holds a sheet curled, and dry air lets it go.' });
   }
   // its hairs: beaded where the sea is about it, banded where the year swings hard, ringed where it is wet most days
@@ -1388,6 +1537,8 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     // (and where none of these holds, it is what grows on open ground)
     if (skins.length === 0) skins.push({ skin: 'cells', span: 'Its ground', measure: 'Under grass and scrub', figure: `${L?.growth ?? 0}%`, gives: 'Open ground under grass and scrub, with none of what marks other places: no sea, no closed forest, no steep or bare ground, no rain most weeks. Its tissue is packed cells, each with its nucleus, as a blade of grass is.' });
   }
+  // (a palette of clear colours: where its place gives it no tissue of its own, or half the time where it does, its tissue is clear jelly)
+  if (pal?.clear && coloured && !skins.some((k) => k.skin === 'jelly') && (skins.length === 0 || rd.clear < 0.5)) skins.unshift({ skin: 'jelly', span: 'By chance', measure: 'Its palette, for its tissue', figure: pal.name, gives: 'The colours of this palette are clear ones. Its tissue is clear jelly, with specks adrift in it.' });
   const dressed = inner === 'ferro' || skins.length === 0 ? null : !ruled || skins.length === 1 || pd.skin < 0.6 ? skins[0] : skins[1 + Math.min(skins.length - 2, Math.floor(pd.skinOther * (skins.length - 1)))];
   const skin: Look['skin'] = dressed?.skin;
   if (dressed) reasons.push({ span: dressed.span, measure: dressed.measure, figure: dressed.figure, gives: dressed === skins[0] ? dressed.gives : `${dressed.gives} More than one kind of tissue holds for its place: this body, by chance, has this one.` });
@@ -1482,7 +1633,9 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   return {
     recipe, inner, look, scale, life, live, reasons, grows, build: build.id ?? '', says: build.says, ...(build.cross ? { cross: build.cross } : {}),
     thrown: thrown.id ?? 'plain', shapes: ids(false), walls: ids(true), deaf, ...(unfit ? { unfit } : {}), reach: reaching, arm: armKind, ...(trails ? { armsIn: 'sea' as const } : wades ? { armsIn: 'river' as const } : {}),
-    drives, growths: grown,
+    drives, growths: grown, ...(wings ? { wings } : {}),
+    ...(pal && coloured ? { palette: { id: pal.id, name: pal.name, says: pal.says, hand: !!handPal, own: ownPal, odds: odds_ } } : {}),
+    ...(kin && build === kin ? { after: place.after } : {}),
   };
 }
 

@@ -7,12 +7,13 @@
 // (see signals/bind.ts), and what really led up to now can be played back quickly.
 
 import * as THREE from 'three';
-import { createStage, growBody, type Body, type Inner, type Levels, type Look, type Stage } from '../stage/stage';
+import { createStage, growBody, type Body, type By, type Inner, type Levels, type Look, type Stage } from '../stage/stage';
 import { growSolidAside, type Print } from '../body/grow';
-import { creature, hueName, levelsAt, PLACED, type Creature, type Place, type Weather } from '../model/creature';
-import { plain, whole, ARM_OF, ARMS, GROWS, SHAPES, WALLS, type Bind, type Design, type Grow, type Growth, type Nudge, type Push, type Surface } from '../model/design';
+import { creature, hueName, levelsAt, RETURNED, type Creature, type Place, type Weather } from '../model/creature';
+import { plain, whole, ARM_OF, ARMS, GROWS, MOVES, SHAPES, WALLS, type Bind, type Design, type Grow, type Growth, type Nudge, type Push, type Surface } from '../model/design';
 import { ATTRS, CLOCKS, GROWS_BY, GROWTHS, LAYERS, SOURCES, handFor, movedTo, source, stands as standsAt, usual, type Attr, type AttrId, type GrowthKey, type GrowthKind } from '../model/layers';
 import type { ArmKind } from '../body/arms';
+import type { Move, MoveKey } from '../body/membranes';
 import { FINISHES } from '../body/bone';
 import { toLch } from '../body/colour';
 import type { Recipe } from '../body/shell';
@@ -41,10 +42,12 @@ const all = <T extends HTMLElement = HTMLElement>(q: string, root: ParentNode = 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const list = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
-// (a new body is numbered from `PLACED` on, so that it is made by the method: what it holds out, its colours and what
-// its tissue is made of are each given by a reading of its place. See creature.ts. A body kept before has a lower
-// number, and is the body it was)
-const fresh = () => PLACED + Math.floor(Math.random() * 30000000);
+// (a new body is numbered from `RETURNED` on: it is thrown for among the first builds, wears a palette its place
+// weights, and has wings only where its place is known for a winged animal. See creature.ts. A body kept before has a
+// lower number, and is the body it was)
+const fresh = () => RETURNED + Math.floor(Math.random() * 300000000);
+/** The six weights that came with the later builds, and the kind of body each is still offered for: both have pearls, and a butterfly its feelers. (How long a medusa's sheets are, or a butterfly's fans, is under Wings: `Wings.long`.) */
+const LATER: Partial<Record<keyof Push, ('medusa' | 'butterfly')[]>> = { veined: [], veiled: [], pearled: ['medusa', 'butterfly'], fanned: [], horned: ['butterfly'], sheeted: [] };
 const query = new URLSearchParams(location.search);
 const host = $('stage');
 
@@ -589,6 +592,56 @@ function paintLayers() {
   }
 }
 
+// --- its wings: length and spikes, which are grown; and how its sheets move, which the living animal takes up at once ---
+const MANY = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+/** ask something of one part of its sheets' movement; what is asked of it is dropped again when nothing is left of the asking */
+function askMove(key: MoveKey, patch: Move<By>) {
+  const m: Move<By> = { ...(design.wings.moves?.[key] ?? {}), ...patch }, rest = { ...design.wings.moves };
+  if (!m.much) delete m.much; if (!m.by) delete m.by;
+  delete rest[key];
+  const moves = Object.keys(m).length ? { ...rest, [key]: m } : rest, { moves: _, ...others } = design.wings;
+  design.wings = Object.keys(moves).length ? { ...others, moves } : others;
+  body?.movesAs(design.wings.moves ?? {});
+}
+/** The body is what it was, and moves another way: what is kept of it is written again, and nothing of it is grown again. */
+function restyle() {
+  if (design.frozen || !shown) return;
+  made = creature(placeOf(design.place), design.turn, weather, design);
+  shown = { ...shown, look: made.look };
+  life = lifeFor(); write(); touch(); paint();
+}
+function paintWings() {
+  const at = placeOf(design.place), w = design.frozen ? undefined : made?.wings, open = document.querySelector<HTMLElement>('#t-wings')!;
+  open.hidden = !w;
+  if (!w) { if (open.getAttribute('aria-selected') === 'true') tab('skeleton'); return; }
+  const n = MANY[w.count] ?? String(w.count), sail = w.kind === 'sails';
+  $('wingname').textContent = w.kind === 'sheets' ? 'Its sheets' : sail ? 'Its sails' : 'Its wings';
+  $('wingsays').textContent = w.kind === 'sheets' ? `${cap(n)} ${w.count === 1 ? 'sheet' : 'sheets'} of its own soft tissue, ${w.hung ? 'each hung from a frame of bone' : 'let out through its skeleton'}.`
+    : sail ? `${cap(n)} ${w.count === 1 ? 'sail' : 'sails'} of bone, veined as an insect’s wings are.` : `${cap(n)} ${w.count === 1 ? 'fan' : 'fans'} of bone, each of rays that fork as they go.`;
+  $('raysname').textContent = sail ? 'Veins' : 'Spikes';
+  $('raysays').textContent = w.kind === 'sheets' ? (w.hung ? 'The points each sheet is drawn out to. There is one to each finger of its frame, so more of them are more fingers of bone.' : 'The points each sheet is drawn out to.') : sail ? 'How many veins run the length of each sail.' : 'The rays each fan is made of, each drawn out to a point. The narrower wing of a pair has fewer.';
+  const long = design.wings.long ?? 0, rays = design.wings.rays ?? 0;
+  const show = (el: HTMLInputElement, v: number, out: Element, text: string) => { el.value = String(v); el.style.setProperty('--lo', `${50 + Math.min(0, v) * 50}%`); el.style.setProperty('--hi', `${50 + Math.max(0, v) * 50}%`); out.textContent = text; out.classList.toggle('on', Math.abs(v) >= 0.03); };
+  show(document.querySelector<HTMLInputElement>('[data-wing="long"]')!, long, document.querySelector('[data-out="wing-long"]')!, Math.abs(long) < 0.03 ? 'as given' : `${long < 0 ? 'shorter' : 'longer'} · ${Math.abs(long).toFixed(2)}`);
+  show(document.querySelector<HTMLInputElement>('[data-wing="rays"]')!, rays, document.querySelector('[data-out="wing-rays"]')!, w.now === w.given ? (w.kind === 'sheets' && !w.hung ? 'as given' : `${w.now} to each`) : `${w.now} to each, from ${w.given}`);
+  $('wingmoves').hidden = !w.soft;
+  $('wingbone').hidden = w.soft;
+  $('wingbone').textContent = w.soft ? '' : `These ${sail ? 'sails' : 'wings'} are bone, part of the skeleton that is printed, and bone does not move. Speed, size of movement and ripples are for wings of soft tissue, like a medusa’s sheets.`;
+  for (const m of MOVES) {
+    const ask = design.wings.moves?.[m.key] ?? {}, much = ask.much ?? 0, by = ask.by, pick = document.querySelector<HTMLSelectElement>(`[data-moveby="${m.key}"]`)!;
+    show(document.querySelector<HTMLInputElement>(`[data-move="${m.key}"]`)!, much, document.querySelector(`[data-out="move-${m.key}"]`)!, Math.abs(much) < 0.03 ? 'as given' : m.key !== 'pace' && much <= -0.99 ? 'none' : `${(much < 0 ? { pace: 'slower', sway: 'smaller', ripple: 'shallower' } : { pace: 'quicker', sway: 'larger', ripple: 'deeper' })[m.key]} · ${Math.abs(much).toFixed(2)}`);
+    // (what it goes by of itself: its folds by its heart, and its ripples by the wind, or by its sea where it is held out in water)
+    const own = m.key === 'ripple' && w.ripplesBy ? GROWS_BY.find((b) => b.id === w.ripplesBy)!.the : m.own;
+    pick.options[0].textContent = `As it is · ${own}`;
+    for (const o of pick.options) { const b = GROWS_BY.find((x) => x.id === o.value); if (!b) continue; const level = levels[b.id]; o.textContent = `${b.name}${level === undefined ? ' · not read here' : ` · ${pc(level)}`}`; o.disabled = level === undefined && by !== b.id; }
+    pick.value = by ?? '';
+    const the = by && by !== 'always' ? GROWS_BY.find((b) => b.id === by)!.the : '', level = by && by !== 'always' ? levels[by] : undefined;
+    const goes = { pace: ['slower', 'quicker'], sway: ['less far', 'further'], ripple: ['shallower', 'deeper'] }[m.key];
+    document.querySelector(`[data-movesays="${m.key}"]`)!.textContent = `${m.says}. ${by === 'always' ? 'It is steady, and nothing changes it.' : !by ? `It goes by ${own}, as it always did${m.key === 'ripple' && w.ripplesBy && levels[w.ripplesBy] !== undefined ? `: that stands at ${pc(levels[w.ripplesBy]!)} now` : ''}.` : level === undefined ? `${cap(the)} is not read at ${at.name}, so it stands at the middle.` : `${cap(the)} stands at ${pc(level)} now. As it rises they go ${goes[1]}, and as it falls ${goes[0]}.`}`;
+  }
+  $<HTMLButtonElement>('movesfree').hidden = !Object.keys(design.wings.moves ?? {}).length;
+}
+
 // --- the controls show what is asked ---
 function paint() {
   const at = placeOf(design.place), frozen = !!design.frozen;
@@ -605,6 +658,10 @@ function paint() {
     const hint = document.querySelector<HTMLElement>(`[data-hint="${k}"]`)!, why = !frozen && v > 0 ? made?.deaf[k] : undefined;
     hint.textContent = why ?? hint.dataset.says!;
     el.closest('.slide')!.classList.toggle('deaf', !!why);
+    // (one of the six later weights is offered where this body has its kind of thing to move: on a medusa or a butterfly;
+    // on a body kept from before, which may carry any of them; and wherever one has been moved already, so it can be put back)
+    const kinds = LATER[k];
+    el.closest<HTMLElement>('.slide')!.hidden = !!kinds && design.turn >= RETURNED && v <= 0 && !(made?.after && kinds.includes(made.after));
   }
   // its build: what was thrown, and what may be named in its place
   if (made && !frozen) {
@@ -687,8 +744,10 @@ function paint() {
   const hout = document.querySelector('[data-out="hue"]')!;
   hout.textContent = mine ? `${hueName(design.hue!)} · ${Math.round(design.hue!)}°` : 'as its month gives'; hout.classList.toggle('on', mine);
   $<HTMLButtonElement>('huefree').hidden = !mine;
-  for (const b of all('[data-palette]')) b.setAttribute('aria-pressed', String((design.palette ?? '') === b.dataset.palette));
+  for (const b of all('[data-palette]')) { b.setAttribute('aria-pressed', String((design.palette ?? '') === b.dataset.palette)); if (b.dataset.era) b.hidden = (b.dataset.era === 'now') !== (design.turn >= RETURNED); }
+  const wears = frozen ? undefined : made?.palette;
   $('palettesays').textContent = !shown || shown.inner === 'ferro' || shown.inner === 'none' ? (shown?.inner === 'ferro' ? 'A ferrofluid is black, whichever is asked.' : '')
+    : wears ? `${wears.name}. ${wears.says} ${wears.hand ? 'Named by hand.' : `Thrown for by ${at.name}: of the bodies made there, ${list(wears.odds.map((o) => `${o.name.toLowerCase()} ${(o.share * 100).toFixed(0)}%`))}.`}`
     : `${shown.look.soft ? `Soft: light colours, as things that live in water have, on the side of the wheel the air of ${at.name} puts it` : 'Deep: the saturated colours the first bodies had'}${design.palette ? ', by hand' : frozen ? '' : ': what its number gives'}.`;
   $('tempersays').textContent = `${life.hunts ? 'It hunts: it paces about another body and takes what that carries, unasked.' : design.temper.bold < -0.4 ? 'Shy: it keeps to itself, and does not hunt.' : 'It gives and takes by need.'} ${design.temper.hardy < -0.75 ? 'Very fragile: two of the things others carry harm it.' : design.temper.hardy < -0.3 ? 'Fragile: one of the things others carry harms it.' : design.temper.hardy > 0.4 ? 'Robust: nothing harms it.' : ''}`;
   $<HTMLSelectElement>('carries').value = life.carries;
@@ -718,6 +777,7 @@ function paint() {
   }));
   if (frozen) $('reasons').replaceChildren(Object.assign(document.createElement('li'), { className: 'gives', textContent: 'This body was made before the dashboard, and how it was decided was not kept with it.' }));
   paintLayers();
+  paintWings();
   status();
 }
 
@@ -801,7 +861,7 @@ async function show(how: 'design' | 'kept', sprout: boolean) {
   const mine = ++asked, at = placeOf(design.place);
   host.classList.remove('grown');
   if (play) stop();
-  const hand = { push: design.push, nudge: design.nudge, grow: design.grow, inner: design.inner, bone: design.bone, hue: design.hue, palette: design.palette, pick: design.pick, arm: design.arm, ties: design.ties, surface: design.surface, boneHue: design.boneHue, growths: design.growths };
+  const hand = { push: design.push, nudge: design.nudge, grow: design.grow, inner: design.inner, bone: design.bone, hue: design.hue, palette: design.palette, pick: design.pick, arm: design.arm, ties: design.ties, wings: design.wings, surface: design.surface, boneHue: design.boneHue, growths: design.growths };
   if (design.frozen) made = null;
   else {
     made = creature(at, design.turn, weather, hand);
@@ -835,10 +895,11 @@ async function show(how: 'design' | 'kept', sprout: boolean) {
   // much larger as it is; past that it goes on looking larger, by less and less, and the camera stands back by the rest, so
   // that the largest body a weight can make is still all in the picture)
   { const g = shown.scale / 1.16; stage.fit(1.2 * (g <= 1 ? 1 : g / (1 + 0.13 * (1 - Math.exp(-(g - 1) / 0.2))))); }
-  // (it is turned to its best side once; after that the maker's own view is kept)
+  // (it is turned to its best side once; after that the maker's own view is kept. A medusa's sheets and a butterfly's
+  // fans stand to its two sides: it is shown with them spread, and not edge on)
   if (!faced) {
     faced = true;
-    stage.face(kept?.view ? new THREE.Vector3(...kept.view) : shown.inner === 'strands' ? new THREE.Vector3(0.25, 1, 0.55) : shown.inner === 'mantle' ? new THREE.Vector3(0.45, 0.25, 1) : body.mark.clone().setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.75).setY(0.28));
+    stage.face(kept?.view ? new THREE.Vector3(...kept.view) : made?.after ? new THREE.Vector3(0.99, 0.12, 0.05) : shown.inner === 'strands' ? new THREE.Vector3(0.25, 1, 0.55) : shown.inner === 'mantle' ? new THREE.Vector3(0.45, 0.25, 1) : body.mark.clone().setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.75).setY(0.28));
   }
   host.classList.add('grown');
   printCheck();
@@ -885,6 +946,16 @@ for (const el of all<HTMLInputElement>('[data-nudge]')) {
   el.addEventListener('input', () => { const v = Number(el.value); design.nudge[el.dataset.nudge as keyof Nudge] = Math.abs(v) < 0.05 ? 0 : v; paint(); });
   el.addEventListener('change', remake);
 }
+for (const el of all<HTMLInputElement>('[data-wing]')) {
+  el.addEventListener('input', () => { const v = near0(Number(el.value)), k = el.dataset.wing as 'long' | 'rays', w = { ...design.wings }; if (v) w[k] = v; else delete w[k]; design.wings = w; paint(); });
+  el.addEventListener('change', remake);
+}
+for (const el of all<HTMLInputElement>('[data-move]')) {
+  el.addEventListener('input', () => { askMove(el.dataset.move as MoveKey, { much: near0(Number(el.value)) }); paint(); });
+  el.addEventListener('change', restyle);
+}
+for (const el of all<HTMLSelectElement>('[data-moveby]')) el.addEventListener('change', () => { askMove(el.dataset.moveby as MoveKey, { by: (el.value || undefined) as Move<By>['by'] }); restyle(); });
+$('movesfree').addEventListener('click', () => { const { moves: _, ...rest } = design.wings; design.wings = rest; body?.movesAs({}); restyle(); });
 $('bone').addEventListener('change', (e) => { design.bone = ((e.target as HTMLSelectElement).value || null) as Design['bone']; remake(); });
 for (const b of all('[data-inner]')) b.addEventListener('click', () => { design.inner = (b.dataset.inner || null) as Design['inner']; remake(); });
 for (const b of all('[data-arm]')) b.addEventListener('click', () => { design.arm = (b.dataset.arm || null) as ArmKind | null; paint(); remake(); });

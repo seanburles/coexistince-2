@@ -26,7 +26,7 @@ export const recipe = z.object({
   plan: z.enum(['cells', 'hoops', 'slats', 'plates', 'scales', 'bands', 'blades', 'pleats']).optional(), rows: z.number().optional(), rails: z.number().optional(), needles: z.number().optional(),
   // (walls that are not a net of cells: see `Recipe` in shell.ts)
   gap: z.number().optional(), cover: z.number().optional(), helix: z.number().optional(), solid: z.number().optional(),
-  valves: z.number().optional(), petals: z.number().optional(), septa: z.number().optional(), wings: z.number().optional(), span: z.number().optional(),
+  valves: z.number().optional(), petals: z.number().optional(), septa: z.number().optional(), wings: z.number().optional(), span: z.number().optional(), veins: z.number().optional(),
   furl: z.number().optional(), steady: z.boolean().optional(),
   thorns: z.number().optional(), thorn: z.number().optional(), stout: z.number().optional(), hook: z.number().optional(),
   // (what a net may be made of, and what may stand on it: trunks, veils, pearls, crests, threads and horns)
@@ -37,6 +37,10 @@ export const recipe = z.object({
   strings: z.number().optional(), horns: z.number().optional(), horn: z.number().optional(),
   res: z.number(), form,
 });
+
+/** a part of how a body's sheets move, by hand: less or more of it, and the reading it moves by (see `Move` in membranes.ts) */
+const move = z.object({ much: z.number().min(-1).max(1).optional(), by: z.enum(['wet', 'damp', 'moon', 'tide', 'warm', 'light', 'wind', 'mist', 'swell', 'haze', 'flow', 'always']).optional() });
+const moves = z.object({ pace: move.optional(), sway: move.optional(), ripple: move.optional() });
 
 /** One of the smaller things that live on a body. */
 export const element = z.object({
@@ -53,6 +57,9 @@ export const element = z.object({
   slack: z.number().min(1).max(2).optional(),
   pores: z.number().min(0).max(1).optional(),
   rows: z.number().int().min(0).max(14).optional(),
+  /** and by hand: how many times as many ribs a sheet has, and how its movement is changed */
+  rays: z.number().min(0.2).max(4).optional(),
+  moves: moves.optional(),
   /** on arms: which kind they are; and how far out a thing is at the least, however its reading stands */
   arm: z.enum(['tendril', 'tentacle', 'club']).optional(),
   /** on arms rooted in a core: they leave by the skeleton's open cells, and their length is counted from the first bone they pass */
@@ -122,6 +129,8 @@ export const design = z.object({
   boneHue: z.number().min(0).max(360).nullable().optional(),
   growths: z.object({ hairs: growth.optional(), polyps: growth.optional(), vines: growth.optional(), threads: growth.optional(), fungi: growth.optional(), cups: growth.optional(), ice: growth.optional(), stores: growth.optional() }).default({}),
   grow: z.object({ hairs: around, vines: around, threads: around, arms: around, armLong: around.default(0), armThick: around.default(0) }).default({ hairs: 0, vines: 0, threads: 0, arms: 0, armLong: 0, armThick: 0 }),
+  /** its wings, by hand (see `Wings` in design.ts): a body kept before these has them as they were */
+  wings: z.object({ long: around.optional(), rays: around.optional(), moves: moves.optional() }).default({}),
   /** which kind its arms are; null or left out, the kind its life grows */
   arm: z.enum(['tendril', 'tentacle', 'club']).nullable().optional(),
   pick: z.object({ shape: z.string().regex(/^[a-z]{1,16}$/).optional(), wall: z.string().regex(/^[a-z]{1,16}$/).optional() }).optional(),
@@ -129,7 +138,7 @@ export const design = z.object({
   bone: bone.nullable(),
   hue: z.number().min(0).max(360).nullable(),
   /** which colours its soft parts wear, where its maker chose: null or left out, what its number gives */
-  palette: z.enum(['soft', 'deep']).nullable().optional(),
+  palette: z.enum(['soft', 'deep', 'first', 'earth', 'cold', 'reef', 'pastel', 'mineral']).nullable().optional(),
   temper: z.object({ bold: around, hardy: around }),
   mass: bind.nullable(),
   reach: bind.nullable(),

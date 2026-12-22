@@ -33,6 +33,9 @@ const PLACES = [
   ['reykjavik', 'Reykjavík', 'Iceland', 64.15, -21.94, 'Subarctic coast'],
   ['ushuaia', 'Ushuaia', 'Tierra del Fuego', -54.8, -68.3, 'Subpolar coast'],
   ['mcmurdo', 'McMurdo Sound', 'Ross Island, Antarctica', -77.85, 166.67, 'Polar coast'],
+  // (two places known for one animal each: the golden jellyfish of a lake of sea water, and the monarchs that winter in one fir forest. The last word is that animal: a body of the place is built after it. See `Place.after` in src/model/creature.ts)
+  ['jellyfish-lake', 'Jellyfish Lake', 'Eil Malk, Palau', 7.16, 134.38, 'Marine lake', 'medusa'],
+  ['el-rosario', 'El Rosario', 'Michoacán, Mexico', 19.59, -100.26, 'Monarch fir forest', 'butterfly'],
 ];
 // (with names given, only those places are asked about: the rest keep the year that is on file)
 const only = process.argv.slice(2);
@@ -45,9 +48,9 @@ const mean = (a) => a.reduce((s, x) => s + x, 0) / Math.max(1, a.length);
 const round = (x, n = 1) => Math.round(x * 10 ** n) / 10 ** n;
 
 const out = [];
-for (const [id, name, region, lat, lon, kind] of PLACES) {
+for (const [id, name, region, lat, lon, kind, after] of PLACES) {
   const had = before.places.find((o) => o.id === id);
-  if (only.length > 0 && !only.includes(id) && had?.climate) { out.push({ ...had, name, region, kind, lat, lon }); continue; }
+  if (only.length > 0 && !only.includes(id) && had?.climate) { out.push({ ...had, name, region, kind, lat, lon, ...(after ? { after } : {}) }); continue; }
   const url =
     `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${day(start)}&end_date=${day(end)}` +
     '&daily=temperature_2m_mean,precipitation_sum,snowfall_sum,wind_speed_10m_max,daylight_duration,relative_humidity_2m_mean&timezone=GMT';
@@ -65,7 +68,7 @@ for (const [id, name, region, lat, lon, kind] of PLACES) {
   const monthly = [...months.values()].map(mean);
   const light = ok('daylight_duration').map((s) => s / 3600);
   out.push({
-    id, name, region, kind, lat, lon,
+    id, name, region, kind, lat, lon, ...(after ? { after } : {}),
     land: before.places.find((o) => o.id === id)?.land,
     climate: {
       rain: round(ok('precipitation_sum').reduce((s, x) => s + x, 0), 0),

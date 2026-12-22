@@ -24,8 +24,8 @@ look:
   core: '#003f6e'
   gel: '#d4d5a7'
   bone: gristle
-  boneTint: '#c6e6d2'
-  skin: spotted
+  boneTint: '#f0cfae'
+  skin: cells
   elements:
     - { kind: nuclei, on: creases, colour: '#ffafad', count: 207, size: 0.0301, by: wet }
     - { kind: cilia, on: crowns, colour: '#8fc453', count: 163, size: 0.1268, by: damp }

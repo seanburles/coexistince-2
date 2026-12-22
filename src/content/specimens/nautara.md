@@ -23,8 +23,8 @@ look:
   core: '#003f6c'
   gel: '#d4d4a8'
   bone: gilled
-  boneTint: '#dfe6ee'
-  skin: network
+  boneTint: '#e9dca6'
+  skin: cells
   elements:
     - { kind: nuclei, on: creases, colour: '#feafaf', count: 115, size: 0.0344, by: wet }
     - { kind: cilia, on: crowns, colour: '#92c454', count: 175, size: 0.1737, by: damp }

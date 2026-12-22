@@ -765,6 +765,7 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
       else if (performance.now() > due) { due = performance.now() + 200; figure(); }
     });
 
+    const sheeted = bodies.filter((body) => body.laid().length > 0);
     const seen = new THREE.Vector3();
     stage.each((dt, secs) => {
       stage.controls.autoRotateSpeed = 0.3 * Math.cos(secs * 0.06);
@@ -779,6 +780,11 @@ const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
       } else {
         goal.copy(mid).lerp(enc.bridge, 0.6 * enc.focus);
         if (touring && scene) near = Math.max(near, scene.near);
+      }
+      // (never so near that the sheets of a body that holds them run out of the picture)
+      if (sheeted.length) {
+        const half = (stage.camera.fov * Math.PI) / 360, narrow = Math.min(half, Math.atan(Math.tan(half) * stage.camera.aspect));
+        for (const b of sheeted) near = Math.min(near, Math.max(-0.2, 1 - (b.group.localToWorld(seen.copy(b.centre)).distanceTo(goal) + b.span) / Math.sin(narrow) / away));
       }
       stage.controls.target.lerp(goal, k);
       off.copy(stage.camera.position).sub(stage.controls.target);

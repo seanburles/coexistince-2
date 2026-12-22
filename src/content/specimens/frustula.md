@@ -23,7 +23,7 @@ look:
   core: '#32298c'
   gel: '#bedbb7'
   bone: gilled
-  boneTint: '#dfe6ee'
+  boneTint: '#e9dca6'
   elements:
     - { kind: nuclei, on: creases, colour: '#feb488', count: 160, size: 0.0273, by: wet }
     - { kind: cilia, on: crowns, colour: '#40ce92', count: 263, size: 0.1432, by: damp, ringed: true }

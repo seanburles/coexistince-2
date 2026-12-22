@@ -23,7 +23,12 @@
 // And they are in the wind of the place the body is from (`wind`, 0 to 1: forty kilometres an hour is all of it). The
 // wind has one way in the room. A sheet streams down it, more toward its free edge; ripples run out along it from where
 // it is held, faster and deeper the harder it blows; and it comes in gusts, each sheet taking them in its own time. In
-// still air none of that is in it, and it is as it was.
+// still air none of that is in it, and it is as it was. (A body whose sheets are held out in water has no wind in them:
+// see `Membranes.water`.)
+//
+// And they keep to their own side of the water between their body and another's (`beside`). A sheet that would lie across
+// the other draws in, as far as it must and no further, and streams back from it; it opens again as the two part. So what
+// passes between two animals is seen, and no sheet goes through the other's bone.
 
 import * as THREE from 'three';
 import type { Skin } from './tissue';
@@ -56,8 +61,18 @@ export interface Membranes {
   /** how many rows of beads follow its free edge (left out, 4), and their colour (left out, they are pearls; given, every sixth row still is) */
   rows?: number;
   bead?: number;
+  /** how many ribs a sheet has, as so many times what it would have of itself: 1 unless given. (One hung on a frame has a rib to each of the frame's fingers, so there it says how many more fingers the frame was given) */
+  rays?: number;
+  /** how its movement is changed by hand: may be changed again while it is shown (see `Grown.moves`) */
+  moves?: Moves;
   /** on a small screen it is made of less */
   lite?: boolean;
+  /**
+   * They are held out in water, and not in air. What is given as `wind` is then how the sea about its place is moving
+   * (its swell, or its tide): slow ripples run out along them by it, and they are not carried off down the room's wind,
+   * since no wind reaches them.
+   */
+  water?: boolean;
   heart?: Pulse;
   urge?: Urge;
 }
@@ -84,6 +99,23 @@ export interface Laid {
   beads: Float32Array;
 }
 
+/** What of a sheet's movement may be changed by hand: how quickly it goes, how deep it folds, and the ripples that run out along it. */
+export type MoveKey = 'pace' | 'sway' | 'ripple';
+/**
+ * One of those: less or more of it than a sheet has of itself, from -1 to 1 (at -1 it does not fold, or has no ripples;
+ * or it goes at a quarter of its pace); and the reading it rises and falls with while the body is shown. With no `by` it
+ * goes as it always did: its folds by the body's heart, its ripples by the wind, or by the sea where it is held out in
+ * water. With 'always' it is steady, and nothing moves it more or less.
+ */
+export interface Move<By extends string = string> { much?: number; by?: By | 'always' }
+export type Moves<By extends string = string> = Partial<Record<MoveKey, Move<By>>>;
+
+/** Where another body is, as a body's sheets must know it: a point in the water between the two, and the way from this one to the other. Both in the room. */
+export interface Beside { at: THREE.Vector3; way: THREE.Vector3 }
+
+/** a body's sheets, once grown */
+export type Grown = Extra & { hold: number; wind: number; beside: Beside | null; /** how its movement is changed by hand, and how each reading that has to do with it stands, 0 to 1 */ moves: Moves; told: Partial<Record<MoveKey, number>>; far(from: THREE.Vector3): number; laid(): Laid[] };
+
 /** how many beats the edge of a sheet is behind its root: 420 thousandths of a second at a heart's resting pace */
 export const RIM_LATE = 0.42 * BEAT;
 
@@ -97,7 +129,7 @@ const sinus = (x: number) => 0.5 + 0.5 * Math.cos(6.2832 * x);
  * reach, lying open and at rest, for whatever must frame the body with them. Only a sheet that leaves through the wall
  * needs the `skin` it is rooted in.
  */
-export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o: Membranes): Extra & { hold: number; wind: number; far(from: THREE.Vector3): number; laid(): Laid[] } {
+export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o: Membranes): Grown {
   const rand = rng(seed), n = seats.length, slack = Math.max(1, o.slack ?? 1.18), open = Math.min(1, Math.max(0, o.pores ?? 0.6));
   const rowsN = Math.max(0, Math.round(o.rows ?? 4)), along = o.lite ? 20 : ALONG, sub = o.lite ? 5 : SUB;
   const base = new THREE.Color(o.colour), edge = new THREE.Color(o.tip), pale = base.clone().lerp(new THREE.Color(0xeef5ff), 0.5), c = new THREE.Color();
@@ -120,7 +152,9 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
   const UNEVEN = [1.18, 0.94, 0.8, 1.02, 0.88, 0.72];
   seats.forEach((seat, f) => {
     const ch = Array.from({ length: 16 }, () => rand()), through = 'root' in seat;
-    const K = through ? 4 + Math.floor(ch[0] * 2) : seat.rim.length, C = (K - 1) * sub + 1, neck = through ? NECK : 0, rings = neck + along + 1;
+    // (how many ribs it has, and how many it would have of itself)
+    const more = o.rays ?? 1, own = through ? 4 + Math.floor(ch[0] * 2) : Math.max(1, Math.round(seat.rim.length / more));
+    const K = through ? Math.min(9, Math.max(3, Math.round(own * more))) : seat.rim.length, C = (K - 1) * sub + 1, neck = through ? NECK : 0, rings = neck + along + 1;
     const long = o.length * UNEVEN[f % UNEVEN.length] * (0.94 + 0.12 * ch[1]);
     const start = new Float32Array(C * 3), d0 = new Float32Array(C * 3), d1 = new Float32Array(C * 3), face = new Float32Array(C * 3), far = new Float32Array(C), pleat = new Float32Array(C);
     const wn = long * 0.03, fan = 1.7 + 0.8 * ch[2], lean = (ch[3] - 0.5) * 0.5;
@@ -167,8 +201,10 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
     const m3 = Math.floor(C / 2) * 3, l3 = (C - 1) * 3;
     A.set(face[m3 + 1] * d1[m3 + 2] - face[m3 + 2] * d1[m3 + 1], face[m3 + 2] * d1[m3] - face[m3] * d1[m3 + 2], face[m3] * d1[m3 + 1] - face[m3 + 1] * d1[m3]);
     const across = A.dot(B.set(start[l3] + d1[l3] * far[C - 1] - start[0] - d1[0] * far[0], start[l3 + 1] + d1[l3 + 1] * far[C - 1] - start[1] - d1[1] * far[0], start[l3 + 2] + d1[l3 + 2] * far[C - 1] - start[2] - d1[2] * far[0])) < 0 ? -1 : 1;
+    // (each rib's own lot is drawn for as many as it would have of itself, and any more than those have lots of their own: so a rib more changes nothing on the next sheet)
+    const lots = Array.from({ length: own * 2 }, () => rand()), extra = K > own ? rng(seed * 131 + f * 17 + 3) : null;
     for (let k = 0; k < K; k++) {
-      const outer = k === 0 || k === K - 1, lot = rand(), lot2 = rand();
+      const outer = k === 0 || k === K - 1, lot = k < own ? lots[k * 2] : extra!(), lot2 = k < own ? lots[k * 2 + 1] : extra!();
       ribW[k] = long * (outer ? 0.018 : 0.011 + 0.006 * lot);
       tail[k] = long * (outer ? 0.32 + 0.18 * lot2 : 0.09 + 0.12 * lot2);
       hook[k] = across * (k < (K - 1) / 2 ? -1 : 1) * (outer ? 2.9 + 0.8 * lot : 1.3 + 1.2 * lot);
@@ -431,9 +467,29 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
 
   // the wind, as they have come to feel it; where their ripples are in their running; and the way it blows, in their own space
   let blow = 0, flap = 0;
+  // how its movement is changed by hand, as it has come to that: how many times as quick and as deep it is, how much ripple
+  // is put to it or taken from it; how far its own time has run ahead of the heart's; and how the readings given it stand
+  let quick = 1, deeper = 1, ripply = 0, ahead = 0, last = 0;
+  const stood: Record<MoveKey, number> = { pace: 0.5, sway: 0.5, ripple: 0.5 };
   const Wd = new THREE.Vector3();
-  const self: Extra & { hold: number; wind: number; far(from: THREE.Vector3): number; laid(): Laid[] } = {
-    mesh: group, grow: 1, hold: 0.5, wind: 0,
+  // how much of its length each sheet may have beside another body, 1 being all of it, as it has come to that; and where that body is, in their own space
+  const free = new Float32Array(n).fill(1), Ba = new THREE.Vector3(), Bw = new THREE.Vector3();
+  /** How much of a sheet's length keeps it on its own side of the water: of several of its columns, lying at rest and folded over in a beat, the one that goes furthest across. */
+  const allowed = (s: Sheet, seat: Seat, full: number) => {
+    let least = 1, tail = 0;
+    for (let k = 0; k < s.K; k++) tail = Math.max(tail, s.tail[k]);
+    for (let j = 0; j < s.C; j += Math.max(1, sub >> 1)) {
+      const o3 = j * 3;
+      A.set(s.start[o3], s.start[o3 + 1], s.start[o3 + 2]);
+      if ('root' in seat) A.add(seat.at).add(mv);
+      const water = Math.max(0, B.copy(Ba).sub(A).dot(Bw)), on = s.d1[o3] * Bw.x + s.d1[o3 + 1] * Bw.y + s.d1[o3 + 2] * Bw.z, over = s.way * (s.face[o3] * Bw.x + s.face[o3 + 1] * Bw.y + s.face[o3 + 2] * Bw.z);
+      const half = (s.arch + s.turned) / 2, across = Math.max(on * Math.cos(half) + over * Math.sin(half), on * Math.cos(half + 0.4) + over * Math.sin(half + 0.4)) * (s.far[j] + 0.5 * tail) * full;
+      if (across > water) least = Math.min(least, water / across);
+    }
+    return Math.max(0.1, least);
+  };
+  const self: Grown = {
+    mesh: group, grow: 1, hold: 0.5, wind: 0, beside: null, moves: o.moves ?? {}, told: {},
     far(from) {
       const at = new THREE.Vector3();
       let most = 0;
@@ -486,7 +542,19 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
       if (felt) touch.copy(TOUCH.at).applyMatrix4(inv);
       const take = dt > 0 ? 1 - Math.exp(-dt / 0.6) : 0;
       // (with no heart given them, they keep a time of their own at a heart's resting pace)
-      const at = heart ? heart.at : secs * BEAT, deep = heart ? heart.uniforms.now.y : 1;
+      const time = heart ? heart.at : secs * BEAT;
+      // What a maker asked of its movement. Each is come to over a second, so that nothing in it starts at once; and with
+      // nothing asked every one of these is as it always was.
+      const { pace, sway, ripple } = self.moves, soon = known && dt > 0 ? 1 - Math.exp(-dt / 0.8) : 1, slow = known && dt > 0 ? 1 - Math.exp(-dt / 2.5) : 1;
+      for (const k of ['pace', 'sway', 'ripple'] as const) stood[k] += ((self.told[k] ?? 0.5) - stood[k]) * slow;
+      const read = (m?: Move) => !!m?.by && m.by !== 'always', much = (m?: Move) => Math.min(1, Math.max(-1, m?.much ?? 0));
+      quick += (Math.pow(2, much(pace) * (much(pace) < 0 ? 2 : 1.5)) * (read(pace) ? 0.35 + 1.5 * stood.pace : 1) - quick) * soon;
+      deeper += ((much(sway) < 0 ? 1 + much(sway) : 1 + 1.3 * much(sway)) * (read(sway) ? 0.2 + 1.4 * stood.sway : 1) - deeper) * soon;
+      ripply += (much(ripple) - ripply) * soon;
+      // (steady, it keeps a resting heart's time, whatever its body's heart is doing)
+      if (known && dt > 0) ahead += (pace?.by === 'always' ? dt * BEAT : time - last) * quick - (time - last);
+      last = time;
+      const at = time + ahead, deep = Math.min(2.4, (sway?.by === 'always' ? 1 : heart ? heart.uniforms.now.y : 1) * deeper);
       const hold = 0.08 + 0.5 * held, ease = 0.16 + 0.22 * held;
       // reaching, a sheet is longer and nearly flat; drawn in, short and rolled
       const out = will.out, stretch = 1 + 0.2 * out, flat = out > 0 ? 1 - 0.55 * out : 1;
@@ -496,8 +564,12 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
       // the wind: it comes on and dies away over seconds, and its ripples run faster the harder it blows
       blow += (Math.min(1, Math.max(0, self.wind)) - blow) * (dt > 0 ? 1 - Math.exp(-dt / 2.5) : 1);
       if (blow < 0.002) blow = 0;
-      flap += dt * 6.2832 * (0.35 + 1.5 * blow);
+      // (how much of a ripple is in it: by the wind or the sea, or by the reading it was given, and more or less than that by hand)
+      const moved = ripple?.by === 'always' ? 0.6 : read(ripple) ? stood.ripple : blow, rip = ripply < 0 ? moved * (1 + ripply) : ripply > 0 ? moved + ripply * Math.max(0, 1.5 - moved) : moved;
+      flap += dt * 6.2832 * (o.water ? 0.16 + 0.42 * moved : 0.35 + 1.5 * moved) * quick;
       if (blow > 0) Wd.copy(WIND).transformDirection(inv);
+      const by = self.beside;
+      if (by) { Ba.copy(by.at).applyMatrix4(inv); Bw.copy(by.way).transformDirection(inv); }
       made.forEach((s, f) => {
         const seat = seats[f];
         // (one that leaves through the wall rides the skin it is rooted in: where that goes, its neck and all of it go)
@@ -520,10 +592,15 @@ export function growMembranes(skin: Skin | null, seats: Seat[], seed: number, o:
           if (l > 1e-5) F.set(flow[k], flow[k + 1], flow[k + 2]).transformDirection(inv).multiplyScalar(Math.min(1.2, l * 2.4)); else F.set(0, 0, 0);
         }
         // (a gust: the wind is never even, and no two sheets take it at the same moment)
-        const gusty = blow > 0 ? blow * Math.max(0, 0.72 + 0.3 * Math.sin(secs * 0.41 + s.shift) * Math.sin(secs * 0.13 + 2.1 * s.shift) + 0.26 * Math.sin(secs * 1.1 + 1.3 * s.shift) + 0.12 * Math.sin(secs * 2.3 + 3 * s.shift)) : 0;
-        if (gusty > 0) F.addScaledVector(Wd, 0.6 * gusty);
-        does.flut = gusty; does.fph = flap + s.shift;
-        const len = size * stretch;
+        const gust = blow > 0 || rip > 0 ? Math.max(0, 0.72 + 0.3 * Math.sin(secs * 0.41 + s.shift) * Math.sin(secs * 0.13 + 2.1 * s.shift) + 0.26 * Math.sin(secs * 1.1 + 1.3 * s.shift) + 0.12 * Math.sin(secs * 2.3 + 3 * s.shift)) : 0, gusty = blow * gust;
+        if (gusty > 0 && !o.water) F.addScaledVector(Wd, 0.6 * gusty);
+        does.flut = rip * gust; does.fph = flap + s.shift;
+        // (beside another body: no more of it than keeps to its own side, taken in and let out again over a second or so; and what it takes in, it streams back)
+        const may = by ? allowed(s, seat, size * stretch) : 1;
+        free[f] += (may - free[f]) * (known && dt > 0 ? 1 - Math.exp(-dt / (may < free[f] ? 0.7 : 1.6)) : 1);
+        const back = 1 - free[f];
+        if (by && back > 0.001) F.addScaledVector(Bw, -Math.max(0, F.dot(Bw)) * Math.min(1, back * 4) - 0.8 * back);
+        const len = size * stretch * free[f];
         // a hand near it: it curls away
         const swept = felt ? TOUCH.power * Math.exp(-Q.addScaledVector(X.set(s.d1[Math.floor(s.C / 2) * 3], s.d1[Math.floor(s.C / 2) * 3 + 1], s.d1[Math.floor(s.C / 2) * 3 + 2]), s.long * 0.5 * len).distanceToSquared(touch) / 0.16) : 0;
         does.len = len; does.bend0 = s.way * s.arch * flat; does.bend1 = s.way * s.turned * flat; does.more = s.way * (rolled + 1.6 * swept);

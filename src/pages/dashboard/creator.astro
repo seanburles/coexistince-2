@@ -6,7 +6,9 @@
 import Dash from '../../layouts/Dash.astro';
 import Lights from '../../components/Lights.astro';
 import { FAMILIES, FINISHES } from '../../body/bone';
-import { ARM_WEIGHTS, ARMS, GROWS, NUDGES, PUSHES } from '../../model/design';
+import { ARM_WEIGHTS, ARMS, GROWS, MOVES, NUDGES, PUSHES } from '../../model/design';
+import { GROWS_BY } from '../../model/layers';
+import { PALETTES, PALETTE_IDS } from '../../body/colour';
 import { MEASURES } from '../../signals/bind';
 import world from '../../data/places.json';
 import land from '../../data/land.json';
@@ -23,7 +25,7 @@ const families = Object.entries(FAMILIES).map(([key, name]) => ({ name, all: Obj
 const kinds = [['', 'As its place gives'], ['chambers', 'Chambers'], ['strands', 'Strands'], ['mantle', 'Mantle'], ['core', 'Core'], ['ferro', 'Ferrofluid']];
 const stuffs = [['water', 'Moisture'], ['food', 'Nutrients'], ['charge', 'Charge'], ['spores', 'Spores']];
 const reaches = [['strand', 'One strand'], ['vines', 'Filaments that curl round ribs'], ['drop', 'A drop that closes over'], ['swarm', 'A cloud of swimmers']];
-const tabs = [['place', 'Place'], ['layers', 'Layers'], ['skeleton', 'Skeleton'], ['inner', 'Inner animal'], ['live', 'Live data'], ['words', 'Words'], ['why', 'Why']];
+const tabs = [['place', 'Place'], ['layers', 'Layers'], ['skeleton', 'Skeleton'], ['inner', 'Inner animal'], ['wings', 'Wings'], ['live', 'Live data'], ['words', 'Words'], ['why', 'Why']];
 const wordFields = [
   ['signal', 'What it answers to, in a word or two', 1], ['action', 'The one thing it does', 2], ['innerName', 'Its inner body, in a word or two', 1],
   ['exoskeleton', 'Its skeleton', 4], ['innerBody', 'Its inner body', 4], ['response', 'How it answers', 4], ['encounter', 'How it meets another', 3],
@@ -53,7 +55,7 @@ const wordFields = [
 
     <aside>
       <div class="tabs" role="tablist" aria-label="What to work on">
-        {tabs.map(([id, name], i) => <button role="tab" id={`t-${id}`} aria-controls={`p-${id}`} aria-selected={i === 0 ? 'true' : 'false'} data-tab={id}>{name}</button>)}
+        {tabs.map(([id, name], i) => <button role="tab" id={`t-${id}`} aria-controls={`p-${id}`} aria-selected={i === 0 ? 'true' : 'false'} data-tab={id} hidden={id === 'wings'}>{name}</button>)}
       </div>
 
       <div class="panes">
@@ -207,10 +209,11 @@ const wordFields = [
               <input type="range" min="0" max="360" step="1" value="0" id="hue" data-design />
             </label>
             <button class="btn quiet" id="huefree" data-design>Give it back to the weather</button>
-            <div class="choice" role="group" aria-label="Its colours, soft or deep">
-              <button data-palette="" data-design aria-pressed="true">As given</button>
-              <button data-palette="soft" data-design aria-pressed="false">Soft</button>
-              <button data-palette="deep" data-design aria-pressed="false">Deep</button>
+            <div class="choice" role="group" aria-label="Its palette">
+              <button data-palette="" data-design aria-pressed="true">As its place gives</button>
+              {PALETTE_IDS.map((id) => <button data-palette={id} data-era="now" data-design aria-pressed="false" title={PALETTES[id].says}>{PALETTES[id].name}</button>)}
+              <button data-palette="soft" data-era="before" data-design aria-pressed="false" hidden>Soft</button>
+              <button data-palette="deep" data-era="before" data-design aria-pressed="false" hidden>Deep</button>
             </div>
             <p class="soft" id="palettesays"></p>
           </div>
@@ -240,6 +243,47 @@ const wordFields = [
             <div class="choice small" id="harmed" role="group" aria-label="What harms it">{stuffs.map(([id, name]) => <button data-stuff={id} aria-pressed="false">{name}</button>)}</div>
             <p class="soft hint">Two bodies fit when one is short of what the other carries. What harms it poisons it for a while when it is taken in.</p>
           </div>
+        </section>
+
+        <section class="pane" id="p-wings" role="tabpanel" aria-labelledby="t-wings" hidden>
+          <div class="group">
+            <h3 id="wingname">Its wings</h3>
+            <p class="soft" id="wingsays"></p>
+            <label class="slide two">
+              <span class="row"><b>Length</b><output data-out="wing-long">as given</output></span>
+              <input type="range" min="-1" max="1" step="0.02" value="0" data-wing="long" data-design />
+              <span class="ends"><span>Short</span><span>Long</span></span>
+            </label>
+            <label class="slide two">
+              <span class="row"><b id="raysname">Spikes</b><output data-out="wing-rays">as given</output></span>
+              <input type="range" min="-1" max="1" step="0.02" value="0" data-wing="rays" data-design />
+              <span class="ends"><span>Fewer</span><span>More</span></span>
+              <span class="hint" id="raysays"></span>
+            </label>
+          </div>
+          <div class="group" id="wingmoves">
+            <h3>How they move</h3>
+            <p class="soft">Each part of their movement has a slider for how much of it there is, and a reading it can rise and fall with. The animal takes up what you change at once, by this hour’s readings.</p>
+            {MOVES.map((m) => (
+              <div class="moving">
+                <label class="slide two">
+                  <span class="row"><b>{m.name}</b><output data-out={`move-${m.key}`}>as given</output></span>
+                  <input type="range" min="-1" max="1" step="0.02" value="0" data-move={m.key} data-design />
+                  <span class="ends"><span>{m.less}</span><span>{m.more}</span></span>
+                </label>
+                <label><span class="lab">Moved by</span>
+                  <select class="field" data-moveby={m.key} data-design aria-label={`${m.name}: what moves it`}>
+                    <option value="">As it is</option>
+                    <option value="always">Nothing: steady</option>
+                    {GROWS_BY.map((b) => <option value={b.id}>{b.name}</option>)}
+                  </select>
+                </label>
+                <p class="hint" data-movesays={m.key}>{m.says}.</p>
+              </div>
+            ))}
+            <button class="btn quiet" id="movesfree" data-design>Put its movement back as it was</button>
+          </div>
+          <p class="notice" id="wingbone" hidden></p>
         </section>
 
         <section class="pane" id="p-live" role="tabpanel" aria-labelledby="t-live" hidden>
@@ -364,8 +408,8 @@ const wordFields = [
   .stage :global(.legend) { left: 1.6rem; }
 
   aside { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; border-left: 1px solid var(--line); min-height: 0; background: #0f1012; }
-  .tabs { display: flex; gap: 0.2rem; padding: 0.7rem 1rem 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
-  .tabs button { padding: 0.6rem 0.7rem 0.8rem; font-size: 0.88rem; color: var(--dim); border-bottom: 2px solid transparent; white-space: nowrap; transition: color 0.15s; }
+  .tabs { display: flex; justify-content: space-between; padding: 0.7rem 0.9rem 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+  .tabs button { padding: 0.6rem 0.3rem 0.8rem; font-size: 0.83rem; color: var(--dim); border-bottom: 2px solid transparent; white-space: nowrap; transition: color 0.15s; }
   .tabs button:hover { color: var(--paper); }
   .tabs button[aria-selected='true'] { color: var(--paper); border-color: var(--peach); }
   .panes { overflow-y: auto; min-height: 0; }
@@ -396,6 +440,8 @@ const wordFields = [
   /* (a push with nothing on this body to act on: it says why, and stands back) */
   .slide.deaf input { opacity: 0.4; }
   .slide.deaf .hint { color: #f0deb0; }
+  .moving { display: grid; gap: 0.7rem; padding-bottom: 0.6rem; }
+  .moving .hint { margin: 0; }
   .slide .hint, .hint { font-size: 0.8rem; color: var(--dim); }
   .slide .ends { display: flex; justify-content: space-between; font: 0.62rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
   input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: none; cursor: pointer; --at: 0%; }

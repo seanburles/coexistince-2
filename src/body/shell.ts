@@ -166,6 +166,8 @@ export interface Recipe {
   /** veined sails standing from it, a golden angle round from one another and none the mirror of another: how many, and how long */
   wings?: number;
   span?: number;
+  /** and how many veins run the length of each (left out, 5; never fewer than 3) */
+  veins?: number;
   /** the share of its junctions that carry a needle: one straight spine, standing off as far as `reach`, some far longer than others */
   needles?: number;
   /** its sails are turned along their length, as a propeller's blades are: by so many radians from root to tip */
@@ -1005,7 +1007,7 @@ function septate(R: Recipe, shape: ReturnType<typeof former>, nodes: Node[], rib
  * dragonfly's are. Every vein tapers. One sail is longer than the rest.
  */
 function winged(R: Recipe, rand: Rand, shape: ReturnType<typeof former>, nodes: Node[], ribs: Rib[], outerNodes: number) {
-  const W = Math.max(1, Math.round(R.wings!)), span = R.span ?? 1.5, V = 5, Mx = 9, veins = [-0.92, -0.45, 0.02, 0.5, 0.92];
+  const W = Math.max(1, Math.round(R.wings!)), span = R.span ?? 1.5, V = Math.max(3, Math.round(R.veins ?? 5)), Mx = 9, veins = V === 5 ? [-0.92, -0.45, 0.02, 0.5, 0.92] : Array.from({ length: V }, (_, j) => -0.92 + (1.84 * j) / (V - 1));
   const up = new THREE.Vector3(0, 1, 0), unit = (x: number) => Math.min(1, Math.max(0, x));
   for (let w = 0; w < W; w++) {
     const az = w * 2.399963 + rand() * 0.5, y = W === 1 ? 0 : -0.4 + (0.8 * w) / (W - 1) + (rand() - 0.5) * 0.1, c0 = Math.sqrt(1 - y * y);
