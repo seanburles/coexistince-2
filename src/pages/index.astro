@@ -1,25 +1,28 @@
 ---
-// Home: the premise, one moving detail, and a way in.
-import { getCollection } from 'astro:content';
+// Home: the premise, one living body, and a way in.
+//
+// The body is one of Mot's five. The first stands there grown, so that there is one to see at once; then, one after another, each of them is
+// born and grows through its month, with the readings of the day that it is in. (The page before this one: /lab/home-before.)
 import Site from '../layouts/Site.astro';
-import Reading from '../components/Reading.astro';
-import { READS } from '../signals/drive';
+import { asGrown, lastDay, type Anew } from '../grown/pairs';
+import { FIVE, placeOf } from '../grown/places';
+import { dated, readingsOf } from '../grown/words';
+import { getCollection } from 'astro:content';
 
-const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
-const lead = all[0];
-const feeds = [
-  ...all.map((e) => ({ id: READS[e.data.reading][0], who: e.data.name, href: `/specimens/${e.id}`, does: e.data.response })),
-  { id: 'quake', who: 'Éntara', href: '', does: 'Each new earthquake is one short impulse through a pool of dark gel. This body is still to be built.' },
-];
+// (one that is hidden is left out; and one that a maker has changed in the Creator, and published anew, stands here as it was published)
+const files = await getCollection('grown'), all = FIVE.map((id) => files.find((e) => e.id === id)).filter((e) => e !== undefined), seen = all.filter((e) => !e.data.hidden), shown = seen.length ? seen : all, first = shown[0];
+const anew: Record<string, Anew> = Object.fromEntries(shown.filter((e) => !asGrown(e.id, e.data.from)).map(({ id, data: { name, place, other, days, hands, tint } }) => [id, { name, place, other, days, hands, tint }]));
+const does = ['Wind begins its points', 'Water, or light, sets its pace', 'Rain and snow open its pores', 'Warmth is how far its tissue reaches', 'Cold thickens its bone'];
+// (what the page is built with is the last day that they were grown from; the latest day at each place comes in its stead as soon as it is read)
+const five = shown.map(({ id, data }) => { const p = placeOf(id)!, row = lastDay(id); return { id, name: data.name, region: p.region, date: row.date, reads: readingsOf(p, row).slice(0, 5) }; });
 ---
 
 <Site>
   <main>
-    <section class="hero">
-      <div class="stage" id="detail" data-recipe={JSON.stringify(lead.data.recipe)} data-look={JSON.stringify(lead.data.look)} data-inner={lead.data.inner}>
-        <img class="still" src={`/stills/${lead.id}.jpg`} alt="" />
-        <canvas aria-hidden="true"></canvas>
-      </div>
+    <script type="application/json" id="anew" set:html={JSON.stringify({ five: five.map((f) => f.id), anew }).replace(/</g, '\\u003c')} />
+    <section class="hero" id="hero">
+      <img class="still" src={`/stills/grown/${first.id}.jpg`} alt="" width="1600" height="1600" fetchpriority="high" />
+      <canvas id="living" aria-hidden="true"></canvas>
       <div class="words">
         <p class="meta">An artificial ecosystem · Mot Lopez</p>
         <h1>Coexistence</h1>
@@ -28,25 +31,20 @@ const feeds = [
         </p>
         <p class="acts"><a class="primary" href="/exhibition">Enter Exhibition</a><a class="second" href="/about">About</a></p>
       </div>
-      <p class="meta quiet note" data-reading="rain" data-drive="rain">
-        {lead.data.name} · Rain over Forest Park <b data-r="value">—</b> · chamber pressure <b data-r="drive-value">—</b>, simulated
-      </p>
+      <p class="meta quiet note" id="note"><a href={`/specimens/${first.id}`} id="whose">{first.data.name}</a><span id="when">{dated(five[0].date)}</span><span id="what">{five[0].reads.map((r) => `${r.name} ${r.value}${r.unit ? ` ${r.unit}` : ''}`).join(' · ')}</span></p>
     </section>
 
-    <section class="inner now">
+    <section class="inner days">
       <header>
-        <p class="meta">The world, now</p>
-        <h2>Each body answers to one thing that is really happening.</h2>
-        <p class="lede">These are the readings the work is taking in as you read this, with where each comes from and when it was true.</p>
+        <p class="meta">What grows them</p>
+        <h2>Each body is a month of real days, at one place on Earth.</h2>
+        <p class="lede">Nothing of it is drawn by hand. Its place’s year decides what kind of body is born there, and then each day does something to it. This is what the latest day did, at five of the places.</p>
       </header>
-      <div class="feeds">
-        {feeds.map((f) => (
-          <article>
-            <Reading id={f.id} />
-            <p class="soft">{f.does}</p>
-            {f.href ? <a class="meta" href={f.href}>{f.who}</a> : <p class="meta quiet">{f.who}</p>}
-          </article>
-        ))}
+      <div class="table">
+        <table id="table">
+          <thead><tr><td></td>{five.map((f) => <th scope="col" data-place={f.id}><a href={`/specimens/${f.id}`}>{f.name}</a><small data-date>{dated(f.date)}</small></th>)}</tr></thead>
+          <tbody>{does.map((d, i) => <tr><th scope="row">{d}</th>{five.map((f) => <td data-place={f.id} data-nth={i}><b>{f.reads[i].value}</b> <small>{f.reads[i].unit}</small><span>{f.reads[i].name}</span></td>)}</tr>)}</tbody>
+        </table>
       </div>
     </section>
 
@@ -55,30 +53,30 @@ const feeds = [
       <div>
         <article>
           <h3>A rigid outer body</h3>
-          <p class="soft">The exoskeleton is a porous lattice: a network of connected ribs and openings shaped around one volume. Its pores decide where the inner body can come out.</p>
+          <p class="soft">The skeleton is one continuous lattice, with pores right up to its points. It hardens from behind as the body grows, and what has set never moves again.</p>
         </article>
         <article>
           <h3>A deformable inner body</h3>
-          <p class="soft">The tissue is a separate thing, with its own shape, material and motion: a chamber, a membrane, a strand. It presses against a pore, squeezes through it, and draws back.</p>
+          <p class="soft">The tissue is a separate thing, wet and translucent, seen deep behind the lattice. It swells toward another body, comes out through the pores on that side, and draws back.</p>
         </article>
         <article>
           <h3>A response to the world</h3>
-          <p class="soft">Rain or a tide changes something inside: pressure, or willingness to let go. A neighbour can offer an anchor or take up that pressure, and a meeting can change both.</p>
+          <p class="soft">Rain, high water and warmth open a body; wind and cold close it. When two of them meet, that is why they are drawn together, hesitate, or keep apart.</p>
         </article>
       </div>
     </section>
 
-    <section class="inner row">
+    <section class="row">
       <header>
         <p class="meta">Specimens</p>
         <a class="second" href="/specimens">See all</a>
       </header>
       <div class="cards">
-        {all.map((e) => (
-          <a href={`/specimens/${e.id}`}>
-            <img src={`/stills/${e.id}.jpg`} alt="" loading="lazy" width="1220" height="1000" />
-            <h3>{e.data.name}</h3>
-            <p class="meta quiet">{e.data.signal}</p>
+        {five.map((f) => (
+          <a href={`/specimens/${f.id}`}>
+            <img src={`/stills/grown/${f.id}.jpg`} alt="" loading="lazy" width="1600" height="1600" />
+            <h3>{f.name}</h3>
+            <p class="meta quiet">{f.region}</p>
           </a>
         ))}
       </div>
@@ -87,82 +85,96 @@ const feeds = [
 </Site>
 
 <style>
-  .hero { position: relative; height: 100dvh; min-height: 640px; display: flex; align-items: center; padding-inline: var(--side); overflow: hidden; }
-  .hero .stage {
-    position: absolute; inset: 0 0 0 36%; background: none; pointer-events: none;
-    /* it fades into the page on the left, and under the bar and the caption, so the words stay readable */
-    -webkit-mask-image: linear-gradient(90deg, #0000, #000 34%), linear-gradient(#0000 4%, #000 26%, #000 78%, #0000 97%);
-    mask-image: linear-gradient(90deg, #0000, #000 34%), linear-gradient(#0000 4%, #000 26%, #000 78%, #0000 97%);
-    -webkit-mask-composite: source-in; mask-composite: intersect;
-  }
-  .hero .still { object-fit: cover; }
-  .words { position: relative; display: grid; gap: 1.6rem; max-width: 40rem; }
+  /* (what the corner of the bar says on other pages is of other places, and of this hour) */
+  :global(.bar .now) { display: none; }
+  /* so much of the window at each side is for the words: the body stands in what is left (the code reads these) */
+  .hero { --l: 43vw; --r: 3vw; --t: 2.5rem; --b: 4.5rem; position: relative; height: 100dvh; min-height: 640px; display: flex; align-items: center; padding-inline: var(--side); overflow: hidden; background: #000; }
+  .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.6s; pointer-events: none; }
+  .hero.grown canvas { opacity: 1; }
+  .hero .still { position: absolute; left: calc(var(--l) + (100% - var(--l) - var(--r)) / 2); top: calc(var(--t) + (100% - var(--t) - var(--b)) / 2); width: min(108dvh - 1.08 * (var(--t) + var(--b)), 1.5 * (100vw - var(--l) - var(--r))); max-width: none; height: auto; translate: -50% -50%; transition: opacity 1.6s; }
+  .hero.grown .still { opacity: 0; }
+  .words { position: relative; display: grid; gap: 1.6rem; max-width: 38rem; }
   .words h1 { margin-left: -0.05em; }
   .acts { display: flex; gap: 1.8rem; align-items: center; margin-top: 0.8rem; }
-  .note { position: absolute; right: var(--side); bottom: 1.8rem; text-align: right; }
-  .note b { font-weight: 400; color: var(--paper); }
+  .note { position: absolute; left: var(--side); right: var(--side); bottom: 1.8rem; display: flex; gap: 0.4rem 1.6rem; flex-wrap: wrap; text-shadow: 0 0 6px #000; transition: opacity 0.9s; }
+  .note a, .note #when { color: var(--paper); }
+  .note a { border: 0; }
+  .hero.turning :is(.note) { opacity: 0; }
 
-  section.inner { margin-top: clamp(5rem, 10vw, 10rem); }
-  .now header { display: grid; gap: 1.2rem; max-width: 52rem; }
-  .feeds { margin-top: 3.4rem; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3rem 2.4vw; }
-  .feeds article { display: grid; gap: 1rem; align-content: start; padding-top: 1.4rem; border-top: 1px solid var(--edge); }
-  .feeds article p.soft { font-size: 0.95rem; }
+  section.inner { margin-top: clamp(5rem, 9vw, 9rem); }
+  .days header { display: grid; gap: 1.2rem; max-width: 56rem; }
+  .table { margin-top: clamp(2.6rem, 4vw, 4rem); overflow-x: auto; }
+  table { width: 100%; min-width: 62rem; table-layout: fixed; border-collapse: collapse; }
+  .table :is(th, td) { text-align: left; font-weight: 400; vertical-align: baseline; padding: 1.15rem 1.2rem 1.05rem 0; }
+  /* (the first column is the widest, the five places are all as wide as each other) */
+  thead td { width: 25%; }
+  thead :is(th, td) { padding-top: 0; }
+  thead a { display: block; font: 400 clamp(1.3rem, 1.6vw, 1.75rem)/1.1 var(--display); letter-spacing: -0.02em; white-space: nowrap; }
+  thead a:hover { color: var(--peach); }
+  thead small { font: 0.66rem/1.9 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+  tbody tr { border-top: 1px solid var(--edge); }
+  tbody th { font-size: 0.98rem; line-height: 1.35; color: var(--soft); }
+  tbody td { white-space: nowrap; }
+  td b { font: 400 clamp(1.5rem, 1.9vw, 2.1rem)/1 var(--display); letter-spacing: -0.02em; font-variant-numeric: lining-nums; }
+  td small { font: 0.68rem var(--mono); color: var(--soft); }
+  td span { display: block; font-size: 0.76rem; color: var(--dim); margin-top: 0.25rem; }
+
   .three > div { margin-top: 2rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3rem 3.3vw; }
   .three article { display: grid; gap: 1rem; align-content: start; }
+  .row { margin-top: clamp(5rem, 9vw, 9rem); padding: 4rem var(--side) 5rem; background: #000; }
+  .row + :global(*) { margin-top: 0; }
   .row header { display: flex; justify-content: space-between; align-items: center; }
-  .cards { margin-top: 1.6rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem 2vw; }
-  .cards a { display: grid; gap: 0.5rem; }
-  .cards img { aspect-ratio: 1.22; object-fit: cover; width: 100%; mix-blend-mode: screen; transition: scale 0.6s; }
-  .cards a:hover img { scale: 1.03; }
-  @media (max-width: 1300px) { .feeds { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .cards { margin-top: 1.2rem; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2rem 1.4vw; }
+  .cards a { display: grid; gap: 0.4rem; justify-items: center; align-content: start; text-align: center; }
+  .cards img { width: 100%; aspect-ratio: 1; transition: scale 1.2s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .cards a:hover img { scale: 1.05; }
+  .cards .meta { font-size: 0.66rem; }
+  @media (max-width: 1100px) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 880px) {
-    .feeds { grid-template-columns: 1fr; }
-    .hero { align-items: flex-end; padding-bottom: 5.5rem; }
-    .hero .stage { inset: 0 0 34% 0; -webkit-mask-image: linear-gradient(#0000 6%, #000 24%, #000 60%, #0000); mask-image: linear-gradient(#0000 6%, #000 24%, #000 60%, #0000); }
-    .note { left: var(--side); right: var(--side); text-align: left; }
+    .hero { --l: 5vw; --r: 5vw; --t: 4.6rem; --b: 27rem; align-items: flex-end; padding-bottom: 5.4rem; }
+    .words { gap: 1.1rem; }
+    .words h1 { font-size: clamp(3.2rem, 17vw, 6rem); }
+    .note { font-size: 0.62rem; bottom: 1.2rem; }
+    .note #what { display: none; }
     .three > div { grid-template-columns: 1fr; }
-    .cards { grid-template-columns: repeat(2, 1fr); }
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    table { min-width: 54rem; }
+    thead td { width: 9.5rem; }
+    :is(thead td, tbody th) { position: sticky; left: 0; background: var(--ground); }
   }
 </style>
 
 <script>
-  import * as THREE from 'three';
-  import { createStage, growBody, type Look } from '../stage/stage';
-  import { liveByPressure, recipeOf } from '../stage/life';
-  import type { Recipe } from '../body/shell';
-  import { followSignals } from '../signals/read';
-  import { showSignals } from '../signals/show';
-  import { drive, levels } from '../signals/drive';
-  import type { Signals } from '../signals/types';
+  import { alone, type Alone, type Anew } from '../grown/pairs';
+  import type { Row } from '../grown/nature';
+  import { placeOf } from '../grown/places';
+  import { Room } from '../grown/room';
+  import { dated, readingsOf } from '../grown/words';
 
-  let signals: Signals | null = null;
-  followSignals((s) => { signals = s; showSignals(s); });
-  addEventListener('resize', () => signals && showSignals(signals));
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T, hero = $('hero'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, { five, anew } = JSON.parse($('anew').textContent!) as { five: string[]; anew: Record<string, Anew> }, said = (one: Alone, row: Row) => readingsOf(one.place, row).slice(0, 5).map((r) => `${r.name} ${r.value}${r.unit ? ` ${r.unit}` : ''}`).join(' · ');
 
-  // one moving detail: the rim of Orilia's broadest port, with a lobe coming out past it
-  const host = document.getElementById('detail')!;
-  try {
-    const stage = createStage(host.querySelector('canvas')!, { motes: true, turn: false, ground: 0x0e0e0f });
-    const body = await growBody(recipeOf<Recipe>(host), 'chambers', JSON.parse(host.dataset.look!) as Look);
-    stage.add(body);
-    stage.fit();
-    const out = body.mark.clone().normalize();
-    const side = out.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.95).setY(0.22).normalize();
-    const look = body.mark.clone().multiplyScalar(0.62);
-    stage.face(side, 0.5, look);
-    stage.controls.enabled = false;
-    liveByPressure(stage, body, () => (signals && drive('rain', signals)?.value) || 0.25, 1.2);
-    stage.each(() => { if (signals) body.feed(levels(signals)); });
-    // the view sways a little about the port, and never leaves it
-    if (!stage.calm) stage.each((_, secs) => {
-      const a = 0.95 + 0.16 * Math.sin(secs * 0.11);
-      side.copy(out).applyAxisAngle(new THREE.Vector3(0, 1, 0), a).setY(0.22 + 0.05 * Math.sin(secs * 0.07)).normalize();
-      stage.face(side, 0.5, look);
-    });
-    // it does not draw while it is out of sight
-    new IntersectionObserver(([e]) => (stage.paused = !e.isIntersecting)).observe(host);
-    host.classList.add('grown');
-  } catch {
-    // the still stays
-  }
+  // --- one body, and after a while the next ---
+  /** seconds that a grown one stays; and before the end of that the next is made ready */
+  const STAY = 26, READY = 8; let nth = 0, one = alone(five[0], anew[five[0]]), after: Alone | null = null, stays = 0, was = 0, shown = '', turning = false;
+  if (!calm) try {
+    const room = new Room($<HTMLCanvasElement>('living'), one.staged(), { day: 31 }), clear = () => { const s = getComputedStyle(hero), px = (v: string) => { const e = document.createElement('i'); e.style.cssText = `position:absolute;visibility:hidden;width:${v}`; hero.append(e); const w = e.offsetWidth; e.remove(); return w; }; room.leaves({ top: px(s.getPropertyValue('--t')), bottom: px(s.getPropertyValue('--b')), left: px(s.getPropertyValue('--l')), right: px(s.getPropertyValue('--r')) }); };
+    room.controls.enabled = false; clear(); addEventListener('resize', () => { clear(); room.controls.enabled = false; });
+    room.drawnTo = (S) => {
+      const i = Math.min(one.rows.length - 1, Math.floor(Math.max(0, S.day - 1e-6))), key = `${one.id} ${i}`; if (key !== shown) { shown = key; $('when').textContent = dated(one.rows[i].date); $('what').textContent = said(one, one.rows[i]); }
+      const now = performance.now(), dt = Math.min(0.1, (now - was) / 1000); was = now; stays = S.over ? stays + dt : 0;
+      if (stays > READY && !after) { const id = five[(nth + 1) % five.length]; after = alone(id, anew[id]); room.next(after.staged()).catch((e) => console.warn(e)); }
+      if (stays < STAY || turning || !after || !room.nextIsReady) return;
+      turning = true; hero.classList.add('turning'); void room.turn().then(() => { nth = (nth + 1) % five.length; one = after!; after = null; stays = 0; const a = $<HTMLAnchorElement>('whose'); a.textContent = one.name; a.href = `/specimens/${one.id}`; setTimeout(() => { hero.classList.remove('turning'); turning = false; }, 500); });
+    };
+    await room.done; hero.classList.add('grown'); new IntersectionObserver(([e]) => { room.asleep = !e.isIntersecting; }).observe(hero); Object.assign(window, { __room: room });
+  } catch (e) { console.warn(e); /* (its picture stays) */ }
+
+  // --- the latest day at each of the places, once somebody comes to look ---
+  const table = $('table'), seen = new IntersectionObserver(([e]) => {
+    if (!e.isIntersecting) return; seen.disconnect();
+    for (const id of five) void fetch(`/api/place/${id}/month.json`).then((r) => (r.ok ? r.json() : null)).then((got: { days: Row[] } | null) => {
+      const row = got?.days.at(-1), p = placeOf(id)!; if (!row) return; const reads = readingsOf(p, row); if (reads.slice(0, 5).some((r) => r.value === '—')) return;
+      table.querySelector(`th[data-place="${id}"] [data-date]`)!.textContent = dated(row.date); for (const td of table.querySelectorAll<HTMLElement>(`td[data-place="${id}"]`)) { const r = reads[Number(td.dataset.nth)]; td.querySelector('b')!.textContent = r.value; td.querySelector('small')!.textContent = r.unit; td.querySelector('span')!.textContent = r.name; }
+    }).catch(() => { /* the day it was built with stays */ });
+  }, { rootMargin: '300px' }); seen.observe(table);
 </script>

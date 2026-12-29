@@ -8,11 +8,11 @@ from: ulaanbaatar
 place: 'Forest Park, Portland'
 action: 'Band slides under band as it draws itself up, and out again as it opens.'
 inner: core
-innerName: a core with vines
+innerName: a banded core
 exoskeleton: 'Banded, as a woodlouse is: eight arched bands over its back from end to end, each lapping the one behind it, held by a keel and a rail down either flank. Its belly is open.'
-innerBody: 'One deep blue core, banded pale, lying along the keel. Amber vines with pink tips grow out of it through the open belly, violet fingers stand on it, and pink beads lie over it.'
+innerBody: 'One deep blue core, banded pale, lying along the keel. It shows through the open belly.'
 response: 'The water the ground in the park holds this hour: in sodden ground it lies open and has most to give, in dry ground it is drawn up band over band. How far it uncurls is the work''s own invention.'
-encounter: 'It feels for the other with its vines, one after another, and each curls round a rib. What it carries goes down the vines a bead at a time.'
+encounter: 'It feels for the other with filaments, one after another, and each curls round a rib. What it carries goes down the filaments a bead at a time.'
 carries: food
 needs: [water, spores]
 harmed: [charge]

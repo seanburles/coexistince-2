@@ -11,12 +11,14 @@ Every organism is made of three things: an outer body that does not move, an inn
 
 ## How a body is made
 
-The outer body is grown from a recipe of a few numbers. Cells are scattered over a folded surface, ribs are drawn where the cells meet, and the ribs are thickened and blended into one closed skin. The same recipe always grows the same shell, so a specimen can be stored as its recipe and grown again wherever it is shown.
+Each body belongs to one real place. The year there decides what kind of body can be born: how it holds itself, how wide its pores grow, how much life there is in it. Then a month of that place grows it, one day after another.
+
+It begins as a small closed skin with a few pores. As it swells its pores divide, as cells do when they have grown too large, and points stretch the skin between them. What is a few days old hardens, and never moves again. Nothing of it is drawn by hand, and the same days always grow the same body.
 
 The inner body is grown against the shell it lives in. It knows where the pores are, so it can lie back inside, press against a rim, and come out only where there is an opening wide enough.
 
 ## What is real and what is invented
 
-The readings are real: rain and humidity over Forest Park in Portland, the level of the sea at South Beach on the Oregon coast, the phase of the moon, and earthquakes anywhere. Each is shown with its source and the time it was true for, and is marked as observed, modelled or calculated.
+The readings are real: the wind, the rain and snow, the water, the warmth and the earthquakes of each of those days, at that place. The page of each body shows them day by day. Earthquakes are observed, and so is a river where there is a gauge in it; the rest are a weather model's values for the place.
 
-What a reading does to a body is invented. Pressure, room and willingness to let go are the work's own variables, and are always marked as simulated.
+What a reading does to a body is invented, and it is the same for every body. So is what two of them make of each other: rain, high water and warmth open a body, wind and cold close it, and that is why they are drawn together, hesitate, or keep apart.

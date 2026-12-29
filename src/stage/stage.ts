@@ -23,6 +23,7 @@ import { growFlow, type Flow, type Stuff } from '../body/flow';
 import { growCore, growFerro, growMantle, type Soft } from '../body/soft';
 import { noise3, rng } from '../body/rng';
 import { BEAT, pulse, type Pulse } from '../body/pulse';
+import { grown } from '../shown';
 
 /** The colours and smaller things an inner body is given. A body with no look is one plain colour. */
 export interface Look {
@@ -530,6 +531,8 @@ export async function growBody(recipe: Recipe, inner: boolean | Inner, look: Loo
   // the fungi on its bone, as places spores leave from
   const fruiting: { spots: number[]; colour: THREE.Color; extra: Extra | null }[] = [];
   const plant = (e: Element, i: number, near = false): Extra | null => {
+    // (what grows on top of a body is kept in its recipe, and not grown while it is hidden: see src/shown.ts)
+    if (!grown(e)) return null;
     const seed = recipe.seed * 31 + i * 7 + 5;
     let extra: Extra | null = null;
     if (e.kind === 'mist') {

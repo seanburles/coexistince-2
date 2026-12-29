@@ -1,6 +1,8 @@
 ---
 name: "Purple guy"
 order: 15
+# (hidden since 28 December 2026, for its name: give it one like the others and take out the next line to show it again)
+hidden: true
 signal: "The warmth of the air at Chamonix"
 reading: "temperature"
 kind: "scaled"
@@ -11,9 +13,9 @@ inner: "chambers"
 view: [0.9691, -0.1927, 0.1539]
 innerName: "pressure chambers"
 exoskeleton: "Scaled, as a cone is: its scales stand a golden angle apart, which lays them in two sets of spirals that cross, and the counts of the two sets are always neighbours in the Fibonacci numbers. Each scale lies over the ones behind it. Its bone is finished as cartilage. It was made from Forest Park, Portland, Oregon."
-innerBody: "Pressure chambers, blue-violet. It carries nuclei, hairs, vines, threads that hang from its bone and fungi on its bone."
-response: "Its body answers to the warmth of the air at Chamonix. Where that usually stands, it is at rest. Above it, its chambers stand out through the pores of its skeleton; below it, it draws back inside. Its hairs, vines and threads answer to the swell at San Pedro de Atacama: out above the usual level, back to stubs below it. The readings are real. How far it moves by them is the work’s own rule, not a measurement."
-encounter: "It carries moisture and is short of nutrients and charge. It gives what it carries to a body that is short of it, and takes what it is short of in return."
+innerBody: "Pressure chambers, blue-violet."
+response: "Its body answers to the warmth of the air at Chamonix. Where that usually stands, it is at rest. Above it, its chambers stand out through the pores of its skeleton; below it, it draws back inside. The readings are real. How far it moves by them is the work’s own rule, not a measurement."
+encounter: "When it reaches for another body it lets a drop of itself across on a thread. The drop closes over a part of the other, and then opens and is drawn home."
 carries: "water"
 needs: ["food", "charge"]
 harmed: []

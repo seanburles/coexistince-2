@@ -9,7 +9,7 @@ inner: strands
 view: [0.25, 1, 0.55]
 innerName: capillary strands
 exoskeleton: Three uneven arms on one rigid hub, with a hollow between them. The cells run long along each arm and close up at the hub, and one arm carries a turn.
-innerBody: A few strands of pearl gel, one along each arm, swollen at their nodes and thin between, meeting in a violet core at the hub. Amber nuclei sit round the nodes, rose cilia sway on the core, and beads of gel travel along the strands.
+innerBody: A few strands of pearl gel, one along each arm, swollen at their nodes and thin between, meeting in a violet core at the hub. Beads of gel travel along the strands.
 response: The sea level at South Beach sets which way the gel moves. A rising tide drives it toward the tips. A falling one draws it back and leaves room for what a neighbour gives.
 encounter: It explores a neighbour with one capillary, and can take up some of Orilia's pressure while it has room.
 carries: food

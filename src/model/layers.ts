@@ -152,7 +152,7 @@ export interface Attr {
 export const LAYERS: { id: Layer; name: string; says: string }[] = [
   { id: 'skeleton', name: 'Its skeleton', says: 'How it is built. These are in the bone itself, so they are settled when the body is made, from the weather it was made from: bone does not move afterwards.' },
   { id: 'surface', name: 'The surface of its skeleton', says: 'What the bone looks like: laid over what it is made of (Skeleton, What it is made of). Its place gives none of these a reading. Move any of them with its slider, give it a reading, or both.' },
-  { id: 'animal', name: 'The animal inside', says: 'Its size and its colours, from the weather it was made from.' },
+  { id: 'animal', name: 'The soft body inside', says: 'Its size and its colours, from the weather it was made from.' },
 ];
 
 export const ATTRS: Attr[] = [

@@ -10,7 +10,7 @@ action: 'A sail fills, and the slim body under it is carried round a little.'
 inner: chambers
 innerName: air chambers
 exoskeleton: 'Winged: five veined sails stand from a slim body, each a golden angle round from the last and none the mirror of another. Their cells are smaller toward the tip, as a dragonfly''s are.'
-innerBody: 'A slim row of bladders, violet and orchid with dark teal between, showing through four ports. Pink beads lie in the creases, yellow hairs stand on the crowns, and small blue caps stand on the bone.'
+innerBody: 'A slim row of bladders, violet and orchid with dark teal between, showing through four ports.'
 response: 'The wind over the park this hour loads the sails: slack in still air, full at forty kilometres an hour. The load is the work''s own invention.'
 encounter: 'In a wind it has more than it can keep and lets it go as a cloud of small swimmers. In still air it hangs, and has room.'
 carries: spores

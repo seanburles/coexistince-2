@@ -5,31 +5,28 @@ import Site from '../../layouts/Site.astro';
 import Reading from '../../components/Reading.astro';
 import Lights from '../../components/Lights.astro';
 import { STUFF } from '../../body/flow';
+import { shown } from '../../shown';
+import { inOrder } from '../../model/listed';
+import { boundOf, homeOf } from '../../model/answers';
 import { READS } from '../../signals/drive';
-import { MEASURES } from '../../signals/bind';
-import world from '../../data/places.json';
 
 export async function getStaticPaths() {
-  const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
-  return all.map((e, i) => ({ params: { slug: e.id }, props: { e, next: all[(i + 1) % all.length] } }));
+  const all = (await getCollection('specimens')).sort(inOrder);
+  // (one that is hidden has its page still, and no other page leads to it)
+  return all.map((e, i) => ({ params: { slug: e.id }, props: { e, next: [...all.slice(i + 1), ...all].find((o) => !o.data.hidden)! } }));
 }
 const { e, next } = Astro.props;
 const d = e.data;
 const second = ({ rain: 'rainWeek', tide: 'tideTrend', humidity: 'wind' } as Record<string, string>)[d.reading];
 const alive = d.inner !== 'none';
-// A body made in the dashboard lives by the weather of the place it was made from, and answers to what its maker bound
-// it to there: its body to one reading, its tendrils to another. One from before the dashboard keeps the park's.
+// (what it answers to: the readings its maker bound it to at a place of its own, or the park's. See model/answers.ts)
 const design = d.design ?? null;
 // (a second form of its kind, which a few of the bodies grown here have: see `Rare` in model/individual.ts)
 const rare = d.rare ?? null;
-const home = design && !design.frozen ? world.places.find((p) => p.id === design.place) ?? null : null;
-const bound = (['mass', 'reach'] as const).flatMap((c) => {
-  const b = design?.[c], m = b ? MEASURES.find((x) => x.id === b.measure) : null;
-  return b && m ? [{ c, m }] : [];
-});
+const home = homeOf(e), bound = boundOf(e);
 ---
 
-<Site title={d.name} description={d.action} image={{ src: `/stills/${e.id}.jpg`, width: 1220, height: 1000, alt: `${d.name}: ${d.exoskeleton}` }} bare>
+<Site title={d.name} description={d.action} image={{ src: `/stills/${e.id}.jpg`, width: 1220, height: 1000, alt: `${d.name}: ${d.exoskeleton}` }} bare quiet={d.hidden}>
   <main id="viewer">
     <section class="stage" id="stage" data-carries={d.carries} data-recipe={JSON.stringify(d.recipe)} data-look={JSON.stringify(d.look)} data-inner={d.inner} data-answers={d.reading} data-slug={e.id} data-view={d.view?.join(',')}
       data-rare={rare ? JSON.stringify({ share: rare.share, when: rare.when, over: rare.over, more: rare.more, recipe: rare.recipe, look: rare.look, view: rare.view }) : undefined}
@@ -44,7 +41,7 @@ const bound = (['mass', 'reach'] as const).flatMap((c) => {
       </div>
       <div class="lamps"><Lights from={{ [d.carries]: 'what it carries' }} /></div>
       <div class="under">
-        {(d.inner === 'chambers' || d.inner === 'ferro') && <button class="seg impulse" id="impulse"><span>Test impulse</span></button>}
+        {shown.impulse && (d.inner === 'chambers' || d.inner === 'ferro') && <button class="seg impulse" id="impulse"><span>Test impulse</span></button>}
         <div class="tools">
           <button id="pause" aria-pressed="false" aria-label="Pause" title="Pause"><svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9" /></svg></button>
           <button id="home" aria-label="Reset the view" title="Reset the view"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.6h2.6" /></svg></button>
@@ -73,7 +70,7 @@ const bound = (['mass', 'reach'] as const).flatMap((c) => {
               <Reading id={m.id} />
               {m.event ? (
                 <p class="soft">Every earthquake of magnitude 2.5 or more, anywhere on Earth, is a shock to it: it starts out through its skeleton and falls back, harder the greater the earthquake was. Most hours there are one or two.</p>
-              ) : (
+              ) : shown.simulated && (
                 <div class="drive">
                   <p class="meta quiet">Against its usual level · simulated by the work</p>
                   <p class="amount"><span data-r="stand-value">—</span><span class="rail mid"><i data-r="stand-bar"></i></span></p>
@@ -87,18 +84,20 @@ const bound = (['mass', 'reach'] as const).flatMap((c) => {
         <section class="live" aria-label="The reading it answers to, now" data-own={home ? 'home' : undefined}>
           <Reading id={READS[d.reading][0]} />
           {second && <Reading id={second} trace={false} />}
-          <div class="drive" data-drive={d.reading}>
-            <p class="meta quiet"><span data-r="drive-name">Response</span> · simulated by the work</p>
-            <p class="amount"><span data-r="drive-value">—</span><span class="rail"><i data-r="drive-bar"></i></span></p>
-            <p class="soft" data-r="drive-says"></p>
-          </div>
+          {shown.simulated && (
+            <div class="drive" data-drive={d.reading}>
+              <p class="meta quiet"><span data-r="drive-name">Response</span> · simulated by the work</p>
+              <p class="amount"><span data-r="drive-value">—</span><span class="rail"><i data-r="drive-bar"></i></span></p>
+              <p class="soft" data-r="drive-says"></p>
+            </div>
+          )}
         </section>
       )}
 
       <div class="meet">
-        <p class="meta quiet">In the exhibition</p>
+        <p class="meta quiet">When it meets another</p>
         <p>{d.encounter}</p>
-        <p class="meta quiet">Carries {STUFF[d.carries].name.toLowerCase()} · short of {d.needs.map((n) => STUFF[n].name.toLowerCase()).join(' and ')}</p>
+        {shown.simulated && <p class="meta quiet">Carries {STUFF[d.carries].name.toLowerCase()} · short of {d.needs.map((n) => STUFF[n].name.toLowerCase()).join(' and ')}</p>}
         <p class="links">{alive && <a class="second" href={`/specimens/${e.id}/visitor`} title="Alone in its room, answering you: by your camera, or by your pointer">Meet it face to face</a>}{alive && <a class="second" href={`/specimens?meet=${e.id}`}>Choose who it meets</a>}<a class="second" href="/exhibition">Enter Exhibition</a><a class="second" href={`/specimens/${next.id}`}>Next: {next.data.name}</a></p>
       </div>
     </aside>

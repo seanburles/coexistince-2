@@ -22,8 +22,8 @@
 @media (max-width: 560px) {
   .dbar { gap: 0.9rem; padding-inline: 0.9rem; }
   .dbar .brand { letter-spacing: 0.16em; font-size: 0.74rem; }
-  .dbar nav { gap: 0.9rem; }
-  .dbar nav a { font-size: 0.84rem; }
+  .dbar nav { gap: 0.9rem; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .dbar nav a { font-size: 0.84rem; white-space: nowrap; }
   .dbar .who .meta:not(.out) { display: none; }
 }
 

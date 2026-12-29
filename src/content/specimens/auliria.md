@@ -6,11 +6,11 @@ reading: moon
 place: The sky
 action: A filament curls around a neighbouring rib, holds, then lets go.
 inner: core
-innerName: grasping filaments
+innerName: a drawing core
 exoskeleton: A hollow crown with a second wall inside it. Junctions round the far edge are drawn out into spines, each on a tent of the ribs that met there.
-innerBody: An indigo core held in the middle of the two walls, which draws itself in and lets go. Vines are rooted in it. Each leaves through an opening of the inner wall and one of the outer, then goes over one rib and under the next, with a bud at every turn. Pale hairs stand on the core.
-response: The lit part of the moon sets how far the vines are grown. Near the new moon they stop at their own openings. Near the full moon they are out along the ribs. It is worked out from the date, and shown as calculated.
-encounter: It looks for a neighbour with bare ribs and slack in its tissue, works round to its open side, holds it, and lets it go. From a neighbour that has no use for what it carries, it takes what is there without being offered it, and finds out afterwards whether that was any good to it.
+innerBody: An indigo core held in the middle of the two walls, which draws itself in and lets go. When it reaches for another body, filaments leave through an opening of the inner wall and one of the outer.
+response: The lit part of the moon sets how often its core draws in, seldom at the new moon and often near the full, and rouses the sheen under its skin. It is worked out from the date, and shown as calculated.
+encounter: It looks for a neighbour with bare ribs and slack in its tissue, holds it, and lets it go.
 carries: charge
 needs: [spores, food]
 harmed: [water]

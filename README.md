@@ -3,16 +3,25 @@
 A website for Mot Lopez's COEXISTENCE: bodies of bone, tissue and gel that are formed by real
 places and live by what those places are doing now.
 
-- **Exhibition** (`/exhibition`): two bodies in one room, any two of the named ones. Real rain, a
-  real tide, the moon, the sun, the wind and the ground decide whether they draw back, pass a
-  little, exchange, join into one skeleton, leave a bud, or, now and then, whether one empties
-  the other and it dies. Museum mode is a guided tour of it: see below.
-- **Specimens** (`/specimens`): each named body, with the reading it lives by. A visitor chooses
-  any two there and is taken to see them meet (`/exhibition?pair=<one>-<other>`).
-- **About** (`/about`): how a reading becomes a movement, and where every reading comes from.
+- **Exhibition** (`/exhibition`): two bodies in one dark room, through the days of one month. They grow
+  while one looks on, meet before either is grown, and the rain, wind, water and warmth of each day at
+  their two places decide whether they attract, hesitate or repel. It has five controls and no more:
+  *Meet now*, *Conditions*, *Black light*, *X-ray* and *Museum mode*.
+- **Specimens** (`/specimens`): each body, with the days that made it. First those that were grown (from
+  Mot's five places, and from the Creator), and under them the older ones.
+- **About** (`/about`): how a day becomes a body, and where every reading comes from.
 - **Dashboard** (`/dashboard`, behind a sign-in, and not linked from the public pages): where
-  the makers make bodies in the **Creator**, keep them while they work, publish them as
-  specimens, take them off again, and download a skeleton to print. See *The dashboard* below.
+  the makers grow bodies in the **Creator**, keep them while they work, publish them as
+  specimens, take them off again, and save a skeleton for a printer. See *The Creator now*, and *The
+  dashboard* below.
+
+Since 28 December 2026 the site is being made calmer, by Mot's brief of that day: the bodies
+first, fewer things to press, and each body from one real place. What was taken away is hidden and not
+deleted (see *What is hidden*). Since the 29th the home page, the Exhibition, the Creator and the first
+of the specimens are of **grown bodies** (see the section of that name). The older bodies, and the pages
+that were made for them, are kept as they were. The rest of this file, from *What a body does* on, and most of *The
+dashboard*, tells of those. It still tells truly how they work, also of what is hidden now, such as the
+hunt, a death, the replays, the guided tour, or moss and fungi: that can be seen at `/lab/exhibition`.
 
 ## Run it
 
@@ -24,6 +33,7 @@ npm install
 npm run dev        # http://localhost:4321
 npx astro check    # types
 npm run build      # static public pages, plus server routes for live readings and the dashboard
+npm run pairs      # a new month for the Exhibition (see Grown bodies)
 ```
 
 After a change to the shape a specimen is checked against (`src/model/schema.ts`), start the dev
@@ -32,8 +42,271 @@ not read a file again that has not changed: so a specimen written before the cha
 without whatever the old shape did not know, and nothing says so.
 
 On your own machine the dashboard stands open at `/dashboard` with nobody signed in, keeps
-what you save in `.data/` (not committed), and publishes by writing the specimen's two files
+what you save in `.data/` (not committed), and publishes by writing the specimen's files
 into the working folder for you to commit. Nothing needs setting up to try it.
+
+## What is hidden
+
+`src/shown.ts` is the one place that says so. Set a line of it to `true` and that is back.
+
+| Line | What it hides |
+|---|---|
+| `growths` | Whatever grows on top of a body: fungi, moss, hanging threads, hairs and cilia, vines, nuclei, cups, the mist about it. (Its arms and its sheets are its own tissue, and are shown.) They are still in every recipe, and are only not grown |
+| `hunting` | Hunting, harm, wear and death |
+| `simulated` | The figures the work makes up for itself: moisture, nutrients, charge and spores; pressure; room |
+| `impulse` | *Test impulse*, on a specimen's page |
+| `shapes` | The Creator's lists of shapes and of walls |
+
+These lines are about the older bodies. A grown one has none of it.
+
+A specimen is hidden by `hidden: true` in its own file (`src/model/listed.ts`). It is left out of
+every list and of the Exhibition, and keeps its page for whoever has the address. One is: Purple guy.
+
+Whole pages that something else has taken the place of:
+
+| Address | What it is |
+|---|---|
+| `/lab/exhibition` | The Exhibition before the brief, with its list of pairs, its replays, its readouts, its hunt and its guided tour. Everything is on there, whatever the switches say |
+| `/lab/exhibition-calm` | The older bodies in the calmer Exhibition of 28 December, by live readings. Two older specimens that a visitor chooses meet here |
+| `/lab/home-before` | The home page before 29 December |
+| `/dashboard/creator-before` | The Creator before 29 December, for the bodies that were made in it |
+
+The older Creator has four steps too since the brief: choose a place; a body is born; try another, or
+keep it; publish. Every slider it had is under *Advanced*, which is shut until it is opened.
+
+Among the older bodies a meeting is told in three words now, *attract*, *hesitate* and *repel*. `endingOf` in
+`src/stage/rule.ts` says which of the older outcomes each stands for, until it is settled what
+makes two bodies compatible.
+
+## Grown bodies
+
+These are the bodies the site shows since 29 December 2026. Each is grown day by day from a month of
+real readings at one place.
+
+| Page | What is there now | What stood there before |
+|---|---|---|
+| Home | One of Mot's five places after another: its body grows through its month and stands for a while, then the next is born. Below it, what the latest day did at each of them | `/lab/home-before` |
+| Exhibition | Two bodies through the days of one month (see *Two that meet*) | `/lab/exhibition-calm` (of 28 December) and `/lab/exhibition` (before the brief) |
+| Specimens | First the five and whatever was published from the Creator, and under them the older bodies. A visitor may still choose two of the older ones: they meet at `/lab/exhibition-calm` | |
+| Creator | Four steps, and a body that grows in view (see *The Creator now*) | `/dashboard/creator-before`. A body that was made there still opens there |
+| About | How a day becomes a body. The older text stands below it, under *The bodies before these* | `src/content/pages/before.md` has that text |
+
+`/lab/grown` is the bench they were first grown on, and nothing links to it. It has four bodies from
+Grand Prismatic Spring, each from one month of 2025: December, and March, June and September
+(`/lab/grown/2025-03` and so on).
+
+None of them is modelled and then cut full of holes. Each is a living skin of cells, one cell to a pore:
+strands push outward from inside and make its points, the skin draws itself tight over them, cells
+that are stretched divide, and the wall between two cells is a thread of the skeleton. So the
+oldest threads are the stoutest and no two pores are alike. It hardens from behind, and what has
+set stays where it set.
+
+### What makes its form
+
+The rules are the same for every place and every month, and only the readings differ. No outline, point,
+angle or length of a body is set by hand, nothing is matched to a picture, and none was picked from
+several tries.
+
+**Its place's year** says what kind of body it is (`habitOf` in `nature.ts`).
+
+| Of its year | What it gives to any body from there |
+|---|---|
+| Rain and snow | How large a pore grows before it divides, and how far the points curl. Where it is dry they are long, bare needles |
+| Still and wet air | A skin blown full like a bubble. Where it is windy or dry it is stretched between the points like a tent |
+| Wind | How far the points reach, and how long it takes until they begin again |
+| Warmth and rain together | How much lives in it |
+| Cold | A stouter stem and stouter points |
+| The trees about it | How tall it climbs |
+| The sea about it | Points that stand out or hang, and a short foot. On land they turn up toward the light, and it stands on one long point |
+| How far its longest day is from its shortest | Whether points come one after another, or several at once |
+| How far summer is from winter | How unlike its pores are |
+
+**Its month, day by day,** says how this one came out (`daysOf` in `nature.ts`, and `sim.ts`). A reading is
+taken between the ends that it had in the year at that place, so that a calm place has its storms too.
+
+| Reading | What it does |
+|---|---|
+| Wind | Points begin again each time it has run far enough: one, two, three or five at once, by how hard it blows. They stand evenly round the stem, each turn a golden angle on from the last. What grows down the wind grows long, and what grows into it stays short. It also leans the living end, carries the points along and hastens both |
+| The waves, a river, or the light | How fast it grows. The waves where three tenths or more of what lies about it is sea; a river where one usually carries a tenth of a cubic metre a second or more; the light where there is neither |
+| The warmth of the water, the sea or the ground | How far the flesh goes up into each point. And its colour, lobe by lobe: lighter for one laid on a day that was warm for what it had been until then, deeper for one laid when it was cold for that |
+| Rain and snow | Let the pores grow larger. And a young wall that is wetted about the time it sets may melt away, so that two pores are one |
+| Cold, below 4 °C | Hardens the skin sooner, thickens what sets in it, turns the ends of the points outward, and leaves more of a second wall standing |
+| Earthquakes within 300 km | Leave a seam of stouter threads in whatever is setting that day. The further off, the less they are felt |
+
+One rule has no reading: points that begin early hang, and those that begin late stand up, as the
+branches of a fir do (at sea, less so). What the rules leave open is settled by chance, and the chance by a number made
+from the place's name (`seedOf` in `places.ts`), so that the same days always grow the same body. *Try
+another* in the Creator takes the next number.
+
+The four on the bench are older than the rule for a year. They share a habit that was tried out there
+(`GRAND_PRISMATIC` in `sim.ts`), and the rule comes to nearly the same at the climate of Yellowstone.
+
+**Its colours** (`palette.ts`): a pale skeleton, and one colour inside. The colder and wetter its place, the
+rosier that is; the hotter and drier, the more golden; and the red of meat, which lies between, is left
+out. The skeleton is bluish where it is cold, ivory where it is dry, and milky in between. Grand Prismatic
+alone keeps the amber it was first drawn with.
+
+The growth goes forward day by day, each day from its own readings and those before it. Two things still
+look a few days ahead: how much of the second wall there is (the cold of the six days from when the outer
+wall has set there), and how far a cord of flesh goes up its point (the warmth when the point is five days
+old). For a month that is over that makes no difference. It has to change before a body is grown from
+readings as they come in.
+
+### Two that meet
+
+The Exhibition goes through the 31 days of a month at 4.6 seconds a day. One body is there alone from the
+first day. On the seventh the other comes in, half grown itself, and they go on growing while they meet.
+When the month is over they stay for 34 seconds, and then the next two come.
+
+- **What they are to each other** is settled day by day (`course.ts`). Rain opens a body, and high water, and
+  warmth; wind closes it, and cold. It goes by what has changed: what is always so at its place it is used
+  to. Two that are open attract, two that are closed repel, and one of each hesitate. An earthquake at
+  either place makes both of them shrink back. The page says which it is, and why.
+- **It stays in their bones.** They were grown beside each other: a point that grows on a day when they are drawn
+  together bends toward the other one, and on a day when they are not it bends away.
+- **What moves** is what lives in them, never the bone. It draws together, and that pushes a body along; it
+  swells toward the other and comes out through the pores on that side, or draws back. Where they touch, some
+  of the colour of each goes over into the other, spreads there for some days, and stays (`room.ts`).
+  They touch, and are never inside one another (`touch.ts`).
+- **Which two.** The five stand in a ring, and each meets the two beside it: Grand Prismatic, Central
+  Amazon, Axial Seamount, Dallol, Blood Falls. After those five pairs come the bodies published from
+  the Creator, each with one of the five. Whoever comes back finds the next two.
+- **The five controls.** *Meet now* calls them together, whatever their days say. *Conditions* holds the day and lays
+  its readings beside them. *Black light* shows what is alive, and the bone goes dark. *X-ray* shows how
+  they stood on days 3, 5, 8, 13 and 21, one inside the other. *Museum mode* plays the month with its data,
+  which fades at the end.
+
+`?pair=dallol,axial` asks for one pair and `?with=<specimen>` for one body; `?day=20`, `?light=black`,
+`?light=xray`, `?conditions` and `?museum` open it so. `?still` leaves the words out and stands still, for a picture.
+
+### The Creator now
+
+1. **Choose a place.** There are 27. Its last 31 whole days are read there and then
+   (`/api/place/<id>/month.json`, `src/signals/month.ts`).
+2. **A body is born**: it grows in view, in about ten seconds.
+3. **Try another, or keep it.** Another is a second body of the same days.
+4. **Publish.**
+
+*Advanced* is shut until it is opened. In it are eleven sliders (`hands.ts`): nine for its form, two for its
+colours. Each moves one thing by degrees, away from what its place gave, and deals no new chances, so
+that it stays the same body. A line about it can be written there, and its skeleton saved for a printer.
+
+`/dashboard/creator?place=hilo` begins at a place, `?id=` opens a body that was kept, `?specimen=dallol` one
+that is on the site, to be changed where it stands, and `?like=dallol` begins a second one from it.
+
+A kept body is three files in the dashboard's store (`grown/<id>.json`, `.jpg` and `.body`). Published it is
+three files of the site: `src/content/grown/<name>.json` (all that it is grown from, its words, and the
+readings of the one it meets), `public/stills/grown/<name>.jpg` and `public/bodies/<name>.body`. Out of the
+first the third can be grown again at any time.
+
+The five can be changed as well (`?specimen=`). Home, its page and the Exhibition then show the one that was
+published. The ten that were grown for the pairs follow with `npm run pairs same`, which keeps whatever was
+moved by hand. To hide a body, put `"hidden": true` in its file: it is left out of the lists, of home and of the
+Exhibition, and keeps its page.
+
+### What is in it
+
+Behind the outer net stands what is left of a second wall: plates with hollow sides on short struts, some
+still joined to one another and others drawn out into thorns. The flesh lies round the stem in lobes,
+packed a golden angle apart as leaves are, with a cord of it up every point. While the body grows a lobe
+buds from the stem, a cord follows behind the skin of its point, and the creases between lobes deepen
+once they have come to rest. The second wall holds it back. Films stand in the youngest pores.
+
+### How it is seen
+
+It is drawn in two ways, of the same matter and under the same lamps.
+
+- **Standing still, and by itself, it is photographed** (`look.ts`). The picture is the average of many exposures
+  (up to 960), through a wide lens, with soft lamps mostly behind the body.
+- **While anything moves** another picture stands in, made in one go and with nothing in it left to chance,
+  so that nothing can flicker (`live.ts`). The photograph comes up over it about a second after the body has
+  come to rest. In the Exhibition and on the home page there is always something moving, and this is the
+  picture throughout.
+
+The bone is rounded as finely as it has to be from where it is looked at: by the graphics card while it
+moves, and in the worker once it stands. The photograph never keeps the graphics card more than one
+picture behind, so that the body follows the hand at once. On an M1 Max the bench's December turns and zooms at
+sixty pictures a second at every distance (in a window of 1369 × 942 with two pixels to a point), and
+the heaviest pair of the Exhibition runs through its month at sixty. Where most pictures come late the moving
+one is drawn smaller, but only if that helps: a browser that saves power shows thirty a second whatever is
+drawn, and there it stays whole (`pace.ts`).
+
+Its opening picture is on a specimen's page from the start and gives way to the body itself, which is
+there after one and a half to two seconds.
+
+### Its files
+
+| In `src/grown/` | What |
+|---|---|
+| `places.json`, `places.ts` | The 27 places with their year, Mot's five, and the number of each. Written by `scripts/places.mjs` |
+| `nature.ts` | What a place's year and its days give to a body |
+| `hands.ts`, `palette.ts` | What a maker can move by hand, and the colours |
+| `made.ts` | A body as its maker has it: place, days, number, hands. All that it is grown from |
+| `sim.ts` | The growth, day by day |
+| `net.ts`, `inner.ts` | The skeleton as a net of threads and junctions (how stout each is, what rain melted, what an earthquake marked), and what is left of the second wall |
+| `life.ts` | How that net stood at any moment of its month |
+| `shape.ts`, `closer.ts`, `runs.ts` | The net as one closed surface; the same from near, rounded again where it is seen to need it; and which of it is in the picture at all |
+| `flesh.ts` | What lives inside it, and the films |
+| `body.ts`, `worker.ts` | All of it for one moment, made beside the page so that the page is never held up |
+| `keep.ts`, `written.ts` | A grown body as a small file, and what it was grown from as one that people can read |
+| `stuff.ts`, `look.ts`, `even.ts`, `live.ts` | Bone, flesh and film as light meets them, and the lamps; the photograph, and the order its chance is dealt in; the picture while something moves |
+| `one.ts`, `frame.ts`, `pace.ts` | One body on the card, where to look at it from, and how large the moving picture is drawn |
+| `studio.ts`, `stage.ts` | One body by itself, for a specimen's page and the Creator (`src/components/Body.astro`) |
+| `room.ts`, `course.ts`, `touch.ts` | Two of them, for the Exhibition and the home page: how they move, what they are to each other, and where they touch |
+| `pairs.ts`, `pairs/` | Which two meet, their days, and the ten bodies grown for each other |
+| `words.ts`, `reads.ts` | What is said of a day, and the readings beside a body (`src/components/Month.astro`) |
+| `print.ts` | The skeleton as it is to be printed |
+| `months.ts`, `grand-prismatic-2025-*` | The bench's four months: their readings, and what grew from them |
+
+Elsewhere: `src/model/grown.ts` is the one shape every grown body is checked against, `src/server/grown.ts` keeps and
+publishes them, and `src/signals/month.ts` reads a month.
+
+A `.body` file is what grew, kept so that nobody has to wait for it. One that no longer fits its readings
+or its habit is grown again in the browser, which takes some ten seconds.
+
+### A new month
+
+`npm run pairs` reads the last 31 days at the five places, grows the five and the ten, looks each of them over
+(closed, in one piece, no cell torn), and writes them down. It takes about a minute, and writes nothing if one of
+them fails. `npm run pairs same` grows them from the days that are on file. The month on the site now is 27
+November to 27 December 2026. Nothing renews it by itself yet.
+
+After a new month the five need new pictures. For each, open `/dashboard/creator?specimen=dallol`, wait until it
+stands there, and save its picture as `public/stills/grown/dallol.jpg` from the console:
+
+```js
+Object.assign(document.createElement('a'), { href: URL.createObjectURL((await __studio.portrait()).picture), download: 'dallol.jpg' }).click()
+```
+
+The year of each place is renewed with `node scripts/places.mjs`, after `climate.mjs` and `land.mjs`; then
+`npm run pairs`. After a change to how bodies grow (`sim.ts`), run `npm run grow` for the bench and `npm run pairs same`
+for the site. What was published from the Creator stays as it was.
+
+For one more month on the bench: `npm run readings 2025-07`, a line in `months.ts` with `wide: 1`,
+`npm run grow 2025-07`, and then its picture. Open `/lab/grown/2025-07?most=1408` in a square window, 1600 pixels a
+side, and wait some ten seconds for the photograph to be done. In the console, this in one line gives the
+picture for `public/stills/grown/grand-prismatic-2025-07.jpg`, and `__wide` the number for `months.ts`:
+`__look.show(1), document.getElementById('view').toDataURL('image/jpeg', 0.9)`
+
+### In print
+
+In the file for a printer no thread is thinner than is asked for: 0.8 mm from the Creator, or by the address on
+the bench (`/lab/grown?mm=300&least=0.8`). A pore too small to stay open at that is filled, and the free thorns
+of the second wall are left out, as they would only snap off. The flesh is soft and is not in it.
+
+| 200 mm long, 0.8 mm | Size | Volume | Threads made stouter | Pores still open |
+|---|---|---|---|---|
+| March, 9 points | 156 × 177 × 200 mm | 14.4 cm³ | 68% | 1,688 of 1,786 |
+| June, 5 points | 63 × 121 × 200 mm | 9.2 cm³ | 60% | 1,245 of 1,289 |
+| September, 3 points | 77 × 145 × 200 mm | 14.2 cm³ | 49% | 824 of 835 |
+| December, 17 points | 177 × 200 × 158 mm | 14.9 cm³ | 88% | 3,238 of 3,776 |
+
+At 300 mm half of December's threads have to be made stouter, and 3,632 of its pores stay open.
+
+This is reckoned and has not been in a slicer or on a printer. Each of the four is closed and in one
+piece, at both sizes, and so is each of the fifteen that `npm run pairs` grows, at 200 mm. A thread asked to be
+0.8 mm is a little finer at its middle, and at 200 mm fewer than one place in a hundred of the bench's four lies on
+less than 0.56 mm of bone, most of those in the second wall and its struts.
 
 ## How it is put together
 
@@ -43,11 +316,16 @@ into the working folder for you to commit. Nothing needs setting up to try it.
 | `src/stage/` | The room: lights and camera, one body on a stage, the encounter between two, the outline of each one's bone that keeps them out of one another (`hull.ts`), and the bridge they build when they join |
 | `src/model/creature.ts` | The rules that turn a place's readings into a body, each with its reason in words (what a new body is made by, and what a body kept earlier is still made by, are written at its head and under *The dashboard* below), and the chance that settles what the readings leave open (`?seed=` has the same body again; 0 is the plain one) |
 | `src/model/individual.ts` | A named specimen grown for a visitor is one of its kind, and not the same one twice; and, for a specimen that has a rarer second form, which of the two this one is |
+| `src/shown.ts` | What is shown and what is hidden (see *What is hidden*) |
+| `src/model/listed.ts`, `src/model/answers.ts` | Which specimens the public pages show, and what each of them answers to |
+| `src/grown/` | The grown bodies, day by day from one real place each, and all that draws them and moves them (see *Its files*) |
+| `src/model/grown.ts`, `src/server/grown.ts`, `src/signals/month.ts` | The same for them: the one shape each is checked against, how one is kept and published, and how a month at a place is read |
+| `src/content/grown/`, `public/bodies/`, `public/stills/grown/` | The grown specimens: what each was grown from, the body itself, and its picture |
 | `src/signals/` | The sources, read on the server, and the invented levels made from them |
-| `src/pages/api/` | `signals.json` (the exhibition's readings) and `place/[id].json` (the readings at one place or station) |
+| `src/pages/api/` | `signals.json` (the older bodies' readings), `place/[id].json` (the readings at one place or station) and `place/[id]/month.json` (its last month, a row to a day, which a grown body is grown from) |
 | `src/model/design.ts`, `schema.ts` | What a maker asks for in the Creator (pushes, nudges, readings given to its layers, temperament, what it answers to), and the one shape every saved body and specimen is checked against |
 | `src/model/layers.ts` | What moves what: every reading a place gives, as a level from nothing to all of it; the attributes of a body by layer, each with its place's own rule; and the kinds of thing that grow on it |
-| `src/dash/creator.ts` | The Creator's page: the stage, the weights, the live readings, saving and publishing |
+| `src/dash/creator.ts` | The older Creator's page: the stage, the weights, the live readings, saving and publishing |
 | `src/dash/atlas.ts` | The map a reading is chosen on |
 | `src/signals/spots.ts`, `src/data/stations.json` | Everywhere a reading can be taken at: the twenty-three places and the stations, and where each falls on the map |
 | `src/data/land.json` | The outline of the world's land for that map, as one path |
@@ -67,8 +345,8 @@ into the working folder for you to commit. Nothing needs setting up to try it.
 Every public page carries a title, a description and a picture for wherever its link is shared (`src/layouts/Site.astro`): `public/og.jpg` for most, and a specimen's own still for its page. The addresses in those tags need the site's own address, which is `site` in `astro.config.mjs`: `SITE_URL` if it is set, or else the address Vercel gives the project. The mark in the browser tab is `public/favicon.svg` (with `favicon.ico` and `apple-touch-icon.png` drawn from it).
 
 There is no database. Everything the public site shows is files in this repository: a specimen
-is `src/content/specimens/<name>.md` and `public/stills/<name>.jpg`, whoever or whatever wrote
-them. The site can be moved with its repository alone. Only bodies still being worked on live
+is `src/content/specimens/<name>.md` and `public/stills/<name>.jpg`, and a grown one the three files named
+above, whoever or whatever wrote them. The site can be moved with its repository alone. Only bodies still being worked on live
 elsewhere (see below), and losing them would lose no published specimen.
 
 ## The dashboard
@@ -90,7 +368,11 @@ On the deployed site, with the first two missing the dashboard is shut; with no 
 nothing can be saved; with no GitHub token bodies can be saved but not published. Each of these
 is said on the dashboard's own page.
 
-**How a new body is made now: the return.** From 20 to 22 December 2026 the whole collection was
+**From here on this section is about the older Creator** (`/dashboard/creator-before`) and the bodies made in
+it, except for what it says of keeping, publishing and taking off, which goes for both. For the one that opens now
+see *The Creator now*, under *Grown bodies*.
+
+**How a body is made there: the return.** From 20 to 22 December 2026 the whole collection was
 taken toward a folder of Montse's examples: five more builds, then a lean toward them, then the
 method (all three are written out below, because a body kept in those days is still made by
 them). Her word on it was that it had grown too complicated, that most things were better
@@ -390,7 +672,7 @@ the wind stand in for the swell.
 **Making a body.** A body begins with a place, as it always did (`creature()` in
 `src/model/creature.ts`). Which build it is, is thrown by the place and the number of the throw
 alone: no weight throws it again. The maker may name its *shape* and its *wall* outright (two
-lists on the Skeleton tab), which is how two kinds come to be in one skeleton: a spire that is
+lists on the Skeleton tab, hidden now: `shapes` in `src/shown.ts`), which is how two kinds come to be in one skeleton: a spire that is
 banded, a star that is slatted. Everything else is an *amount*, 0 to 1, laid over the body that
 was thrown, and each moves the geometry by degrees with no threshold anywhere:
 
@@ -705,11 +987,11 @@ And a body numbered from 1,000,000 up to 10,000,000 (`LEANT` to `PLACED` in `src
 
 One weight is given up for it. A frame stands on the junction that faces its way best, wherever on the wall that is, so opening or closing an end can stand it somewhere else: of fifty such bodies, an end opened by 0.07 moved a frame on seven, and by 0.15 on fifteen. A weight moves a body by degrees and never throws it again, so a body that carries frames, fans or horns by its lean keeps its ends and its ports as they were thrown, and its Open weight says there is nothing there to move. About half of the bodies numbered from 1,000,000 to 10,000,000 are such, and so is a body made by the method that stands frames, fans or horns as the marks of its place.
 
-One body can kill another (`draining` in `src/stage/rule.ts`). It is decided by the hour, as everything else is: where the one that takes is all but empty and the other has next to nothing to spare, or where a hunter's reach is nearly full out on a body that is nearly wholly slack, what is taken is not what can be spared. Left to themselves it comes to that about one such meeting in three; an archived hour that is played on purpose plays as the rule has it (try `/exhibition?pair=orilia-auliria&replay=dry-moon`, or `pair=lamiria-oniscia` for one that is nobody's intention). The body that is emptied dies (`Body.dead`): its colour goes out of it from where it was held, what is inside it dries and shrinks to a third (`Body.girth`), and what grows on it dies back. Its bone never changes size or form: it is bleached, as dead coral is, chalk white with no sheen on it (`uDeadB` in `src/body/light.ts`). What is left stays where it died for two and a half minutes, turning very slowly, and gives nothing more; then it goes down out of the light. The other goes home swollen, stained through with the dead one's colour, and does not do it again for a quarter of an hour. Where the dead one lived, another of its kind begins from a bead.
+One body can kill another (`draining` in `src/stage/rule.ts`). It is decided by the hour, as everything else is: where the one that takes is all but empty and the other has next to nothing to spare, or where a hunter's reach is nearly full out on a body that is nearly wholly slack, what is taken is not what can be spared. Left to themselves it comes to that about one such meeting in three; an archived hour that is played on purpose plays as the rule has it (try `/lab/exhibition?pair=orilia-auliria&replay=dry-moon`, or `pair=lamiria-oniscia` for one that is nobody's intention). The body that is emptied dies (`Body.dead`): its colour goes out of it from where it was held, what is inside it dries and shrinks to a third (`Body.girth`), and what grows on it dies back. Its bone never changes size or form: it is bleached, as dead coral is, chalk white with no sheen on it (`uDeadB` in `src/body/light.ts`). What is left stays where it died for two and a half minutes, turning very slowly, and gives nothing more; then it goes down out of the light. The other goes home swollen, stained through with the dead one's colour, and does not do it again for a quarter of an hour. Where the dead one lived, another of its kind begins from a bead.
 
 A body can also be worn down to that, over many meetings (`Encounter.life` in `src/stage/encounter.ts`). Each has so much to live on. What it gives costs it, and more where it was taken and not offered; what it takes in that it was short of makes it up again, and so, slowly, does being left alone (forty minutes for the whole of it). Two that give to one another keep one another going. Where it goes all one way, the one that only gives runs down: below three fifths it grows thin inside its bone, its colour poorer, what grows on it drawing back. And the meeting that asks more of it than it has left is a draining: the last is taken all the same, and it dies. The Exhibition says how much each has left to live on, and says so when a death came of this. How much each of these things counts is the work's own guess; with them, a body that is hunted lasts roughly ten to fifteen minutes, and one that gives willingly and is given nothing back, perhaps forty.
 
-Museum mode (`/exhibition?…&museum`, or the button) is a guided tour and explainer (the tour is in `src/pages/exhibition.astro`). It follows what the two bodies are doing and, for each thing worth seeing, turns to the light that shows it, says in a card what is happening and why with two or three figures, slows the room a little (`Stage.pace`) and brings the view in on the part that matters. While something passes between them it is the X-ray, so the particles are seen inside; afterwards the black light, which shows what was left in the one that took it; at rest it goes round the readings, the black light and the X-ray in turn. Leaving museum mode puts back the light, the pace and the view it found.
+On the older page museum mode (`/lab/exhibition?…&museum`, or the button) is a guided tour and explainer (the tour is in `src/pages/lab/exhibition.astro`). It follows what the two bodies are doing and, for each thing worth seeing, turns to the light that shows it, says in a card what is happening and why with two or three figures, slows the room a little (`Stage.pace`) and brings the view in on the part that matters. While something passes between them it is the X-ray, so the particles are seen inside; afterwards the black light, which shows what was left in the one that took it; at rest it goes round the readings, the black light and the X-ray in turn. Leaving museum mode puts back the light, the pace and the view it found.
 
 The bodies are drawn to read as a photograph of something small and alive, not as a drawing of one. Four things do most of it. The room they reflect (`src/body/studio.ts`) is lit as a specimen is photographed: a broken soft lamp overhead, two bright strips behind for the edges, a few small hard lamps for the points of light on anything wet; the stage keeps it turned to the viewer and lets it sway, so those lights travel. Light from the lamps behind comes through whatever is thin, and no living part is one flat colour (`lit` in `src/body/light.ts`: `userData.thin`, `userData.vary`). Bone is deepest in colour where it began and palest at the edge it grew last, banded the way it grew, flushed with one other colour, damp in patches; and not every skeleton is bone-like: four finishes are wet (`slime`, `opal`, `gristle`, `roe` in `src/body/bone.ts`), which some bodies of a place wear by chance where its year allows. And it is all seen through a lens (`src/stage/lens.ts`): the far side of a body is a little out of focus, the corners fall off, and there is a fine grain. The levels are kept low on purpose: a white skeleton must never burn out, or its structure is lost (the glow pass lets in only true highlights).
 
@@ -727,7 +1009,7 @@ What is left of one that has died is not moved by that water. It stays where it 
 
 A body can answer whoever stands in front of it. There are two pages for it:
 
-- **Face to face**, `/specimens/<name>/visitor`: the public one. One animal alone in its room, one
+- **Face to face**, `/specimens/<name>/visitor`: the public one. One organism alone in its room, one
   button to turn the camera and the microphone on, another to turn the room's sound on, and a short
   list of things to try, each of which lights while it is seen (or heard) to be done. With the
   camera off the pointer is a hand. It is reached from each specimen's page
@@ -882,13 +1164,14 @@ pale discs. `stage.soft` sets how shallow it is (0 sharp throughout, 1 as made, 
 
 ## Data
 
-Every source is free and needs no key. Only a place's latitude and longitude are sent.
+Every source is free and needs no key. Only a place's latitude and longitude are sent, or the number of a gauge.
 
 | Source | Gives |
 |---|---|
 | Open-Meteo forecast, archive, marine, air quality and flood services | Weather this hour and for the last thirty days, the year's climate, waves and sea level, dust and fine particles, river flow |
 | NOAA CO-OPS station 9435380 | The tide at South Beach, Oregon |
 | USGS | Earthquakes, world-wide and within 300 km of each place |
+| USGS gauge 06036905, Firehole River near West Yellowstone, Montana | For Grand Prismatic: how much runs in the river below the spring, and how warm it is. Measured, and not modelled |
 | NASA MODIS (ORNL DAAC) and the Copernicus height model | Tree cover, greenness and relief about each place. The MODIS land products do not reach Antarctica: at McMurdo Sound the cover is left as not known and the greenness as none, and its height, relief and sea are from the height model |
 | Natural Earth, 1:110m land (public domain) | The outline of the land on the Creator's map (`src/data/land.json`), drawn in the Equal Earth projection |
 | Locus Sonus sound map (`locusonus.org/soundmap`) | Which open microphones are sending now, and their live sound, for the face-to-face page. Asked for only when a visitor turns the sound on; nothing is sent to it |
@@ -900,6 +1183,11 @@ shown as simulated.
 
 ## Not here yet
 
+- Nothing of the grown bodies has been judged by Mot: what of a year or a day does what, how much of it, the colours, what makes two attract or repel, how long a day lasts and how long the two stay, the ranges of the sliders, and which of the older specimens are to stay on the site.
+- A month that renews itself. The Exhibition shows the last month that `npm run pairs` read. A body that goes on growing every day needs the two rules changed that still look a few days ahead (see *What makes its form*).
+- The gestures the brief asks for (open, feel around, pull back, stay still), beyond what tissue does now in a meeting.
+- A grown body before a visitor's camera: the face-to-face page is for the older ones.
+- A picture of its own for a pair, where the Exhibition is shared.
 - The two kinds have not been judged. Which two places, and every figure of the medusa and the butterfly (how many frames and fans, how long, how beaded, how many tendrils), are first guesses. The ranges of the Wings sliders are guesses as well. (That wings of bone stand still and sheets of soft tissue move is settled, and is not one of the guesses.)
 - The palettes have not been judged either: the colours of each, every weight in `paletteOdds`, the 0.12 below which a palette is not thrown for, the two reef bodies in five worn the other way about, and the half of the bodies of a clear palette that are given clear tissue.
 - What went with the return and may be wanted back: arms by rule on a shore and in a river (a new body has arms only by hand, or as a medusa); the rarer winged forms of Orilia, Véspora and Auliria; the five specimens no longer shown. And one thing that stayed and may not be wanted: the older winged build, Aléria's sails of bone, is still thrown for by about three bodies in a hundred.
@@ -913,7 +1201,7 @@ shown as simulated.
 - A body's own size in the Exhibition (`scale` is written in its file and not yet used there).
 - What latitude should move. It is a reading like any other and can be given to any attribute with a weight; no attribute is moved by it until a maker says so.
 - Ferns. Nothing on a body is a fern yet: its leafy growth is vines, moss and fungi.
-- River gauges. A river's flow is the river model's figure (GloFAS, by way of Open-Meteo) for a five-kilometre cell, at the stations for a named river and at the places for whichever river is nearest. No reading yet comes from a gauge standing in a river.
+- River gauges. A river's flow is the river model's figure (GloFAS, by way of Open-Meteo) for a five-kilometre cell, at the stations for a named river and at the places for whichever river is nearest. Only Grand Prismatic has a gauge standing in its river.
 - Moving about the map. Pins that lie on each other (Forest Park and the Willamette) are offered by name beside the one that was chosen, and every place is listed under the map.
 - A season that turns. A specimen keeps the season it was made in; it does not yet go from summer to autumn while it is shown.
 - Pellucida, whose soft body is far larger than its skeleton, and the clear membrane with pigment held inside that it needs.

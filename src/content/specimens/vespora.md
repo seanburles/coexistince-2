@@ -9,7 +9,7 @@ inner: mantle
 view: [0.45, 0.25, 1]
 innerName: mantle
 exoskeleton: A long double wall with a turn along its length, close-celled at one end and open at the other, where the ribs run out into a fringe.
-innerBody: One thin violet sheet, wrapped round inside the second wall and left open along a seam, pale-flecked and thin enough to see through. Its edges turn teal and are thrown into folds. Its lip stands out of the shell's open end, and soft fingers stand along every open edge, each with a pale band and an orange bead at its tip. On the sheet itself are short ringed stalks, and small cups that open and close.
+innerBody: One thin violet sheet, wrapped round inside the second wall and left open along a seam, pale-flecked and thin enough to see through. Its edges turn teal and are thrown into folds. Its lip stands out of the shell's open end.
 response: Humidity in the park sets how long the mantle holds its folds, and a change in the wind changes how fast a wave travels through it.
 encounter: A long, light touch can leave a piece of membrane on another shell. A sharp pull lets the fold go.
 carries: spores

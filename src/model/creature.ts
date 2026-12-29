@@ -162,6 +162,8 @@ export interface Reason {
   measure: string;
   figure: string;
   gives: string;
+  /** what it says besides, of what grows on the body; or true, where it speaks of nothing else. Neither is shown while growths are hidden (see src/shown.ts) */
+  growth?: string | true;
 }
 
 export interface Creature {
@@ -702,7 +704,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   // (how far into leaf it is: bare in deep winter, full from late spring to early autumn)
   const inLeaf = !seasons ? 1 : 1 - turns * (1 - clamp(Math.min((since - 60) / 70, (330 - since) / 55)));
   const fog = w ? clamp(Math.max((6 - w.visibility) / 5.5, (w.lowCloud / 100) * clamp((w.humidity - 85) / 15) * 0.6)) : 0;
-  if (time) reasons.push({ span: recent, measure: 'The time of its year', figure: time, gives: time === 'autumn' ? 'Autumn here. What grows on it has turned amber and rust, and is thinning; fungi fruit most now.' : time === 'winter' ? 'Winter here. What grows on it is dull and sparse, and much of it has fallen.' : time === 'spring' ? 'Spring here. What grows on it is new: light, yellow-green, and not yet all there.' : 'Summer here. What grows on it is full and deep green.' });
+  if (time) reasons.push({ span: recent, measure: 'The time of its year', figure: time, gives: time === 'autumn' ? 'Autumn here. What grows on it has turned amber and rust, and is thinning; fungi fruit most now.' : time === 'winter' ? 'Winter here. What grows on it is dull and sparse, and much of it has fallen.' : time === 'spring' ? 'Spring here. What grows on it is new: light, yellow-green, and not yet all there.' : 'Summer here. What grows on it is full and deep green.', growth: true });
 
   // --- its ground: how it is built ---
   // what grows on it is as green as the land was when the satellite last passed: olive when lean, full green when lush.
@@ -714,11 +716,11 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     : [l, ch, h];
   const leaf = css(lch(...tone(0.62, 0.04 + 0.11 * green, 112 + 38 * green))), leafDeep = css(lch(...tone(0.45, 0.04 + 0.1 * green, 118 + 38 * green)));
   if (L) {
-    if (canopy > 0.3) reasons.push({ span: 'Its ground', measure: 'Under trees', figure: `${L.tree}%`, gives: `${canopy > 0.7 ? 'Forest' : 'Broken woodland'}. The body stands tall on roots: its spines gather at its base, and its cells are finer toward its top. Vines leave through its pores, and moss hangs in threads from the undersides of its ribs when the week has been wet enough to hold it.` });
+    if (canopy > 0.3) reasons.push({ span: 'Its ground', measure: 'Under trees', figure: `${L.tree}%`, gives: `${canopy > 0.7 ? 'Forest' : 'Broken woodland'}. The body stands tall on roots: its spines gather at its base, and its cells are finer toward its top.`, growth: 'Vines leave through its pores, and moss hangs in threads from the undersides of its ribs when the week has been wet enough to hold it.' });
     if (rugged > 0.35) reasons.push({ span: 'Its ground', measure: 'Rise and fall within 13 km', figure: `${n0(L.relief)} m`, gives: `${rugged > 0.7 ? 'High mountain' : 'Hill country'}. Its surface is thrown up unevenly${canopy > rugged ? '' : ', and its spines gather at its top, as peaks'}.` });
-    if (sea > 0.15) reasons.push({ span: 'Its ground', measure: 'Sea about it', figure: `${(sea * 100).toFixed(0)}%`, gives: 'More water than land. It is opened at one end, with finer cells and lighter ribs, as coral is, and polyps stand on its ribs.' });
+    if (sea > 0.15) reasons.push({ span: 'Its ground', measure: 'Sea about it', figure: `${(sea * 100).toFixed(0)}%`, gives: 'More water than land. It is opened at one end, with finer cells and lighter ribs, as coral is.', growth: 'Polyps stand on its ribs.' });
     if (bare > 0.3) reasons.push({ span: 'Its ground', measure: 'Bare ground', figure: `${L.bare}%`, gives: 'Little grows here. Its ribs are planed broad and flat, and its cells are fewer and larger.' });
-    if (L.greenAt) reasons.push({ span: 'Its ground', measure: `Greenness, ${new Date(L.greenAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`, figure: L.greenNow.toFixed(2), gives: `${canopy > 0.3 ? 'The colour of its vines and threads' : 'The colour of what grows on it'}: ${green > 0.7 ? 'full green' : green > 0.4 ? 'a quiet green' : 'a dry olive'}. Through the year it ran from ${L.leanest.toFixed(2)} to ${L.greenest.toFixed(2)}.` });
+    if (L.greenAt) reasons.push({ span: 'Its ground', measure: `Greenness, ${new Date(L.greenAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`, figure: L.greenNow.toFixed(2), gives: `${canopy > 0.3 ? 'The colour of its vines and threads' : 'The colour of what grows on it'}: ${green > 0.7 ? 'full green' : green > 0.4 ? 'a quiet green' : 'a dry olive'}. Through the year it ran from ${L.leanest.toFixed(2)} to ${L.greenest.toFixed(2)}.`, growth: true });
   }
 
   // --- what its skeleton is made of: its ground first, then its year; the first that holds decides ---
@@ -1256,12 +1258,12 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
       elements.push({ kind: 'drape', on: 'shell', colour: leaf, tip: s.pale, count: moss, size: 0.2 + 0.14 * soak, by: 'damp' });
       const d = grows.find((g) => g.by === 'damp');
       if (d) d.what += '. The moss that hangs from its ribs lengthens'; else grows.push({ by: 'damp', what: 'The moss that hangs from its ribs lengthens' });
-      reasons.push({ span: live ? 'Last thirty days' : 'Its year', measure: live ? 'Rain in the last week, and the air' : 'Wet days', figure: week, gives: soak > 0.7 ? 'A soaking week under trees. Moss hangs thick from its ribs.' : soak > 0.35 ? 'A damp week under trees. Some moss hangs from its ribs.' : 'A dry week under trees. A little moss holds on under its ribs.' });
-    } else reasons.push({ span: live ? 'Last thirty days' : 'Its year', measure: live ? 'Rain in the last week, and the air' : 'Wet days', figure: week, gives: 'A dry week. The moss that hangs from it in wet weather has drawn back to nothing.' });
+      reasons.push({ span: live ? 'Last thirty days' : 'Its year', measure: live ? 'Rain in the last week, and the air' : 'Wet days', figure: week, gives: soak > 0.7 ? 'A soaking week under trees. Moss hangs thick from its ribs.' : soak > 0.35 ? 'A damp week under trees. Some moss hangs from its ribs.' : 'A dry week under trees. A little moss holds on under its ribs.', growth: true });
+    } else reasons.push({ span: live ? 'Last thirty days' : 'Its year', measure: live ? 'Rain in the last week, and the air' : 'Wet days', figure: week, gives: 'A dry week. The moss that hangs from it in wet weather has drawn back to nothing.', growth: true });
   }
   // mist is held by any body, in any place, whenever there is mist; and so are dust and smoke
   elements.push({ kind: 'mist', on: 'air', colour: '#dfe9ee', count: Math.round(240 * (1 + 1.2 * fog)), size: 0.085, by: 'mist' });
-  if (fog > 0.3) reasons.push({ span: 'This hour', measure: 'How far can be seen', figure: `${w!.visibility.toFixed(1)} km`, gives: 'Fog. It stands inside the body and about it, and thins as the air clears.' });
+  if (fog > 0.3) reasons.push({ span: 'This hour', measure: 'How far can be seen', figure: `${w!.visibility.toFixed(1)} km`, gives: 'Fog. It stands inside the body and about it, and thins as the air clears.', growth: true });
   grows.push({ by: 'mist', what: 'Mist gathers in and about it' });
   elements.push({ kind: 'mist', on: 'air', colour: '#d2a66a', count: 200, size: 0.06, by: 'haze' });
   grows.push({ by: 'haze', what: 'Dust and smoke from its air hang about it' });
@@ -1313,25 +1315,25 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
       if (!grows.some((g) => g.by === 'wet')) grows.push({ by: 'wet', what: 'Fungi fruit on the bone' });
       else grows.find((g) => g.by === 'wet')!.what += '. Fungi fruit on the bone';
     }
-    reasons.push({ span: 'Its year', measure: 'Wet days, and the warmest month', figure: `${c.wetDays} days, ${c.warmest.toFixed(1)} °C`, gives: `Wet often and never hot. Fungi have taken hold in the bone, and fruit after rain. ${caps >= 5 ? `${flush > 1 ? 'They are in full flush now' : flush > 0.5 ? 'They are fruiting now' : 'A few are fruiting now'}. ${fungusKind}.` : 'None is fruiting now: it has been too dry, or too cold.'}` });
+    reasons.push({ span: 'Its year', measure: 'Wet days, and the warmest month', figure: `${c.wetDays} days, ${c.warmest.toFixed(1)} °C`, gives: `Wet often and never hot. Fungi have taken hold in the bone, and fruit after rain. ${caps >= 5 ? `${flush > 1 ? 'They are in full flush now' : flush > 0.5 ? 'They are fruiting now' : 'A few are fruiting now'}. ${fungusKind}.` : 'None is fruiting now: it has been too dry, or too cold.'}`, growth: true });
   }
 
   // steep ground: cups on its ribs, to hold on by
   if (rugged > 0.75 || (rugged > 0.4 && odds(0.4))) {
     elements.push({ kind: 'suckers', on: 'shell', colour: s.accent, tip: s.pale, count: Math.round(24 + 40 * rugged), size: 0.05 });
-    reasons.push({ span: 'Its ground', measure: 'Relief about it', figure: `${n0(L!.relief)} m`, gives: 'Steep ground. Cups stand on its ribs, as on the arm of a thing that has to hold on.' });
+    reasons.push({ span: 'Its ground', measure: 'Relief about it', figure: `${n0(L!.relief)} m`, gives: 'Steep ground. Cups stand on its ribs, as on the arm of a thing that has to hold on.', growth: true });
     whys.cups = `Steep ground: ${n0(L!.relief)} m of rise and fall about it.`;
   }
   // frost: where the month has been below freezing, icicles hang from its ribs, longer the harder it has frozen
   const frost = w ? clamp(-tempMonth / 12) * (w.temperature < 2 ? 1 : 0.4) : 0;
   if (frost > 0.08) {
     elements.push({ kind: 'drape', on: 'shell', colour: '#dcebf5', tip: '#ffffff', count: Math.round(60 + 200 * frost), size: 0.1 + 0.16 * frost, thick: 0.07 });
-    reasons.push({ span: recent, measure: 'Mean temperature', figure: `${tempMonth.toFixed(1)} °C`, gives: 'A month below freezing. Icicles hang from the undersides of its ribs.' });
+    reasons.push({ span: recent, measure: 'Mean temperature', figure: `${tempMonth.toFixed(1)} °C`, gives: 'A month below freezing. Icicles hang from the undersides of its ribs.', growth: true });
     whys.ice = `A month below freezing: ${tempMonth.toFixed(1)} °C.`;
   }
   // a dry place after rain: it is in bloom. Its hairs are doubled, and carry a bead each
   const bloom = !!w && c.rain < 400 && w.week > Math.max(2, usual * 0.6);
-  if (bloom) reasons.push({ span: recent, measure: 'Rain in the last week', figure: `${w!.week.toFixed(1)} mm`, gives: 'Rain, where there is almost never rain. It is in bloom: its hairs are doubled, and each carries a bead.' });
+  if (bloom) reasons.push({ span: recent, measure: 'Rain in the last week', figure: `${w!.week.toFixed(1)} mm`, gives: 'Rain, where there is almost never rain. It is in bloom: its hairs are doubled, and each carries a bead.', growth: true });
   // no two bodies carry the same number of anything, or at the same size
   if (free) for (const e of elements) if (e.kind !== 'mist') { e.count = Math.max(4, Math.round(e.count * within(0.6, 1.45))); e.size *= within(0.82, 1.28); }
   if (bloom) for (const e of elements) if (e.kind === 'cilia') { e.count = Math.round(e.count * 2); e.bead = true; }
@@ -1454,7 +1456,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
       else if (mine.length > 0 && (many || long || g.by)) said.push(`${kind.many}${many ? `, how many ${signed(many)}` : ''}${long ? `, ${kind.long ? kind.long.name.toLowerCase() : 'length'} ${signed(long)}` : ''}${g.by ? `, ${g.by === 'always' ? 'always full grown' : `growing by ${g.by}`}` : ''}`);
     }
     for (let i = elements.length - 1; i >= 0; i--) if (elements[i].kind !== 'mist' && elements[i].count < 1) elements.splice(i, 1);
-    if (said.length > 0) reasons.push({ span: 'By hand', measure: 'What grows on it', figure: said.join('; '), gives: 'Each kind of thing its place grew on it was kept, thinned, lengthened or taken away by hand. Nothing else about the body turns on these.' });
+    if (said.length > 0) reasons.push({ span: 'By hand', measure: 'What grows on it', figure: said.join('; '), gives: 'Each kind of thing its place grew on it was kept, thinned, lengthened or taken away by hand. Nothing else about the body turns on these.', growth: true });
   }
   const grown: Grown[] = GROWTHS.map((kind) => {
     const mine = of(kind.key), was = placed.get(kind.key)!;
@@ -1518,7 +1520,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
     if (season > 0.6) e.band = s.second;
     if (c.wetDays > 200) e.ringed = true;
   }
-  if (season > 0.6 && elements.some((e) => e.kind === 'cilia')) reasons.push({ span: 'Its year', measure: 'Warmest month against coldest', figure: `${c.warmest.toFixed(1)} °C, ${c.coldest.toFixed(1)} °C`, gives: 'A year that swings hard. Its hairs carry a band below the tip.' });
+  if (season > 0.6 && elements.some((e) => e.kind === 'cilia')) reasons.push({ span: 'Its year', measure: 'Warmest month against coldest', figure: `${c.warmest.toFixed(1)} °C, ${c.coldest.toFixed(1)} °C`, gives: 'A year that swings hard. Its hairs carry a band below the tip.', growth: true });
   // its tissue: clear jelly with the sea about it, packed cells under closed forest, banded where the year swings hard; otherwise its kind's own
   // (For a body made by the method four more are read, so that no body is left the meat of its kind for want of a
   // reading: ringed spots between the tropics, muscle on steep ground, a net of walls on dry bare ground, vessels where
@@ -1589,7 +1591,7 @@ export function creature(place: Place, turn = 0, w: Weather | null = null, hand:
   const drives: Drive[] = ATTRS.map((a) => {
     const t = ties.find((x) => x.attr === a.id);
     // (its place's own rule for a body built as this one is: a wall with a thickness of its own is moved by no month, and so on)
-    const deaf = a.id === 'hue' && byHue ? 'Its hue was set by hand (Inner animal, Its hue). No reading moves it while that stands.'
+    const deaf = a.id === 'hue' && byHue ? 'Its hue was set by hand (Inner body, Its hue). No reading moves it while that stands.'
       : a.id === 'spines' && noSpines ? 'Its wall carries no fine spines for a reading to move. Thorns stand on any wall: Skeleton, Thorny.'
       : a.id === 'lean' && fixed ? 'Its build is turned by its own winding or stands square, and no reading moves that.' : undefined;
     const rule = deaf || (a.id === 'thickness' && ownRib) ? null : ruleOf(a, inner);

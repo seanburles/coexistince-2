@@ -10,7 +10,7 @@ action: 'One chamber fills behind another along the coil, and the whole of it ti
 inner: chambers
 innerName: ballast chambers
 exoskeleton: 'A tube wound flat on itself, as a nautilus is, each turn wider than the last by one ratio: near the golden ratio twice over. Fifteen walls divide its narrow part into chambers, each a wheel of spokes with one thread run through all their middles. Its mouth is left whole.'
-innerBody: 'Bladders in a row down the tube, violet and rose and deep blue, largest at the mouth. Pink beads lie between them, green hairs stand at the mouth, threads hang from the outer turn, and blue brackets stand along it.'
+innerBody: 'Bladders in a row down the tube, violet and rose and deep blue, largest at the mouth.'
 response: 'How much of the sky over the park is covered. Under an overcast its chambers are full and it rides low; under a clear sky they are emptied and it rides high. How full they are is the work''s own invention.'
 encounter: 'Riding low and full, it lets a drop of itself out at the mouth of the coil. Riding high and empty it has room, and takes what comes.'
 carries: charge

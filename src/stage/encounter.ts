@@ -91,6 +91,7 @@ import { hush } from '../body/signal';
 import { decide, drained, haul, hunt, type Outcome } from './rule';
 import { growWake, swimmer } from './swim';
 import { hullOf } from './hull';
+import { shown } from '../shown';
 export type { Outcome } from './rule';
 
 export type Phase = 'rest' | 'approach' | 'circle' | 'reach' | 'contact' | 'give' | 'answer' | 'join' | 'joined' | 'divide' | 'part' | 'husk' | 'recover';
@@ -192,7 +193,11 @@ const ease = (x: number) => { const t = clamp(x); return t * t * (3 - 2 * t); };
 
 const NONE: Terms = { stuff: ['water', 'food'], fwd: true, back: true, gifts: [null, null], colours: ['#c8553a', '#b9d2da'], way: 'strand', accent: '#f0c25e', hunts: false, effect: [1, 1] };
 
-export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit | null = null, terms: Terms = NONE): Encounter {
+export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit | null = null, given: Terms = NONE): Encounter {
+  // (Hunting, harm, wear and death are hidden: see src/shown.ts. Nothing is taken that is not offered, nothing that
+  // passes does harm, giving costs a body nothing it cannot make up, and nothing is emptied.)
+  const mild = !shown.hunting;
+  const terms: Terms = mild ? { ...given, hunts: false, effect: [Math.max(0, given.effect[0]), Math.max(0, given.effect[1])] } : given;
   const lobe: Port = a.tissue ?? { hold: 0, pearl: 0, pressure: 0, press() {}, apex: (_k, to) => to.copy(a.mark) };
   // the second reaches in its own way: with a strand if that is its way and it has strands, and with an arm of gel if it has none
   const arm: Arm | null = terms.way === 'vines' ? growTendrils(b, a, terms.colours[1], terms.accent, terms.colours[0], LITE ? 7 : 10)
@@ -293,7 +298,7 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
   // What giving costs a body of what it has to live on, for each part given: offered, and taken unoffered. What
   // taking in something it was short of gives it back, and what something that harms it costs it. How many seconds
   // of being left alone make up the whole of it. (All of it the work's own guess.)
-  const COST = 0.4, TAKEN = 0.45, FEEDS = 0.5, HARMS = 0.3, MENDS = 2400;
+  const COST = mild ? 0 : 0.4, TAKEN = 0.45, FEEDS = 0.5, HARMS = 0.3, MENDS = 2400;
   // how thin a body is inside its bone by what it has left: as it was above three fifths, and down to seven tenths of that at nothing
   const lean = (life: number) => 1 - 0.3 * (1 - ease(life / 0.6));
   // how far the one being emptied in this meeting has been emptied; where it was when it died; and how long what is
@@ -361,7 +366,7 @@ export function meet(stage: Stage, a: Body, b: Body, live: () => World, kit: Kit
       // (one that has eaten its fill does not empty another for a good while, and nothing is emptied where nothing moves.
       // Nor is it certain even then: left to themselves, it comes to that about one meeting in three. An hour that is
       // played on purpose is played as the rule has it)
-      if (e.outcome === 'draining' && (sated > 0 || stage.calm || (!forced && Math.random() > 0.35))) e.outcome = terms.hunts ? 'taking' : 'withdrawal';
+      if (e.outcome === 'draining' && (mild || sated > 0 || stage.calm || (!forced && Math.random() > 0.35))) e.outcome = terms.hunts ? 'taking' : 'withdrawal';
       e.dying = e.outcome === 'draining' ? (terms.hunts ? 0 : drained(hour, terms.fwd, terms.back)) : null;
       let fuse = e.outcome === 'fusion' || e.outcome === 'offspring';
       beads = fuse || e.outcome === 'exchange' ? 5 : e.outcome === 'transfer' ? Math.max(1, Math.round(4 * Math.min(p, c))) : e.outcome === 'taking' ? haul(hour) : e.dying === 0 ? 9 : 0;

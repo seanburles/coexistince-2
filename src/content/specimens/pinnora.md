@@ -10,9 +10,9 @@ action: 'A gust goes through the fins, and what is between them is set turning.'
 inner: chambers
 innerName: whirl chambers
 exoskeleton: 'Bladed: a cage of eighteen thin fins standing on edge round it, ring after ring, all leaning one way and closer together toward one end. Two wires wound opposite ways run over their tips and a keel under them, so each is held in three places.'
-innerBody: 'Bladders of violet and pink with dark blue between, seen in slices between the fins. Pink beads lie in the creases, olive hairs on the crowns, dark vines along the wall; small blue funnels and pale cups stand on the bone.'
+innerBody: 'Bladders of violet and pink with dark blue between, seen in slices between the fins.'
 response: 'The gusts over the park. Each one sets what is between the fins turning, and it runs down between them. How fast it turns is the work''s own invention.'
-encounter: 'It hunts. It paces about the other, takes hold with its vines, and takes what that carries without being offered it. Only afterwards does it find out whether that was any good to it.'
+encounter: 'It feels for the other with filaments, and each curls round a rib and holds. In still air it is slack, and has little to give.'
 carries: charge
 needs: [food, spores]
 harmed: [water]

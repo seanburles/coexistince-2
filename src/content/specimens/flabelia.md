@@ -11,9 +11,9 @@ inner: "chambers"
 view: [0.9555, 0.1202, 0.2693]
 innerName: "pressure chambers"
 exoskeleton: "A butterfly: four fans stand from a slim body, an upper pair and a lower, as wings do, and no one is quite the image of its fellow. A few rays leave the root of each and fork as they go, with lace between them whose holes are graded from pinholes by the root to windows at its edge, and the end of every ray is rolled. Pearls stand where the lace ends. Two feelers stand from its head, bowed as the arms of a lyre are, and tails hang below it, curled at their ends. Its bone is finished as gilled. It was made from El Rosario, Michoacán, Mexico."
-innerBody: "Pressure chambers, gold. It carries nuclei, hairs, vines, threads that hang from its bone and fungi on its bone."
+innerBody: "Pressure chambers, gold."
 response: "Its body answers to the warmth of the air at El Rosario. Where that usually stands, it is at rest. Above it, its chambers stand out through the pores of its skeleton; below it, it draws back inside. The readings are real. How far it moves by them is the work’s own rule, not a measurement."
-encounter: "It carries moisture and is short of nutrients and charge. It gives what it carries to a body that is short of it, and takes what it is short of in return."
+encounter: "When it reaches for another body it lets a drop of itself across on a thread. The drop closes over a part of the other, and then opens and is drawn home."
 carries: "water"
 needs: ["food", "charge"]
 harmed: []

@@ -2,16 +2,18 @@
 // Face to face: one specimen alone in its room, answering whoever is in front of the screen. With the camera on it
 // reads their face, their hands and how near they are, and with the microphone how loud they are (on this device:
 // see src/visitor/); with it off, the pointer is a hand. The room has sound, if the visitor asks for it: a
-// microphone left open somewhere in the world, live, which the animal hears too (see src/sound/). It makes no sound
+// microphone left open somewhere in the world, live, which the organism hears too (see src/sound/). It makes no sound
 // of its own. What it hears does it good or harm: a sound that keeps time, and a note that goes with its own (see
 // src/stage/attune.ts). This is the public side of the visitor bench (/lab/visitor), with none of its dials.
 import { getCollection } from 'astro:content';
 import Site from '../../../layouts/Site.astro';
+import { inOrder } from '../../../model/listed';
 
 export async function getStaticPaths() {
   // (a body with nothing soft in it has nothing to swim with, and nothing to answer with)
-  const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order).filter((e) => e.data.inner !== 'none');
-  return all.map((e, i) => ({ params: { slug: e.id }, props: { e, next: all[(i + 1) % all.length] } }));
+  const all = (await getCollection('specimens')).sort(inOrder).filter((e) => e.data.inner !== 'none');
+  // (one that is hidden has its page still, and no other page leads to it)
+  return all.map((e, i) => ({ params: { slug: e.id }, props: { e, next: [...all.slice(i + 1), ...all].find((o) => !o.data.hidden)! } }));
 }
 const { e, next } = Astro.props;
 const d = e.data;
@@ -24,7 +26,7 @@ const tries = [
 ] as const;
 ---
 
-<Site title={`${d.name}, face to face`} description={`Stand in front of ${d.name} and see what it makes of you: it comes up to the glass or goes back into the dark, and reaches, by what you do.`} image={{ src: `/stills/${e.id}.jpg`, width: 1220, height: 1000, alt: `${d.name}: ${d.exoskeleton}` }} bare>
+<Site title={`${d.name}, face to face`} description={`Stand in front of ${d.name} and see what it makes of you: it comes up to the glass or goes back into the dark, and reaches, by what you do.`} image={{ src: `/stills/${e.id}.jpg`, width: 1220, height: 1000, alt: `${d.name}: ${d.exoskeleton}` }} bare quiet={d.hidden}>
   <main id="room" data-recipe={JSON.stringify(d.recipe)} data-look={JSON.stringify(d.look)} data-inner={d.inner} data-reading={d.reading} data-hunts={d.hunts ? '1' : undefined} data-bold={d.design?.temper.bold ?? undefined}>
     <canvas aria-label={`${d.name}, alone in its room. It comes toward you or goes back from you by what you do.`}></canvas>
     <p class="meta quiet growing" id="growing">Growing…</p>
@@ -60,7 +62,7 @@ const tries = [
             <option value="">Choose a live microphone…</option>
           </select>
         </label>
-        <p class="soft" id="hears" aria-live="polite">The room can be given the sound of a real place: a microphone left open somewhere in the world, live. The animal hears it too.</p>
+        <p class="soft" id="hears" aria-live="polite">The room can be given the sound of a real place: a microphone left open somewhere in the world, live. The organism hears it too.</p>
       </div>
     </section>
 
@@ -111,7 +113,7 @@ const tries = [
   @media (max-width: 880px) {
     .links { position: absolute; right: var(--side); top: calc(var(--bar) + 0.6rem); bottom: auto; flex-direction: column; gap: 0; align-items: flex-end; }
     .who { max-width: 56vw; }
-    /* on a small screen the panel is kept low, so the animal has the room: what can be tried is one row that slides */
+    /* on a small screen the panel is kept low, so the organism has the room: what can be tried is one row that slides */
     .panel { gap: 0.6rem; max-width: none; right: var(--side); }
     .seen { width: 84px; }
     .try { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); scrollbar-width: none; }

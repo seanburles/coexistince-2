@@ -1,0 +1,82 @@
+---
+// One grown body on its stage: the body, the row of its days, and the light it is seen by. What moves all this is src/grown/stage.ts.
+interface Props {
+  /** its picture, and how wide it is to its height there: that stands in its place until the body itself does */
+  still?: { src: string; wide: number };
+  label: string;
+}
+const { still, label } = Astro.props;
+---
+
+<section class="one" id="stage">
+  {still && <img class="first" src={still.src} style={`--wide: ${still.wide}`} alt="" width="1600" height="1600" fetchpriority="high" />}
+  <canvas aria-label={label}></canvas>
+  <i class="room" aria-hidden="true"></i>
+  <slot />
+  <div class="under">
+    <div class="days">
+      <button class="play" type="button" aria-pressed="false" aria-label="Watch it grow" title="Watch it grow"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="off" d="M5 3l7.5 5L5 13z"></path><path class="on" d="M5.5 3.5v9M10.5 3.5v9"></path></svg></button>
+      <div class="month" title="Each bar is the pores that grew in a day. A dot is a day on which a point began">
+        <div class="bars" aria-hidden="true">{Array.from({ length: 31 }, () => <span><b></b><i></i></span>)}</div>
+        <i class="at" aria-hidden="true"></i>
+        <input type="range" min="0.6" max="31" step="0.01" value="31" aria-label="Day of the month" />
+      </div>
+    </div>
+    <div class="row">
+      <div class="seg lights" role="group" aria-label="The light it is seen by">
+        <button type="button" data-light="day" aria-pressed="true" title="Lamps">Lamps</button>
+        <button type="button" data-light="black" aria-pressed="false" title="Black light: what is alive today glows, and its bone goes dark">Black light</button>
+        <button type="button" data-light="xray" aria-pressed="false" title="X-ray: how it stood on earlier days, one inside the other">X-ray</button>
+      </div>
+      <slot name="beside" />
+      <div class="tools"><button type="button" class="home" aria-label="Back to where it was first seen from" title="Back to where it was first seen from"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.6h2.6"></path></svg></button><slot name="tools" /></div>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* Words and controls lie over the stage, so much of it at each side (top, bottom, left, right). The body stands in the middle of what is left:
+     the canvas is made so much larger that its own middle is there, and still covers all of the stage */
+  .one { position: relative; height: 100%; min-height: 0; overflow: hidden; background: #000; container-type: size; --own: var(--peach); --pad: 1.6rem; --t: 3.4rem; --b: 7rem; --l: 1.6rem; --r: 1.6rem; }
+  canvas { position: absolute; left: min(0px, var(--l) - var(--r)); top: min(0px, var(--t) - var(--b)); width: calc(100% + max(var(--l) - var(--r), var(--r) - var(--l))); height: calc(100% + max(var(--t) - var(--b), var(--b) - var(--t))); max-width: none; touch-action: none; cursor: grab; opacity: 0; transition: opacity 0.35s linear; }
+  .room { position: absolute; left: var(--l); right: var(--r); top: var(--t); bottom: var(--b); visibility: hidden; pointer-events: none; }
+  canvas:active { cursor: grabbing; }
+  canvas:global(.on) { opacity: 1; }
+  /* (as large as the body itself will be: it fills the same share of whichever side is the shorter for it) */
+  .first { position: absolute; left: calc(var(--l) + (100% - var(--l) - var(--r)) / 2); top: calc(var(--t) + (100% - var(--t) - var(--b)) / 2); width: min((100cqh - var(--t) - var(--b)) * max(1, var(--wide)), (100cqw - var(--l) - var(--r)) * max(1, 1 / var(--wide))); height: auto; max-width: none; transform: translate(-50%, -50%); }
+  .first:global(.off) { visibility: hidden; }
+
+  .under { position: absolute; left: var(--pad); right: var(--pad); bottom: 1.3rem; display: grid; gap: 0.8rem; pointer-events: none; }
+  .under :is(button, input), .under :global(a), .under :global(button) { pointer-events: auto; }
+  .row { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+  .row .tools { margin-left: auto; }
+
+  /* its days: the pores that grew in each, and a dot where a point began */
+  .days { display: flex; align-items: center; gap: 0.6rem; transition: opacity 0.6s; }
+  .one:global([data-growing]) .days { opacity: 0.35; }
+  .play { flex: none; width: 44px; height: 44px; margin-left: -14px; display: grid; place-items: center; }
+  .play svg { width: 16px; height: 16px; fill: none; stroke: var(--soft); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .play:hover svg { stroke: var(--paper); }
+  .play .on, .play[aria-pressed='true'] .off { display: none; }
+  .play[aria-pressed='true'] .on { display: block; }
+  .month { position: relative; flex: 1; height: 44px; }
+  .bars { position: absolute; inset: 3px 0; display: grid; grid-template-columns: repeat(31, 1fr); }
+  .bars span { position: relative; display: grid; justify-items: center; align-items: end; --a: 0.06; }
+  .bars i { grid-area: 1 / 1; width: 3px; height: 100%; border-radius: 2px; background: #fff; opacity: 0.22; transform: scaleY(var(--a)); transform-origin: 50% 100%; transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), background 0.4s, opacity 0.4s; }
+  .bars b { grid-area: 1 / 1; width: 5px; height: 5px; border-radius: 50%; background: #fff; opacity: 0; transform: translateY(calc(-38px * var(--a) - 5px)); transition: opacity 0.4s; }
+  .bars :global(.past i) { opacity: 0.95; background: var(--own); }
+  .bars :global(.point b) { opacity: 0.25; }
+  .bars :global(.point.past b) { opacity: 1; }
+  .at { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: #ffffff8c; pointer-events: none; }
+  .month input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; appearance: none; -webkit-appearance: none; }
+  .month input::-webkit-slider-thumb { -webkit-appearance: none; width: 2px; height: 44px; }
+  .month input::-moz-range-thumb { width: 2px; height: 44px; border: 0; }
+  .month:has(input:focus-visible) { outline: 1.5px solid var(--peach); outline-offset: 4px; border-radius: 4px; }
+  @media (max-width: 880px) {
+    .one { --pad: 1.1rem; --l: 1.1rem; --r: 1.1rem; --b: 7.4rem; }
+    .row { gap: 0.5rem; }
+    .lights button { height: 44px; padding: 0 0.66rem; }
+    .row :global(.tools button) { height: 44px; min-width: 44px; }
+    .bars i { width: 2px; }
+  }
+</style>

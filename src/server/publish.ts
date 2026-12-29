@@ -29,6 +29,11 @@ export const publish = (slug: string, file: string, picture: Uint8Array | null, 
 export const withdraw = (slug: string, message: string): Promise<Sent> =>
   send([{ path: `src/content/specimens/${slug}.md`, bytes: null }, { path: `public/stills/${slug}.jpg`, bytes: null }], message);
 
+/** A grown body (src/grown/made.ts) is three files: what it is, its picture, and the body itself, so that nobody has to wait while it is grown */
+const three = (slug: string) => [`src/content/grown/${slug}.json`, `public/stills/grown/${slug}.jpg`, `public/bodies/${slug}.body`];
+export const publishGrown = (slug: string, file: string, picture: Uint8Array, body: Uint8Array, message: string): Promise<Sent> => { const [at, shot, kept] = three(slug); return send([{ path: at, bytes: new TextEncoder().encode(file) }, { path: shot, bytes: picture }, { path: kept, bytes: body }], message); };
+export const withdrawGrown = (slug: string, message: string): Promise<Sent> => send(three(slug).map((path) => ({ path, bytes: null })), message);
+
 async function send(files: File[], message: string): Promise<Sent> {
   const by = road();
   if (by === 'github') {

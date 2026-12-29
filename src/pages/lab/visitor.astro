@@ -81,14 +81,14 @@ const hand = [
   </head>
   <body>
     <div class="room">
-      <canvas id="bench" aria-label="The animal, in its room. It comes toward the glass or goes back from it by what the visitor does."></canvas>
+      <canvas id="bench" aria-label="The organism, in its room. It comes toward the glass or goes back from it by what the visitor does."></canvas>
       <div class="hand" id="hand-0" hidden></div>
       <div class="hand" id="hand-1" hidden></div>
       <p id="note">growing…</p>
     </div>
     <aside>
       <h1>Visitor bench</h1>
-      <label class="wide">animal
+      <label class="wide">organism
         <select id="who">{all.map((a) => <option value={a.id}>{a.name}</option>)}</select>
       </label>
       <label title="How bold it is with a visitor: -1 keeps as far off as it can, 1 comes right up to the glass">nerve
@@ -135,7 +135,7 @@ const hand = [
       <label title="How regular the sound is: 0 it keeps no time, 1 it is as even as a clock. A steady clapping reads about 0.8">keeps time<input id="v-skeeps" type="range" min="0" max="1" step="0.01" value="0" /><output id="o-skeeps"></output></label>
       <label title="How many beats a second it keeps, where it keeps time">beats a sec<input id="v-stempo" type="range" min="0.25" max="4" step="0.01" value="2" /><output id="o-stempo"></output></label>
       <label title="A note is held in it, and how clear it is: a hum, a whistle, a string">held note<input id="v-sclear" type="range" min="0" max="1" step="0.01" value="0" /><output id="o-sclear"></output></label>
-      <label title="How far that note is from the animal's own, in hundredths of a semitone, with whole octaves taken out. 0 is its own; 100 a semitone; 500 a fourth or a fifth; 600 a tritone">off its note<input id="v-scents" type="range" min="-600" max="600" step="1" value="0" /><output id="o-scents"></output></label>
+      <label title="How far that note is from the organism's own, in hundredths of a semitone, with whole octaves taken out. 0 is its own; 100 a semitone; 500 a fourth or a fifth; 600 a tritone">off its note<input id="v-scents" type="range" min="-600" max="600" step="1" value="0" /><output id="o-scents"></output></label>
       <label title="Hard sudden sounds, one after another: banging, shouting. It is a strain unless it keeps time">hard noise<input id="v-snoise" type="range" min="0" max="1" step="0.01" value="0" /><output id="o-snoise"></output></label>
       <label class="wide" title="Which microphone listens. One that is some program's and not a real one is passed over, unless it is chosen here.">microphone
         <select id="mics" disabled><option value="">the camera is off</option></select>
@@ -157,7 +157,7 @@ const hand = [
         <div>all of it<i><b id="m-loud"></b></i><span id="t-loud"></span></div>
       </div>
       <p id="hears"></p>
-      <p>The room's air is a microphone left open somewhere in the world, live. The animal makes no sound. Its hairs stand out as the air swells, and it pricks up when "just now" passes 0.45.</p>
+      <p>The room's air is a microphone left open somewhere in the world, live. The organism makes no sound. Its hairs stand out as the air swells, and it pricks up when "just now" passes 0.45.</p>
 
       <h2>What sound does to it</h2>
       <label class="wide" title="Which of the two is counted">counted
@@ -181,7 +181,7 @@ const hand = [
       <p id="tuned"></p>
       <p>It hears the room's sound where that is on, and otherwise the microphone (or, with the camera off, the five sliders above). In step: its heart beats on the sound's beat. Goes with: how well the held note goes with its own, from grating (left) to the same note (right). Strain: loud noise that keeps no time, or a note that grates. Worn: a strain that has gone on; it ails by it. Well: what all of that comes to, from suffering (left) to doing well (right). Heart: its beat, as it beats.</p>
 
-      <h2>The animal</h2>
+      <h2>The organism</h2>
       <div class="mind">
         <div>drawn<i><b id="m-drawn"></b></i><span id="t-drawn"></span></div>
         <div>trust<i><b id="m-trust"></b></i><span id="t-trust"></span></div>

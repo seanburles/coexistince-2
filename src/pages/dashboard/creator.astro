@@ -1,653 +1,299 @@
 ---
-// The Creator, behind the dashboard's door. A body begins with a place, as it always did:
-// its year and its ground decide what kind of body it is, its weather how it stands today.
-// Here a maker pushes and moves it from there, says what it answers to while it is shown,
-// writes its words, keeps it, prints its skeleton, and publishes it as a specimen.
+// The Creator, behind the dashboard's door. Four steps, as Mot's brief of 28 December 2026 asks: choose a place, a body is born, try another
+// or keep it, publish. The body is grown before one's eyes from the last month of real days at that place (src/grown): the place and its data
+// make the form, and not a menu. Everything a maker can still move by hand is under Advanced, which is shut until it is opened.
+//
+//   ?id=        a body that was kept here            ?specimen=  one that is on the site, to be changed where it stands
+//   ?place=     begin at this place                  ?like=      a second one, begun from one that is on the site
+//
+// The Creator before this one is kept, for the bodies that were made with it: creator-before.astro.
+import { getEntry } from 'astro:content';
 import Dash from '../../layouts/Dash.astro';
-import Lights from '../../components/Lights.astro';
-import { FAMILIES, FINISHES } from '../../body/bone';
-import { ARM_WEIGHTS, ARMS, GROWS, MOVES, NUDGES, PUSHES } from '../../model/design';
-import { GROWS_BY } from '../../model/layers';
-import { PALETTES, PALETTE_IDS } from '../../body/colour';
-import { MEASURES } from '../../signals/bind';
-import world from '../../data/places.json';
-import land from '../../data/land.json';
-import { KINDS, SPOTS, project } from '../../signals/spots';
+import Body from '../../components/Body.astro';
+import { HANDS, TINTS } from '../../grown/hands';
+import { FIVE, nameOf, PLACES } from '../../grown/places';
+import { GROWN, read } from '../../server/grown';
+import { store } from '../../server/store';
 
 export const prerender = false;
 
-const places = world.places;
-// everywhere a reading can be taken at, each where it falls on the map (stations first, so the places lie over them)
-const stationKinds = Object.entries(KINDS);
-const spots = SPOTS.map((s) => { const [x, y] = project(s.lon, s.lat); return { ...s, x: (x * 100).toFixed(2), y: (y * 100).toFixed(2) }; });
-const pins = [...spots.filter((s) => !s.made), ...spots.filter((s) => s.made)];
-const families = Object.entries(FAMILIES).map(([key, name]) => ({ name, all: Object.entries(FINISHES).filter(([, f]) => f.family === key).map(([id, f]) => ({ id, label: f.label })) }));
-const kinds = [['', 'As its place gives'], ['chambers', 'Chambers'], ['strands', 'Strands'], ['mantle', 'Mantle'], ['core', 'Core'], ['ferro', 'Ferrofluid']];
-const stuffs = [['water', 'Moisture'], ['food', 'Nutrients'], ['charge', 'Charge'], ['spores', 'Spores']];
-const reaches = [['strand', 'One strand'], ['vines', 'Filaments that curl round ribs'], ['drop', 'A drop that closes over'], ['swarm', 'A cloud of swimmers']];
-const tabs = [['place', 'Place'], ['layers', 'Layers'], ['skeleton', 'Skeleton'], ['inner', 'Inner animal'], ['wings', 'Wings'], ['live', 'Live data'], ['words', 'Words'], ['why', 'Why']];
-const wordFields = [
-  ['signal', 'What it answers to, in a word or two', 1], ['action', 'The one thing it does', 2], ['innerName', 'Its inner body, in a word or two', 1],
-  ['exoskeleton', 'Its skeleton', 4], ['innerBody', 'Its inner body', 4], ['response', 'How it answers', 4], ['encounter', 'How it meets another', 3],
-] as const;
+const q = Astro.url.searchParams, id = q.get('id');
+if (id && !GROWN.test(id)) return Astro.redirect(`/dashboard/creator-before?id=${encodeURIComponent(id)}`);
+const s = store(), kept = id && s ? await read(await s, id) : null, slug = q.get('specimen') ?? q.get('like'), there = slug ? await getEntry('grown', slug) : undefined;
+// (what it is opened with: one that was kept; one of the site; or, with nothing asked for, Mot's first, so that there is a body to see at once)
+const first = await getEntry('grown', q.get('place') && FIVE.includes(q.get('place')!) ? q.get('place')! : FIVE[0]);
+const begun = kept ? { body: kept, id: kept.id, specimen: kept.specimen, url: `/api/dashboard/grown/${kept.id}/body` }
+  : there ? { body: q.has('like') ? { ...there.data, name: `${there.data.name} II`.slice(0, 40) } : there.data, specimen: q.has('like') ? undefined : there.id, url: `/bodies/${there.id}.body`, still: `/stills/grown/${there.id}.jpg` }
+  : first ? { body: { ...first.data, name: '', line: undefined }, url: `/bodies/${first.id}.body`, /* (where another place is asked for, its body has to be grown first, and no other stands there meanwhile) */ still: q.get('place') && q.get('place') !== first.id ? undefined : `/stills/grown/${first.id}.jpg` } : null;
+const start = begun ? { ...begun, body: { ...begun.body, beside: undefined, order: undefined, hidden: undefined, maker: undefined, draft: undefined } } : null, missing = !!id && !kept;
+const places = [...FIVE.map((f) => PLACES.find((p) => p.id === f)!), ...PLACES.filter((p) => !FIVE.includes(p.id))];
 ---
 
 <Dash title="Creator" here="creator">
   <main id="maker">
-    <section class="stage" id="stage">
-      <canvas aria-label="The body being made, turning. Drag to turn it, scroll to come closer."></canvas>
-      <p class="meta quiet growing">Reading the weather…</p>
-      <p class="meta quiet where" id="where"></p>
-      <p class="meta growth" id="growth" aria-live="polite"></p>
-      <p class="meta event" id="event" aria-live="polite"></p>
-      <div class="under">
-        <div class="grow">
-          <button class="seg again" id="again" data-design title="Another body from the same place: chance throws for its build again, and everything you have set is laid over the new one"><span>Throw again</span></button>
-          <button class="seg again" id="regrow" title="Watch it grow again"><span>Grow again</span></button>
-        </div>
-        <Lights from={{ water: 'water in the soil', food: 'daylight', charge: 'wind', spores: 'humidity' }} />
-        <div class="tools">
-          <button id="pause" aria-pressed="false" aria-label="Pause" title="Pause"><svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9" /></svg></button>
-          <button id="home" aria-label="Reset the view" title="Reset the view"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.6h2.6" /></svg></button>
-        </div>
+    <Body label="The body being made. Drag to turn it, scroll to come closer." still={start && 'still' in start && start.still ? { src: start.still, wide: start.body.wide } : undefined}>
+      <div class="over">
+        <p class="meta quiet" id="where">&nbsp;</p>
+        <p class="meta" id="phase" aria-live="polite">&nbsp;</p>
       </div>
-    </section>
+      <span class="meta quiet key" slot="beside">A bar: the pores of a day · a dot: a point begins</span>
+    </Body>
 
-    <aside>
-      <div class="tabs" role="tablist" aria-label="What to work on">
-        {tabs.map(([id, name], i) => <button role="tab" id={`t-${id}`} aria-controls={`p-${id}`} aria-selected={i === 0 ? 'true' : 'false'} data-tab={id} hidden={id === 'wings'}>{name}</button>)}
-      </div>
-
-      <div class="panes">
-        <section class="pane" id="p-place" role="tabpanel" aria-labelledby="t-place">
-          <h2 id="placename">A place</h2>
-          <p class="soft">A body begins with a place. Its year and its ground decide what kind of body it is; its weather decides how large it stands and what colour it is. You push and move it from there.</p>
+    <aside id="panel">
+      <ol class="steps begin" role="list">
+        <li class="step">
+          <h2><span class="n">1</span>Choose a place</h2>
+          <p class="soft">Its year decides what kind of body is born there. Its last month grows it, day by day.</p>
           <div class="places" role="group" aria-label="Places">
-            {places.map((p) => <button data-place={p.id} data-design aria-pressed="false" title={`${p.kind} · ${p.region} · ${Math.abs(p.lat).toFixed(1)}° ${p.lat < 0 ? 'S' : 'N'}`}>{p.name}</button>)}
+            {places.map((p, i) => <button type="button" data-place={p.id} aria-pressed="false" class:list={{ five: i < FIVE.length }} title={`${p.kind} · ${p.region} · ${Math.abs(p.lat).toFixed(1)}° ${p.lat < 0 ? 'S' : 'N'}`}>{nameOf(p.id)}</button>)}
           </div>
-          <p class="meta quiet note">Every place here has live weather: the hour, the last days and the last month are read for it as you open it. Its latitude is a reading too, and can be given a weight under Layers.</p>
-          <p class="notice" id="nolive" hidden></p>
-          <div class="card">
-            <p class="lab">The weather it is made from</p>
-            <p id="madefrom" class="soft"></p>
-            <dl class="hour" id="hour"></dl>
-            <button class="btn" id="reread" data-design>Read its weather again</button>
+        </li>
+        <li class="step">
+          <h2><span class="n">2</span>A body is born</h2>
+          <p class="soft" id="born" aria-live="polite">{missing ? 'The body that was asked for is not here any more.' : ''}</p>
+          <div class="read">
+            <p class="meta quiet" id="date">&nbsp;</p>
+            <dl id="reads"></dl>
           </div>
-          <details class="card readings">
-            <summary><span class="lab">What can be read here now</span><span id="readcount" class="soft"></span></summary>
-            <p class="soft">Each reading is shown as it stands between its least and its most. Any of them can be given to a layer of the body under Layers.</p>
-            <div id="readlist"></div>
-          </details>
-          <div class="card">
-            <p class="lab">Chance</p>
-            <p class="soft">A place does not make one body. This is body no. <b id="turn"></b> of the ones it could make. Throw again for another: what you have set stays, and is laid over the new one.</p>
-          </div>
-        </section>
+        </li>
+      </ol>
 
-        <section class="pane" id="p-layers" role="tabpanel" aria-labelledby="t-layers" hidden>
-          <div class="group">
-            <h3>What moves what</h3>
-            <p class="soft" id="layersays"></p>
-            <p class="soft">Within that, each attribute below is moved by one reading. Open one to see the reading, how it is taken and how far it can carry the attribute; give it another reading, more or less weight, or none; and move it by hand from wherever its reading leaves it.</p>
-            <p class="key2"><span><i class="k-span"></i>How far its reading can carry it</span><span><i class="k-at"></i>Where the reading puts it now</span><span><i class="k-with"></i>Where it stands, moved by hand</span></p>
-          </div>
-          <p class="notice" id="layersfrozen" hidden>This body was made before the dashboard, and what moved it was not kept with it. Grow a new skeleton here (under Skeleton) and every layer can be worked.</p>
-          <div id="layers"></div>
-          <div class="group" id="growthgroup">
-            <h3>What grows on it</h3>
-            <p class="soft">Moss, mushrooms, vines, hairs and the rest come from its place, its season and its week. Each can be taken away altogether, thinned or thickened, kept short or let long, and given another reading to grow by.</p>
-            <div id="growths"></div>
-          </div>
-          <p class="meta quiet note">Every reading is real, and says what it is. How far a reading carries an attribute is the work’s own rule, not a measurement: with a weight of 1, from one end of the attribute’s span to the other as the reading goes from its least to its most.</p>
-        </section>
-
-        <section class="pane" id="p-skeleton" role="tabpanel" aria-labelledby="t-skeleton" hidden>
-          <p class="frozen notice" id="frozen" hidden>
-            This skeleton was made before the dashboard, and is kept exactly as it is. Its words, how it meets others and what it answers to can all be changed.
-            <button class="btn" id="thaw">Grow a new skeleton here instead</button>
-          </p>
-          <div class="group">
-            <h3>Its build</h3>
-            <p class="soft">Its place throws for a build: a shape, and a way of making its wall. Throw again for another, or name either one yourself. Name both and the two are in one skeleton: a horn that is plated, a star that is slatted.</p>
-            <div class="pair">
-              <label><span class="lab">Shape</span><select class="field" id="shape" data-design aria-label="Its shape"><option value="">As thrown</option></select></label>
-              <label><span class="lab">Wall</span><select class="field" id="wall" data-design aria-label="How its wall is made"><option value="">As thrown</option></select></label>
-            </div>
-            <p class="notice" id="unfit" hidden></p>
-          </div>
-          {([['shape', 'Shape it'], ['wall', 'Work its wall']] as const).map(([of, name]) => (
-            <div class="group">
-              <h3>{name}</h3>
-              {of === 'shape' && <p class="soft">Each of these is an amount. At nothing the body is as it was thrown. Further along there is more of that one thing, by degrees, and nothing else about it moves.</p>}
-              {PUSHES.filter((p) => p.of === of).map((p) => (
-                <label class="slide">
-                  <span class="row"><b>{p.name}</b><output data-out={`push-${p.key}`}>none</output></span>
-                  <input type="range" min="0" max="1" step="0.01" value="0" data-push={p.key} data-design />
-                  <span class="hint" data-hint={p.key} data-says={p.says}>{p.says}</span>
-                </label>
-              ))}
-            </div>
-          ))}
-          <div class="group">
-            <h3>Move what its place gave</h3>
-            <p class="soft">Each of these is the place’s own figure. In the middle it is left where the place put it; either way moves it by degrees.</p>
-            {NUDGES.map((n) => (
-              <label class="slide two">
-                <span class="row"><b>{n.name}</b><output data-out={`nudge-${n.key}`}>as given</output></span>
-                <input type="range" min="-1" max="1" step="0.02" value="0" data-nudge={n.key} data-design />
-                <span class="ends"><span>{n.less}</span><span>{n.more}</span></span>
+      <button class="advance" id="advance" type="button" aria-expanded="false" aria-controls="advanced"><b>Advanced</b><span>Move it by hand, its colours, its words, its print</span></button>
+      <div class="advanced" id="advanced" hidden>
+        <p class="soft">Its place and its days made it. Each of these goes on from there, by degrees, and it stays the same body.</p>
+        {[['Its form', HANDS, 'hand'], ['Its colours', TINTS, 'tint']].map(([title, all, kind]) => (
+          <section>
+            <h3>{title as string}</h3>
+            {(all as typeof HANDS).map((h) => (
+              <label class="slide" title={`Given by ${h.by}`}>
+                <span class="top"><b>{h.name}</b><output data-out={h.key}></output></span>
+                <input type="range" min="-1" max="1" step="0.05" value="0" data-kind={kind as string} data-key={h.key} aria-label={`${h.name}: from ${h.less.toLowerCase()} to ${h.more.toLowerCase()}`} />
+                <span class="ends"><span>{h.less}</span><span class="by">{h.by}</span><span>{h.more}</span></span>
               </label>
             ))}
-          </div>
-          <div class="group">
-            <h3>What it is made of</h3>
-            <select class="field" id="bone" data-design aria-label="What its skeleton is made of">
-              <option value="">As its place gives</option>
-              {families.map((f) => <optgroup label={f.name}>{f.all.map((b) => <option value={b.id}>{b.label}</option>)}</optgroup>)}
-            </select>
-          </div>
-          <div class="group print">
-            <h3>Print it</h3>
-            <p class="soft" id="printsays">Only the skeleton is printed: it is one piece. What lives in it is soft, and is not in the file.</p>
-            <div class="choice" id="printwhat" role="group" aria-label="What is printed" hidden>
-              <button data-print="sheets" aria-pressed="true">Skeleton and sheets</button>
-              <button data-print="bone" aria-pressed="false">Skeleton alone</button>
-            </div>
-            <div class="pair">
-              <label><span class="lab">Longest side, mm</span><input class="field" id="mm" type="number" min="20" max="400" step="5" value="120" inputmode="numeric" /></label>
-              <button class="btn" id="stl" disabled>Download STL</button>
-            </div>
-            <ul class="check" id="check" aria-live="polite"></ul>
-          </div>
+          </section>
+        ))}
+        <button class="btn" id="back" type="button">Put all back to what its place gives</button>
+        <section>
+          <h3>A line about it</h3>
+          <textarea class="field" id="line" maxlength="240" placeholder="Left empty, its page says only what its days did" aria-label="A line about it"></textarea>
         </section>
-
-        <section class="pane" id="p-inner" role="tabpanel" aria-labelledby="t-inner" hidden>
-          <div class="group">
-            <h3>The life inside it</h3>
-            <p class="soft" id="innersays"></p>
-            <div class="choice" role="group" aria-label="Its kind of inner body">
-              {kinds.map(([id, name]) => <button data-inner={id} data-design aria-pressed={id === '' ? 'true' : 'false'}>{name}</button>)}
-            </div>
-          </div>
-          <div class="group">
-            <h3>Its arms</h3>
-            <p class="soft">Arms are rooted in its soft body and reach out through its skeleton. A place with the sea about it gives its bodies arms to trail in its sea, and a place by a river gives some of its bodies a few to trail in that, more of them in a wet week; any body may be given some, or another kind.</p>
-            <div class="choice" role="group" aria-label="The kind of arm">
-              <button data-arm="" data-design aria-pressed="true">As given</button>
-              {Object.entries(ARMS).map(([id, a]) => <button data-arm={id} data-design aria-pressed="false">{a.name}</button>)}
-            </div>
-            <p class="soft" id="armsays"></p>
-            <label class="slide">
-              <span class="row"><b>How many</b><output data-out="grow-arms">as given</output></span>
-              <input type="range" min="-1" max="1" step="0.02" value="0" data-grow="arms" data-design />
-              <span class="hint" data-reach="arms"></span>
-            </label>
-            {ARM_WEIGHTS.map((g) => (
-              <label class="slide two">
-                <span class="row"><b>{g.name}</b><output data-out={`grow-${g.key}`}>as its kind</output></span>
-                <input type="range" min="-1" max="1" step="0.02" value="0" data-grow={g.key} data-design />
-                <span class="ends"><span>{g.less}</span><span>{g.more}</span></span>
-              </label>
-            ))}
-          </div>
-          <div class="group">
-            <h3>What else reaches out from it</h3>
-            <p class="soft">More or fewer of the hairs, vines and threads its place gave it. Whatever it has still grows and draws in by its place’s weather, and by what its tendrils are tied to under Live data.</p>
-            {GROWS.map((g) => (
-              <label class="slide two">
-                <span class="row"><b>{g.name}</b><output data-out={`grow-${g.key}`}>as given</output></span>
-                <input type="range" min="-1" max="1" step="0.02" value="0" data-grow={g.key} data-design />
-                <span class="ends"><span>{g.less}</span><span>{g.more}</span></span>
-                <span class="hint" data-reach={g.key}></span>
-              </label>
-            ))}
-          </div>
-          <div class="group">
-            <h3>Its colour</h3>
-            <label class="slide hue">
-              <span class="row"><b>Hue</b><output data-out="hue">as its month gives</output></span>
-              <input type="range" min="0" max="360" step="1" value="0" id="hue" data-design />
-            </label>
-            <button class="btn quiet" id="huefree" data-design>Give it back to the weather</button>
-            <div class="choice" role="group" aria-label="Its palette">
-              <button data-palette="" data-design aria-pressed="true">As its place gives</button>
-              {PALETTE_IDS.map((id) => <button data-palette={id} data-era="now" data-design aria-pressed="false" title={PALETTES[id].says}>{PALETTES[id].name}</button>)}
-              <button data-palette="soft" data-era="before" data-design aria-pressed="false" hidden>Soft</button>
-              <button data-palette="deep" data-era="before" data-design aria-pressed="false" hidden>Deep</button>
-            </div>
-            <p class="soft" id="palettesays"></p>
-          </div>
-          <div class="group">
-            <h3>How it carries itself</h3>
-            <label class="slide two">
-              <span class="row"><b>Boldness</b><output data-out="temper-bold">even</output></span>
-              <input type="range" min="-1" max="1" step="0.02" value="0" data-temper="bold" />
-              <span class="ends"><span>Shy · passive</span><span>Aggressive</span></span>
-            </label>
-            <label class="slide two">
-              <span class="row"><b>Hardiness</b><output data-out="temper-hardy">even</output></span>
-              <input type="range" min="-1" max="1" step="0.02" value="0" data-temper="hardy" />
-              <span class="ends"><span>Fragile</span><span>Robust</span></span>
-            </label>
-            <p class="soft" id="tempersays"></p>
-          </div>
-          <div class="group">
-            <h3>When it meets another</h3>
-            <div class="pair">
-              <label><span class="lab">It carries</span><select class="field" id="carries">{stuffs.map(([id, name]) => <option value={id}>{name}</option>)}</select></label>
-              <label><span class="lab">It reaches with</span><select class="field" id="reaches">{reaches.map(([id, name]) => <option value={id}>{name}</option>)}</select></label>
-            </div>
-            <p class="lab">It is short of</p>
-            <div class="choice small" id="needs" role="group" aria-label="What it is short of">{stuffs.map(([id, name]) => <button data-stuff={id} aria-pressed="false">{name}</button>)}</div>
-            <p class="lab">It is harmed by</p>
-            <div class="choice small" id="harmed" role="group" aria-label="What harms it">{stuffs.map(([id, name]) => <button data-stuff={id} aria-pressed="false">{name}</button>)}</div>
-            <p class="soft hint">Two bodies fit when one is short of what the other carries. What harms it poisons it for a while when it is taken in.</p>
-          </div>
-        </section>
-
-        <section class="pane" id="p-wings" role="tabpanel" aria-labelledby="t-wings" hidden>
-          <div class="group">
-            <h3 id="wingname">Its wings</h3>
-            <p class="soft" id="wingsays"></p>
-            <label class="slide two">
-              <span class="row"><b>Length</b><output data-out="wing-long">as given</output></span>
-              <input type="range" min="-1" max="1" step="0.02" value="0" data-wing="long" data-design />
-              <span class="ends"><span>Short</span><span>Long</span></span>
-            </label>
-            <label class="slide two">
-              <span class="row"><b id="raysname">Spikes</b><output data-out="wing-rays">as given</output></span>
-              <input type="range" min="-1" max="1" step="0.02" value="0" data-wing="rays" data-design />
-              <span class="ends"><span>Fewer</span><span>More</span></span>
-              <span class="hint" id="raysays"></span>
-            </label>
-          </div>
-          <div class="group" id="wingmoves">
-            <h3>How they move</h3>
-            <p class="soft">Each part of their movement has a slider for how much of it there is, and a reading it can rise and fall with. The animal takes up what you change at once, by this hour’s readings.</p>
-            {MOVES.map((m) => (
-              <div class="moving">
-                <label class="slide two">
-                  <span class="row"><b>{m.name}</b><output data-out={`move-${m.key}`}>as given</output></span>
-                  <input type="range" min="-1" max="1" step="0.02" value="0" data-move={m.key} data-design />
-                  <span class="ends"><span>{m.less}</span><span>{m.more}</span></span>
-                </label>
-                <label><span class="lab">Moved by</span>
-                  <select class="field" data-moveby={m.key} data-design aria-label={`${m.name}: what moves it`}>
-                    <option value="">As it is</option>
-                    <option value="always">Nothing: steady</option>
-                    {GROWS_BY.map((b) => <option value={b.id}>{b.name}</option>)}
-                  </select>
-                </label>
-                <p class="hint" data-movesays={m.key}>{m.says}.</p>
-              </div>
-            ))}
-            <button class="btn quiet" id="movesfree" data-design>Put its movement back as it was</button>
-          </div>
-          <p class="notice" id="wingbone" hidden></p>
-        </section>
-
-        <section class="pane" id="p-live" role="tabpanel" aria-labelledby="t-live" hidden>
-          <p class="soft">While it is shown, its body and its tendrils can each answer to a reading of their own, from any place. Its rest is that reading’s own usual level: above it the body swells or reaches out, below it draws in.</p>
-          {[['mass', 'Body mass', 'Its soft body swells out through its skeleton above the usual level, and draws back inside below it.'], ['reach', 'Tendrils', 'Its hairs, vines and threads reach out above the usual level, and draw back to stubs below it.']].map(([key, name, says]) => (
-            <div class="group bind" data-bind={key}>
-              <h3>{name}</h3>
-              <p class="soft">{says}</p>
-              <div class="pair">
-                <label><span class="lab">Answers to</span>
-                  <select class="field" data-measure aria-label={`${name}: what it answers to`}>
-                    <option value="">Nothing</option>
-                    {MEASURES.map((m) => <option value={m.id} title={m.what}>{m.name}</option>)}
-                  </select>
-                </label>
-                <label><span class="lab">At</span>
-                  <select class="field" data-at aria-label={`${name}: at which place`}>
-                    <optgroup label="Where a body can be made">{places.map((p) => <option value={p.id}>{p.name}</option>)}</optgroup>
-                    {stationKinds.map(([k, kind]) => <optgroup label={kind}>{spots.filter((s) => s.known === k).map((s) => <option value={s.id}>{s.name}</option>)}</optgroup>)}
-                  </select>
-                </label>
-              </div>
-              <button class="btn onmap" data-map={key}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.2" /><path d="M1.5 8h13M8 1.5c-2.4 2-2.4 11 0 13M8 1.5c2.4 2 2.4 11 0 13" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>Choose on the map</button>
-              <div class="meter" hidden>
-                <svg class="spark" viewBox="0 0 320 76" role="img" aria-label="The reading over what led up to now, with its usual level marked."></svg>
-                <p class="figure"><b data-now></b><span data-against></span></p>
-                <p class="meta quiet" data-source></p>
-              </div>
-              <p class="soft none" data-none hidden></p>
-            </div>
-          ))}
-          <div class="group">
-            <h3>See it move</h3>
-            <p class="soft">A reading changes slowly. Play back what really happened, quickly, to see how the body answers.</p>
-            <div class="pair"><button class="btn" id="play" disabled>Play what led up to now</button><p class="meta quiet" id="playsays"></p></div>
-          </div>
-          <p class="meta quiet note">Every reading is real, and says where it is from. How far the body moves by it is the work’s own rule, not a measurement: all the way out at the most the reading has lately been, all the way in at the least.</p>
-        </section>
-
-        <section class="pane" id="p-words" role="tabpanel" aria-labelledby="t-words" hidden>
-          <p class="soft">A specimen is shown with these. They are written for you from the body; change any of them, and yours is kept.</p>
-          {wordFields.map(([key, label, rows]) => (
-            <label><span class="lab">{label}</span>
-              {rows === 1 ? <input class="field" data-word={key} maxlength={60} /> : <textarea class="field" data-word={key} rows={rows} maxlength={key === 'action' ? 400 : 1200}></textarea>}
-            </label>
-          ))}
-          <button class="btn quiet" id="rewrite">Write them again from the body</button>
-        </section>
-
-        <section class="pane" id="p-why" role="tabpanel" aria-labelledby="t-why" hidden>
-          <p class="kind" id="kind"></p>
-          <p class="soft">Everything about it, with the figure that decided it: what was set by hand, what its place gave, and what chance settled.</p>
-          <ol class="reasons" id="reasons"></ol>
+        <section>
+          <h3>Its print</h3>
+          <p class="soft">The skeleton of the day that is shown, closed and in one piece, nowhere thinner than 0.8 mm.</p>
+          <div class="print"><select class="field" id="size" aria-label="Its longest side"><option value="120">120 mm</option><option value="160">160 mm</option><option value="200" selected>200 mm</option><option value="300">300 mm</option></select><button class="btn" id="print" type="button">Save as STL</button></div>
+          <p class="soft" id="printed" aria-live="polite"></p>
         </section>
       </div>
 
-      <footer class="keep">
-        <input class="field" id="name" maxlength="40" placeholder="Name it" aria-label="Its name" autocomplete="off" spellcheck="false" />
-        <button class="btn" id="save">Save</button>
-        <button class="btn solid" id="publish">Publish</button>
-        <p class="meta quiet" id="status">Not saved</p>
-      </footer>
+      <ol class="steps keep" role="list" start="3">
+        <li class="step">
+          <h2><span class="n">3</span>Try another, or keep it <button class="meta quiet before" id="before" type="button" hidden>The one before</button></h2>
+          <div class="trying">
+            <button class="btn" id="again" type="button" title="Another body from the same place and the same days">Try another</button>
+            <input class="field" id="name" maxlength="40" placeholder="Name it" aria-label="Its name" autocomplete="off" spellcheck="false" />
+            <button class="btn" id="keep" type="button">Keep it</button>
+          </div>
+        </li>
+        <li class="step last">
+          <h2><span class="n">4</span>Publish</h2>
+          <p class="meta quiet" id="status">Not kept yet</p>
+          <button class="btn solid" id="publish" type="button">Publish</button>
+        </li>
+      </ol>
     </aside>
     <p class="say" id="say" role="status"></p>
+    <script type="application/json" id="start" set:html={JSON.stringify(start).replace(/</g, '\\u003c')} />
   </main>
-
-  <dialog id="atlas" aria-labelledby="atlas-for">
-    <header>
-      <div>
-        <p class="meta quiet">Live data · {spots.length} places to listen at</p>
-        <h2 id="atlas-for">What its body answers to</h2>
-      </div>
-      <button class="btn quiet" id="atlas-close">Close</button>
-    </header>
-    <div class="atlas-body">
-      <div class="atlas-map">
-        <div class="choice small" role="group" aria-label="Show on the map">
-          <button data-kind="all" aria-pressed="true">Everything</button>
-          {stationKinds.map(([k, kind]) => <button data-kind={k} aria-pressed="false">{kind}</button>)}
-          <button data-kind="made" aria-pressed="false">Where a body is made</button>
-        </div>
-        <div class="globe">
-          <svg viewBox={`0 0 ${land.w} ${land.h}`} aria-hidden="true"><path class="sea" d={land.sea} /><path class="land" d={land.land} /></svg>
-          {pins.map((s) => (
-            <button class="pin" data-spot={s.id} data-kind={s.made ? 'made' : s.known} style={`left:${s.x}%;top:${s.y}%`} aria-pressed="false" aria-label={`${s.name}, ${s.region}${s.made ? ': a body can be made here' : `: ${KINDS[s.known!].toLowerCase()}`}`}><i></i></button>
-          ))}
-          <p class="tip here" id="atlas-here" hidden></p>
-          <p class="tip" id="atlas-tip" hidden></p>
-        </div>
-        <p class="key"><span><i class="made"></i>A place a body can be made from</span><span><i></i>A station, chosen for one reading it is known for</span></p>
-        <div class="names" id="atlas-names" role="group" aria-label="Every place, by name">
-          {[...spots].sort((a, b) => a.name.replace(/^The /, '').localeCompare(b.name.replace(/^The /, ''))).map((s) => <button data-spot={s.id} data-kind={s.made ? 'made' : s.known} aria-pressed="false">{s.name}</button>)}
-        </div>
-      </div>
-      <div class="atlas-side">
-        <div class="spot">
-          <h3 id="atlas-name"></h3>
-          <p class="meta quiet" id="atlas-region"></p>
-          <p class="soft" id="atlas-note"></p>
-          <p class="near" id="atlas-near" hidden></p>
-        </div>
-        <p class="lab">What can be read there now</p>
-        <div class="readings" id="atlas-readings" aria-live="polite"></div>
-        <p class="meta quiet note">Choose a reading and it is bound. Up and down are measured from a reading’s own usual level to the most and the least it has lately been. Every figure is a model’s value for that spot (Open-Meteo), not a gauge standing in it.</p>
-      </div>
-    </div>
-  </dialog>
 </Dash>
 
 <style>
+  #maker > :global(.one) { scroll-margin-top: var(--dbar); }
   #maker { display: grid; grid-template-columns: minmax(0, 1fr) clamp(390px, 33vw, 540px); height: 100dvh; min-height: 600px; padding-top: var(--dbar); }
-  .stage { height: 100%; }
-  .where { position: absolute; left: 1.6rem; top: 1.2rem; }
-  .growth { position: absolute; left: 1.6rem; top: 2.8rem; transition: opacity 0.6s; }
-  .growth:empty, .event:empty { opacity: 0; }
-  .event { position: absolute; right: 1.6rem; top: 1.2rem; text-align: right; color: var(--paper); transition: opacity 0.6s; max-width: 46%; }
-  .under { position: absolute; left: 1.6rem; right: 1.6rem; bottom: 1.6rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
-  .grow { display: flex; gap: 0.5rem; }
-  .again { padding: 4px; }
-  .again span { height: 36px; padding: 0 1.1rem; display: inline-flex; align-items: center; font-size: 0.86rem; color: var(--paper); }
-  .again:hover { border-color: var(--peach); }
-  .stage :global(.legend) { left: 1.6rem; }
+  .over { position: absolute; left: 1.6rem; right: 1.6rem; top: 1.2rem; display: grid; gap: 0.35rem; pointer-events: none; text-shadow: 0 0 3px #000, 0 0 8px #000; }
+  .key { font-size: 0.62rem; margin-inline: auto; }
+  @media (max-width: 1360px) { .key { display: none; } }
 
-  aside { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; border-left: 1px solid var(--line); min-height: 0; background: #0f1012; }
-  .tabs { display: flex; justify-content: space-between; padding: 0.7rem 0.9rem 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
-  .tabs button { padding: 0.6rem 0.3rem 0.8rem; font-size: 0.83rem; color: var(--dim); border-bottom: 2px solid transparent; white-space: nowrap; transition: color 0.15s; }
-  .tabs button:hover { color: var(--paper); }
-  .tabs button[aria-selected='true'] { color: var(--paper); border-color: var(--peach); }
-  .panes { overflow-y: auto; min-height: 0; }
-  .pane { display: grid; gap: 1.5rem; padding: 1.6rem clamp(1.1rem, 1.8vw, 1.8rem) 2.4rem; align-content: start; }
-  .pane h2 { font-size: clamp(2.2rem, 3vw, 3.2rem); }
-  .pane h3 { font-size: 1.5rem; }
-  .soft { color: var(--soft); font-size: 0.93rem; }
-  .group { display: grid; gap: 0.9rem; padding-top: 1.4rem; border-top: 1px solid var(--line); }
-  .pane > div.group:first-of-type { border-top: 0; padding-top: 0; }
-  .card { display: grid; gap: 0.7rem; padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: 14px; justify-items: start; }
-  .card .lab { margin: 0; }
-  .places { display: flex; flex-wrap: wrap; gap: 6px; }
-  .places button, .choice button { padding: 0.4rem 0.8rem; border: 1px solid var(--line); border-radius: 40px; font-size: 0.86rem; color: var(--soft); transition: border-color 0.15s, background 0.15s, color 0.15s; }
-  .places button:hover, .choice button:hover { border-color: #ffffff55; color: var(--paper); }
-  .places button[aria-pressed='true'], .choice button[aria-pressed='true'] { border-color: var(--peach); background: #ffc8a41f; color: var(--paper); }
-  .choice { display: flex; flex-wrap: wrap; gap: 6px; }
-  .choice.small button { font-size: 0.82rem; padding: 0.32rem 0.7rem; }
-  .hour { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem 1rem; width: 100%; }
-  .hour :global(dt) { font: 0.62rem/1.4 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
-  .hour :global(dd) { margin: 0.1rem 0 0; font: 400 1.15rem/1.1 var(--display); letter-spacing: -0.02em; }
+  /* the panel: four steps one under another, and between them a line that opens the rest. Open, that takes the place of the first two */
+  aside { display: flex; flex-direction: column; border-left: 1px solid var(--line); min-height: 0; background: #0f1012; --in: clamp(1.1rem, 1.8vw, 1.8rem); }
+  .begin { flex: 1; overflow-y: auto; min-height: 0; }
+  aside.open .begin { display: none; }
+  .steps { list-style: none; margin: 0; padding: 0 var(--in); }
+  .step { display: grid; gap: 0.6rem; padding: 0.95rem 0 1.1rem; }
+  .step + .step { border-top: 1px solid var(--line); }
+  .soft { font-size: 0.88rem; line-height: 1.45; }
+  .step h2 { font-size: 1.45rem; letter-spacing: -0.03em; }
+  .step .n { display: inline-block; min-width: 1.5rem; font: 0.76rem/1 var(--mono); letter-spacing: 0.05em; color: var(--peach); vertical-align: 0.22rem; }
+  .keep { border-top: 1px solid var(--line); background: #0e0e0f; }
+  .places { display: flex; flex-wrap: wrap; gap: 5px; }
+  .places button { padding: 0.27rem 0.62rem; border: 1px solid var(--line); border-radius: 40px; font-size: 0.8rem; line-height: 1.4; color: var(--soft); transition: border-color 0.15s, background 0.15s, color 0.15s; }
+  .places button.five { color: var(--paper); border-color: #ffffff40; }
+  .places button.five + button:not(.five) { margin-left: 0; }
+  .places button:hover { border-color: #ffffff70; color: var(--paper); }
+  .places button[aria-pressed='true'] { border-color: var(--peach); background: #ffc8a41f; color: var(--paper); }
 
-  /* a weight: a name, how far it is pushed, and the rail it is pushed along */
-  .slide { display: grid; gap: 0.3rem; }
-  .slide .row { display: flex; justify-content: space-between; align-items: baseline; }
-  .slide b { font-weight: 500; font-size: 0.95rem; }
-  .slide output { font: 0.72rem var(--mono); letter-spacing: 0.06em; color: var(--dim); }
-  .slide output.on { color: var(--peach); }
-  /* (a push with nothing on this body to act on: it says why, and stands back) */
-  .slide.deaf input { opacity: 0.4; }
-  .slide.deaf .hint { color: #f0deb0; }
-  .moving { display: grid; gap: 0.7rem; padding-bottom: 0.6rem; }
-  .moving .hint { margin: 0; }
-  .slide .hint, .hint { font-size: 0.8rem; color: var(--dim); }
-  .slide .ends { display: flex; justify-content: space-between; font: 0.62rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
-  input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: none; cursor: pointer; --at: 0%; }
-  input[type='range']::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--peach) var(--at), #ffffff26 var(--at)); }
-  input[type='range']::-moz-range-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--peach) var(--at), #ffffff26 var(--at)); }
-  .two input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(90deg, #ffffff26 var(--lo, 50%), var(--peach) var(--lo, 50%), var(--peach) var(--hi, 50%), #ffffff26 var(--hi, 50%)); }
-  .two input[type='range']::-moz-range-track { background: linear-gradient(90deg, #ffffff26 var(--lo, 50%), var(--peach) var(--lo, 50%), var(--peach) var(--hi, 50%), #ffffff26 var(--hi, 50%)); }
-  .hue input[type='range']::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, #d8697f, #d4803f, #b79a2e, #5fa85a, #2ea5a0, #4a8fd6, #8a78d8, #c267b8, #d8697f); }
-  .hue input[type='range']::-moz-range-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, #d8697f, #d4803f, #b79a2e, #5fa85a, #2ea5a0, #4a8fd6, #8a78d8, #c267b8, #d8697f); }
-  input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6.5px; border-radius: 50%; background: var(--paper); border: 2px solid #0f1012; box-shadow: 0 0 0 1px #ffffff55; transition: scale 0.15s; }
+  .read { display: grid; gap: 0.7rem; padding-top: 0.4rem; }
+  dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem 1rem; min-height: 8.4rem; align-content: start; }
+  dl :global(dt) { font: 0.62rem/1.4 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+  dl :global(dd) { margin: 0; }
+  dl :global(.value) { font: 400 1.3rem/1.15 var(--display); letter-spacing: -0.02em; font-variant-numeric: lining-nums; }
+  dl :global(.value small) { font: 0.68rem var(--mono); letter-spacing: 0; color: var(--soft); margin-left: 0.25rem; }
+  dl :global(.does) { font-size: 0.76rem; line-height: 1.3; color: var(--peach); }
+
+  .advance { flex: none; display: flex; align-items: baseline; gap: 0.9rem; width: 100%; padding: 0.85rem var(--in); border-top: 1px solid var(--line); text-align: left; color: var(--soft); font-size: 0.82rem; }
+  .advance b { font-weight: 500; font-size: 0.95rem; color: var(--paper); white-space: nowrap; }
+  .advance b::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 0.7rem; border-right: 1.4px solid var(--peach); border-bottom: 1.4px solid var(--peach); rotate: -45deg; translate: 0 -1px; transition: rotate 0.2s; }
+  .advance[aria-expanded='true'] b::before { rotate: 45deg; }
+  aside.open .advance { border-top: 0; border-bottom: 1px solid var(--line); }
+  .advanced { flex: 1; min-height: 0; overflow-y: auto; padding: 1.2rem var(--in) 2rem; display: grid; gap: 1.6rem; align-content: start; }
+  .advanced section { display: grid; gap: 0.95rem; }
+  .advanced h3 { font-size: 1.35rem; }
+  .slide { display: grid; gap: 0.1rem; }
+  .slide .top { display: flex; justify-content: space-between; align-items: baseline; }
+  .slide b { font-weight: 500; font-size: 0.92rem; }
+  .slide output { font: 0.72rem var(--mono); color: var(--peach); }
+  .slide .ends { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.8rem; font: 0.62rem var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+  .slide .ends span:last-child { text-align: right; }
+  .slide .by { text-transform: none; letter-spacing: 0; opacity: 0.8; }
+  input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; margin: 0; background: none; cursor: pointer; --lo: 50%; --hi: 50%; }
+  input[type='range']::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, #ffffff26 var(--lo), var(--peach) var(--lo), var(--peach) var(--hi), #ffffff26 var(--hi)); }
+  input[type='range']::-moz-range-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, #ffffff26 var(--lo), var(--peach) var(--lo), var(--peach) var(--hi), #ffffff26 var(--hi)); }
+  input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6.5px; border-radius: 50%; background: var(--paper); border: 2px solid #0f1012; box-shadow: 0 0 0 1px #ffffff55; }
   input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--paper); border: 2px solid #0f1012; box-shadow: 0 0 0 1px #ffffff55; }
-  .hue input[type='range']::-webkit-slider-thumb { margin-top: -4px; }
-  .hue.free input[type='range'] { opacity: 0.45; }
-  input[type='range']:hover::-webkit-slider-thumb { scale: 1.15; }
   input[type='range']:focus-visible { outline: none; }
   input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--peach); }
-  input:disabled, select:disabled, button:disabled { opacity: 0.4; cursor: default; }
+  #back { justify-self: start; }
+  .print { display: grid; grid-template-columns: 8.5rem auto; gap: 0.6rem; justify-content: start; }
+  .print .field { height: 38px; padding-block: 0; font-size: 0.88rem; }
 
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; align-items: end; }
-  .pair .meta { align-self: center; }
-  .check { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; font-size: 0.88rem; color: var(--soft); }
-  .check :global(li)::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 0.6rem; background: #9fd8a8; vertical-align: 1px; }
-  .check :global(li.bad)::before { background: #e88f7a; }
-  .check :global(li.plain)::before { background: var(--dim); }
-  .notice { padding: 1rem 1.1rem; border: 1px solid #e8c26855; border-radius: 12px; color: #f0deb0; background: #e8c2680d; font-size: 0.92rem; display: grid; gap: 0.8rem; justify-items: start; }
+  .trying { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; }
+  .before { margin-left: 0.7rem; font-size: 0.64rem; vertical-align: 0.2rem; border-bottom: 1px solid var(--edge); }
+  .before:hover { color: var(--paper); }
+  #name { font: 400 1.35rem/1.1 var(--display); letter-spacing: -0.02em; padding-block: 0.45rem; }
+  .step.last { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.4rem 1rem; padding: 0.75rem 0 0.8rem; }
+  #status { text-align: right; font-size: 0.64rem; }
+  #status.on { color: var(--peach); }
+  #status :global(a) { border-bottom: 1px solid var(--edge); }
 
-  /* a reading, and where it stands about its usual level */
-  .meter { display: grid; gap: 0.35rem; padding: 0.9rem 1rem 0.8rem; border: 1px solid var(--line); border-radius: 14px; }
-  .spark { width: 100%; height: auto; overflow: visible; }
-  .spark :global(.line) { fill: none; stroke: #cfc9bd; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-  .spark :global(.fill) { fill: #ffc8a414; stroke: none; }
-  .spark :global(.usual) { stroke: var(--peach); stroke-width: 1; stroke-dasharray: 3 4; }
-  .spark :global(.dot) { fill: var(--peach); stroke: #0f1012; stroke-width: 2; }
-  .spark :global(text) { font: 9px var(--mono); letter-spacing: 0.06em; fill: var(--dim); text-transform: uppercase; }
-  .spark :global(.bar) { stroke: #cfc9bd; stroke-width: 1.6; stroke-linecap: round; }
-  .figure { display: flex; align-items: baseline; gap: 0.7rem; flex-wrap: wrap; }
-  .figure b { font: 400 1.7rem/1 var(--display); letter-spacing: -0.02em; }
-  .figure span { font-size: 0.86rem; color: var(--soft); }
-  .none { font-size: 0.86rem; color: #f0deb0; }
-  .note { text-transform: none; letter-spacing: 0.03em; line-height: 1.6; }
-
-  .pane label { display: grid; }
-  .kind { font: 400 1.7rem/1.1 var(--display); letter-spacing: -0.03em; }
-  .reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
-  .reasons :global(li) { display: grid; gap: 0.25rem; padding-top: 0.9rem; border-top: 1px solid var(--line); }
-  .reasons :global(.span) { color: var(--peach); }
-  .reasons :global(.span.chance) { color: var(--paper); }
-  .reasons :global(.span.hand) { color: #9fd8a8; }
-  .reasons :global(.fig) { font: 400 1.2rem/1.1 var(--display); color: var(--paper); margin-left: 0.6rem; letter-spacing: -0.02em; text-transform: none; }
-  .reasons :global(.gives) { color: var(--soft); font-size: 0.92rem; }
-
-  .keep { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.5rem; align-items: center; padding: 0.9rem clamp(1.1rem, 1.8vw, 1.8rem) 1rem; border-top: 1px solid var(--line); background: #0e0e0f; }
-  .keep #name { font: 400 1.35rem/1.1 var(--display); letter-spacing: -0.02em; padding-block: 0.45rem; }
-  .keep #status { grid-column: 1 / -1; font-size: 0.64rem; }
-  .keep #status.on { color: var(--peach); }
-
-  .onmap { justify-self: start; }
-
-  /* what can be read at its place, and the layers of the body: each attribute, the reading that moves it and how far */
-  .readings summary, :global(.drive) > :global(summary) { cursor: pointer; list-style: none; }
-  .readings summary::-webkit-details-marker { display: none; }
-  .readings { justify-items: stretch; }
-  .readings summary { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
-  .readings summary .lab { margin: 0; }
-  .readings[open] summary { margin-bottom: 0.3rem; }
-  #readlist { display: grid; gap: 0.15rem; }
-  #readlist :global(h4) { font: 0.62rem/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--peach); margin: 0.9rem 0 0.2rem; font-weight: 400; }
-  #readlist :global(.rd) { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; gap: 0.7rem; align-items: center; font-size: 0.86rem; padding: 0.18rem 0; }
-  #readlist :global(.rd span) { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #readlist :global(.rd b) { font-weight: 400; color: var(--paper); font-variant-numeric: tabular-nums; }
-  #readlist :global(.rd i) { height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--peach) var(--at, 0%), #ffffff26 var(--at, 0%)); }
-  #readlist :global(.rd.lacks span), #readlist :global(.rd.lacks b) { color: var(--dim); }
-  #readlist :global(.rd.lacks i) { background: none; border-top: 1px dashed #ffffff30; height: 0; }
-  .key2 { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; margin: 0; font-size: 0.78rem; color: var(--dim); }
-  .key2 span { display: inline-flex; align-items: center; gap: 0.45rem; }
-  .key2 i { display: inline-block; }
-  .key2 .k-span { width: 22px; height: 5px; border-radius: 5px; background: #ffc8a455; }
-  .key2 .k-at { width: 2px; height: 13px; background: var(--paper); }
-  .key2 .k-with { width: 9px; height: 9px; border-radius: 50%; background: #9fd8a8; }
-  #layers, #growths { display: grid; gap: 0; }
-  #layers :global(.layer) { display: grid; gap: 0; padding-top: 1.4rem; border-top: 1px solid var(--line); margin-top: 1.5rem; }
-  #layers :global(.layer:first-child) { margin-top: 0; }
-  #layers :global(.layer > h3) { font-size: 1.5rem; }
-  #layers :global(.layer > p) { color: var(--soft); font-size: 0.86rem; margin: 0.5rem 0 0.6rem; }
-  :global(.drive) { border-top: 1px solid var(--line); }
-  :global(.drive:first-of-type) { border-top: 0; }
-  :global(.drive) > :global(summary) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 0.35rem 0.8rem; padding: 0.75rem 0 0.7rem; align-items: baseline; }
-  :global(.drive) > :global(summary)::-webkit-details-marker { display: none; }
-  :global(.drive summary b) { font-weight: 500; font-size: 0.98rem; }
-  :global(.drive summary b)::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 0.55rem; border-right: 1.4px solid var(--dim); border-bottom: 1.4px solid var(--dim); rotate: -45deg; translate: 0 -2px; transition: rotate 0.15s; }
-  :global(.drive[open] summary b)::before { rotate: 45deg; }
-  :global(.drive summary .from) { font: 0.68rem var(--mono); letter-spacing: 0.06em; color: var(--soft); text-align: right; }
-  :global(.drive.mine summary .from) { color: #9fd8a8; }
-  :global(.drive.deaf summary .from) { color: #f0deb0; }
-  /* its own slider, in the row's heading: the rail from its least to its most, the part of it its reading can carry it over, the mark
-     where its reading alone puts it, and the handle where it stands (green once it has been moved by hand, with a line back to the mark).
-     Everything is placed as the handle is: half a handle in from each end of the rail */
-  :global(.drive .bar) { grid-column: 1 / -1; position: relative; display: block; height: 22px; margin: 0.05rem 0 -0.15rem; --in: 8px; }
-  :global(.drive .bar i) { position: absolute; display: block; pointer-events: none; }
-  :global(.drive .bar .rail) { left: 0; right: 0; top: 9px; height: 4px; border-radius: 4px; background: #ffffff14; }
-  :global(.drive .bar .span) { top: 9px; height: 4px; border-radius: 4px; background: #ffc8a455; left: calc(var(--in) + (100% - 2 * var(--in)) * var(--lo, 0.5)); width: calc((100% - 2 * var(--in)) * var(--wide, 0)); }
-  :global(.drive .bar .moved) { top: 10px; height: 2px; background: #9fd8a8; left: calc(var(--in) + (100% - 2 * var(--in)) * var(--mlo, 0.5)); width: calc((100% - 2 * var(--in)) * var(--mwide, 0)); }
-  :global(.drive .bar .at) { width: 2px; height: 14px; top: 4px; margin-left: -1px; background: var(--paper); left: calc(var(--in) + (100% - 2 * var(--in)) * var(--at, 0.5)); }
-  :global(.drive .bar input[type='range']) { position: absolute; inset: 0; margin: 0; }
-  :global(.drive .bar input[type='range']::-webkit-slider-runnable-track) { background: none; }
-  :global(.drive .bar input[type='range']::-moz-range-track) { background: none; }
-  :global(.drive.handed .bar input[type='range']::-webkit-slider-thumb) { background: #9fd8a8; }
-  :global(.drive.handed .bar input[type='range']::-moz-range-thumb) { background: #9fd8a8; }
-  :global(.drive .bar input[type='range']:disabled) { opacity: 0.35; cursor: default; }
-  :global(.drive .ends2) { grid-column: 1 / -1; display: flex; justify-content: space-between; font: 0.6rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
-  :global(.drive .gives) { grid-column: 1 / -1; font-size: 0.84rem; color: var(--soft); }
-  :global(.drive .inside) { display: grid; gap: 0.9rem; padding: 0.3rem 0 1.3rem 0; }
-  :global(.drive .inside .says) { font-size: 0.88rem; color: var(--soft); margin: 0; }
-  :global(.drive .inside .says.warn) { color: #f0deb0; }
-  :global(.drive .inside .btn) { justify-self: start; }
-  :global(.drive .slide.deaf input) { opacity: 0.4; }
-  :global(.drive .pick) { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-  :global(.drive.grows summary .from.gone) { color: #f0deb0; }
-  :global(.drive.grows.lacks summary b) { color: var(--soft); font-weight: 400; }
-
-  @media (max-width: 900px) {
-    #maker { grid-template-columns: 1fr; height: auto; }
-    .stage { height: 58dvh; min-height: 380px; }
+  @media (max-width: 880px) {
+    #maker { grid-template-columns: minmax(0, 1fr); height: auto; }
+    #maker > :global(.one) { height: 62dvh; min-height: 380px; }
     aside { border-left: 0; border-top: 1px solid var(--line); }
-    .panes { overflow: visible; }
-    .keep { position: sticky; bottom: 0; }
-  }
-</style>
-
-<style is:global>
-  /* the map a reading is chosen on */
-  #atlas { width: min(1240px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--line); border-radius: 18px; background: #0f1012; color: var(--paper); overflow: hidden; }
-  #atlas[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
-  #atlas::backdrop { background: #000000b8; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
-  #atlas > header { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; padding: 1.2rem 1.5rem 1rem; border-bottom: 1px solid var(--line); }
-  #atlas > header h2 { font: 400 clamp(1.7rem, 2.6vw, 2.3rem)/1.05 var(--display); letter-spacing: -0.03em; margin: 0.2rem 0 0; }
-  #atlas .atlas-body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 30%, 380px); min-height: 0; }
-  #atlas .atlas-map { display: grid; gap: 0.9rem; align-content: start; padding: 1.1rem 1.5rem 1.4rem; overflow-y: auto; min-height: 0; }
-  #atlas .atlas-side { display: grid; gap: 0.9rem; align-content: start; padding: 1.2rem 1.4rem 1.5rem; border-left: 1px solid var(--line); overflow-y: auto; min-height: 0; background: #0e0e0f; }
-  #atlas .globe { position: relative; width: 100%; }
-  #atlas .globe svg { display: block; width: 100%; height: auto; }
-  #atlas .sea { fill: #16171a; }
-  #atlas .land { fill: #34322e; stroke: #4a4741; stroke-width: 0.4; stroke-linejoin: round; }
-  /* a pin: a dot of its own size however small the map is, in a target large enough for a finger */
-  #atlas .pin { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; display: grid; place-items: center; border-radius: 50%; transition: opacity 0.2s; }
-  #atlas .pin i { width: 10px; height: 10px; border-radius: 50%; background: #338ced; box-shadow: 0 0 0 2px #16171a; transition: scale 0.15s, box-shadow 0.15s; }
-  #atlas .pin[data-kind='made'] i { background: #e76624; }
-  #atlas .pin:hover { z-index: 3; }
-  #atlas .pin:hover i, #atlas .pin:focus-visible i { scale: 1.35; }
-  #atlas .pin:focus-visible { outline: none; }
-  #atlas .pin:focus-visible i { box-shadow: 0 0 0 2px #16171a, 0 0 0 4px var(--peach); }
-  #atlas .pin[aria-pressed='true'] { z-index: 2; }
-  #atlas .pin[aria-pressed='true'] i { scale: 1.45; box-shadow: 0 0 0 2px #16171a, 0 0 0 3.5px var(--paper); }
-  #atlas .pin.out { opacity: 0.16; pointer-events: none; }
-  #atlas .tip { position: absolute; z-index: 4; margin: 0; padding: 0.28rem 0.6rem; border-radius: 8px; background: #26272b; border: 1px solid #ffffff24; font-size: 0.78rem; line-height: 1.3; color: var(--paper); white-space: nowrap; pointer-events: none; translate: -50% calc(-100% - 12px); }
-  #atlas .tip.left { translate: calc(-100% + 14px) calc(-100% - 12px); }
-  #atlas .tip.right { translate: -14px calc(-100% - 12px); }
-  #atlas .tip.under { translate: -50% 14px; }
-  #atlas .tip.here { z-index: 1; background: #0f1012d9; border-color: #ffffff3d; }
-  #atlas .tip span { color: var(--dim); }
-  #atlas .key { display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; margin: 0; font-size: 0.8rem; color: var(--soft); }
-  #atlas .key span { display: inline-flex; align-items: center; gap: 0.5rem; }
-  #atlas .key i { width: 9px; height: 9px; border-radius: 50%; background: #338ced; }
-  #atlas .key i.made { background: #e76624; }
-  #atlas .names { display: flex; flex-wrap: wrap; gap: 5px; }
-  #atlas .names button { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.28rem 0.7rem; border: 1px solid var(--line); border-radius: 40px; font-size: 0.8rem; color: var(--soft); transition: border-color 0.15s, color 0.15s, background 0.15s; }
-  #atlas .names button::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #338ced; }
-  #atlas .names button[data-kind='made']::before { background: #e76624; }
-  #atlas .names button:hover { border-color: #ffffff55; color: var(--paper); }
-  #atlas .names button[aria-pressed='true'] { border-color: var(--peach); background: #ffc8a41f; color: var(--paper); }
-  #atlas .spot { display: grid; gap: 0.45rem; }
-  #atlas .spot h3 { font: 400 1.75rem/1.05 var(--display); letter-spacing: -0.03em; margin: 0; }
-  #atlas .soft { color: var(--soft); font-size: 0.9rem; margin: 0; }
-  #atlas .near { margin: 0.2rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 0.8rem; color: var(--dim); }
-  #atlas .near button { padding: 0.2rem 0.6rem; border: 1px solid var(--line); border-radius: 40px; color: var(--soft); }
-  #atlas .near button:hover { border-color: var(--peach); color: var(--paper); }
-  #atlas .readings { display: grid; gap: 6px; }
-  #atlas .reading { display: grid; grid-template-columns: minmax(0, 1fr) 66px; gap: 0.1rem 0.8rem; align-items: center; text-align: left; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 12px; transition: border-color 0.15s, background 0.15s; }
-  #atlas .reading:not(:disabled):hover { border-color: var(--peach); background: #ffc8a40f; }
-  #atlas .reading b { grid-column: 1; font-weight: 500; font-size: 0.92rem; display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
-  #atlas .reading b em { font: 0.6rem var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--peach); font-style: normal; }
-  #atlas .reading .now { grid-column: 1; font: 400 1.2rem/1.15 var(--display); letter-spacing: -0.02em; color: var(--paper); }
-  #atlas .reading .stands { grid-column: 1 / -1; font-size: 0.78rem; color: var(--dim); }
-  #atlas .reading svg { grid-row: 1 / span 2; grid-column: 2; width: 66px; height: 24px; overflow: visible; }
-  #atlas .reading svg polyline { fill: none; stroke: #cfc9bd; stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
-  #atlas .reading svg line { stroke: var(--peach); stroke-width: 0.8; stroke-dasharray: 2 3; }
-  #atlas .reading svg circle { fill: var(--peach); }
-  #atlas .reading.on { border-color: var(--peach); background: #ffc8a41a; }
-  #atlas .reading:disabled { opacity: 1; border-style: dashed; cursor: default; grid-template-columns: 1fr; padding-block: 0.45rem; }
-  #atlas .reading:disabled b, #atlas .reading:disabled .now { color: var(--dim); }
-  #atlas .reading:disabled .now { font: 0.84rem/1.4 var(--text); letter-spacing: 0; }
-  #atlas .wait { font-size: 0.88rem; color: var(--soft); margin: 0; }
-  #atlas .note { text-transform: none; letter-spacing: 0.03em; line-height: 1.6; margin: 0; }
-  @media (max-width: 820px) {
-    #atlas { width: calc(100vw - 12px); max-height: calc(100dvh - 12px); border-radius: 14px; }
-    #atlas[open] { overflow-y: auto; grid-template-rows: auto auto; }
-    #atlas > header { padding: 0.9rem 1rem 0.8rem; position: sticky; top: 0; z-index: 6; background: #0f1012; }
-    #atlas .atlas-body { grid-template-columns: 1fr; }
-    #atlas .atlas-map, #atlas .atlas-side { overflow: visible; padding: 0.9rem 1rem 1.1rem; }
-    #atlas .atlas-side { border-left: 0; border-top: 1px solid var(--line); }
-    #atlas .names { max-height: 132px; overflow-y: auto; }
-    #atlas .pin { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
-    #atlas .pin i { width: 8px; height: 8px; box-shadow: 0 0 0 1.5px #16171a; }
+    .places button { padding: 0.55rem 0.85rem; font-size: 0.86rem; }
+    .trying { grid-template-columns: 1fr 1fr; }
+    .trying #name { grid-column: 1 / -1; grid-row: 1; }
+    .btn { height: 44px; }
+    .advanced, .begin { overflow: visible; }
   }
 </style>
 
 <script>
-  import '../../dash/creator';
+  import { download } from '../../export/stl';
+  import { HANDS, TINTS, type Hand } from '../../grown/hands';
+  import { stampOf, type Made } from '../../grown/made';
+  import { drives, nameOf, placeOf, warms } from '../../grown/places';
+  import type { Row } from '../../grown/nature';
+  import { css } from '../../grown/palette';
+  import { Stage } from '../../grown/stage';
+  import { dated, readingsOf } from '../../grown/words';
+  import { coloursMade } from '../../grown/made';
+
+  type Kept = Made & { name: string; line?: string; from: string; points: number; pores: number; wide: number };
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T, start = JSON.parse($('start').textContent!) as { body: Kept; id?: string; specimen?: string; url: string } | null, small = matchMedia('(max-width: 880px)');
+  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...inside: (string | Node)[]) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...inside); return e; };
+  const name = $<HTMLInputElement>('name'), line = $<HTMLTextAreaElement>('line'), again = $<HTMLButtonElement>('again'), keep = $<HTMLButtonElement>('keep'), publish = $<HTMLButtonElement>('publish'), before = $<HTMLButtonElement>('before'), sliders = [...document.querySelectorAll<HTMLInputElement>('input[data-key]')], many = (v: number) => v.toLocaleString('en-GB');
+
+  let hide = 0; const hush = () => $('say').classList.remove('on'), say = (text: string, bad = false, ms = bad ? 7000 : 2800) => { const e = $('say'); e.textContent = text; e.classList.toggle('bad', bad); e.classList.add('on'); clearTimeout(hide); hide = window.setTimeout(hush, ms); };
+  const ask = async (url: string, how: RequestInit = {}) => { const r = await fetch(url, how), got = await r.json().catch(() => ({})); if (!r.ok) throw new Error(got.error ?? 'It could not be done.'); return got; }, sent = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  // --- the body that is being made ---
+  let made: Made | null = null, id = start?.id, specimen = start?.specimen, /** what it was when it was last kept */ was = '', publishedAs = '', working = false, asked = 0;
+  const now = () => JSON.stringify([made && [stampOf(made), made.place, made.other, made.tint], name.value.trim(), line.value.trim()]), look = () => JSON.stringify(made && [stampOf(made), made.tint]); let lookWas = '', stampWas = '';
+  const stage = new Stage($('stage'), {
+    day: (t) => tell(t), growing: (day, pores) => { $('phase').textContent = `Growing · ${dated(made!.days[Math.min(made!.days.length - 1, Math.max(0, Math.ceil(day) - 1))].date)} · ${many(pores)} pores`; },
+    counts: (points, pores) => { $('phase').textContent = `${points} point${points === 1 ? '' : 's'} · ${many(pores)} pores`; }, there: () => { const p = placeOf(made!.place)!, { came } = stage.studio, d = made!.days; $('born').textContent = `${p.kind}. ${came!.points.length} point${came!.points.length === 1 ? '' : 's'} and ${many(came!.pores.length)} pores, out of ${d.length} days: ${dated(d[0].date)} to ${dated(d.at(-1)!.date, { day: 'numeric', month: 'long', year: 'numeric' })}.`; stand(); },
+  });
+  const { studio } = stage;
+
+  /** the readings of the day it stands at, and what of it each one changes */
+  let told = ''; const tell = (t: number) => {
+    if (!made) return; const i = stage.of(t), key = `${made.place} ${made.days[i].date}`; if (key === told) return; told = key; const p = placeOf(made.place)!; $('date').textContent = `On ${dated(made.days[i].date)}`;
+    $('reads').replaceChildren(...readingsOf(p, made.days[i]).map((r) => make('div', '', make('dt', '', r.name), make('dd', 'value', r.value, ...(r.unit ? [make('small', '', r.unit)] : [])), make('dd', 'does', r.does))));
+  };
+  /** what the panel says of it, and which of the buttons can be pressed */
+  const stand = () => {
+    const growing = studio.busy, there = !!made && studio.ready, dirty = now() !== was; if (made) { const p = placeOf(made.place)!; $('where').textContent = `${nameOf(p.id)} · ${p.region}${made.other ? ` · no. ${made.other + 1}` : ''}`; }
+    for (const b of document.querySelectorAll<HTMLElement>('[data-place]')) b.setAttribute('aria-pressed', String(b.dataset.place === made?.place)); before.hidden = !made?.other;
+    again.disabled = !made || working; keep.disabled = !there || growing || working || !dirty; publish.disabled = !there || growing || working || (!dirty && publishedAs === was); keep.textContent = id && !dirty ? 'Kept' : 'Keep it';
+    const s = $('status'); s.classList.toggle('on', !!id && !dirty); if (working) return; s.replaceChildren(!id ? (specimen ? 'On the site, not changed yet' : 'Not kept yet') : dirty ? 'Changed since it was kept' : publishedAs === was ? 'Published' : 'Kept, not published');
+    if (specimen && id && !dirty && publishedAs === was) s.append(' · ', Object.assign(make('a', '', 'see it'), { href: `/specimens/${specimen}` }));
+    for (const el of sliders) { const v = Number(el.value); el.style.setProperty('--lo', `${50 + 50 * Math.min(0, v)}%`); el.style.setProperty('--hi', `${50 + 50 * Math.max(0, v)}%`); document.querySelector<HTMLElement>(`[data-out="${el.dataset.key}"]`)!.textContent = v ? `${v > 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(0)}` : ''; }
+  };
+  /** this one is to stand there. The same body, moved by hand, grows about the one that stands there; another one grows by itself */
+  const show = async (m: Made, url?: string) => { const fresh = !made || made.place !== m.place || made.other !== m.other; made = m; told = ''; const d = m.days; $('born').textContent = `${placeOf(m.place)!.kind}. It grows out of ${d.length} days: ${dated(d[0].date)} to ${dated(d.at(-1)!.date, { day: 'numeric', month: 'long', year: 'numeric' })}.`; if (!studio.ready) tell(d.length); const mine = ++asked; const p = stage.open(m, url, m.days.length, fresh); stand(); try { await p; } catch (e) { if (mine === asked) { say(e instanceof Error ? e.message : 'It could not be grown.', true); $('phase').textContent = ''; } } if (mine === asked) stand(); };
+  const moved = (): Pick<Made, 'hands' | 'tint'> => { const hands: Record<string, number> = {}, tint: Record<string, number> = {}; for (const el of sliders) { const v = Number(el.value); if (v) (el.dataset.kind === 'hand' ? hands : tint)[el.dataset.key!] = v; } return { hands, tint }; };
+  const set = (m: Made) => { for (const el of sliders) el.value = String((el.dataset.kind === 'hand' ? m.hands[el.dataset.key as Hand] : m.tint[el.dataset.key as 'hue']) ?? 0); };
+
+  // --- 1: its place ---
+  const months = new Map<string, Row[]>(); if (start) months.set(`${start.body.place} at first`, start.body.days);
+  const month = async (place: string): Promise<Row[]> => {
+    const had = months.get(place); if (had) return had; const { days } = (await ask(`/api/place/${place}/month.json`)) as { days: Row[] }, p = placeOf(place)!;
+    // (what drives a place, and what warms it, has to be known: a day on which one of them was not read has the reading of the day before)
+    if (!days?.length || days.every((r) => drives(p).of(r) == null)) throw new Error(`${drives(p).name} could not be read at ${nameOf(place)} just now. Try again in a moment.`); if (days.every((r) => r.ground == null)) throw new Error(`${warms(p).name} could not be read at ${nameOf(place)} just now. Try again in a moment.`);
+    months.set(place, days); return days;
+  };
+  let going = 0; const go = async (place: string) => {
+    const mine = ++going, p = placeOf(place)!; for (const b of document.querySelectorAll<HTMLElement>('[data-place]')) b.setAttribute('aria-pressed', String(b.dataset.place === place)); $('phase').textContent = `Reading the last month at ${nameOf(place)}`; $('where').textContent = `${nameOf(place)} · ${p.region}`; again.disabled = keep.disabled = publish.disabled = true;
+    try { const days = await month(place); if (mine === going) await show({ place, other: 0, days, ...moved() }); } catch (e) { if (mine === going) { say((e as Error).message, true); $('phase').textContent = ''; stand(); } }
+  };
+  for (const b of document.querySelectorAll<HTMLElement>('[data-place]')) b.addEventListener('click', () => { if (small.matches) $('stage').scrollIntoView({ behavior: 'smooth' }); void go(b.dataset.place!); });
+
+  // --- 3: another one of the same days, or the one before ---
+  const turn = (by: number) => { if (!made) return; going++; void show({ ...made, other: Math.max(0, made.other + by) }); if (small.matches) $('stage').scrollIntoView({ behavior: 'smooth' }); };
+  again.addEventListener('click', () => turn(1)); before.addEventListener('click', () => turn(-1)); for (const el of [name, line]) el.addEventListener('input', () => { if ($('say').classList.contains('bad')) hush(); stand(); });
+
+  // --- what is moved by hand: its form is grown anew once the slider is let go, and its colours are there at once ---
+  let wait = 0; const regrow = () => { if (made) void show({ ...made, ...moved() }); };
+  for (const el of sliders) {
+    el.addEventListener('input', () => { if (!made) return; if (el.dataset.kind === 'tint') { made = { ...made, ...moved() }; stage.colour(made); } stand(); });
+    el.addEventListener('change', () => { clearTimeout(wait); if (el.dataset.kind === 'hand') wait = window.setTimeout(regrow, 260); });
+    el.addEventListener('dblclick', () => { el.value = '0'; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); });
+  }
+  $('back').addEventListener('click', () => { const had = sliders.some((el) => Number(el.value) && el.dataset.kind === 'hand'); for (const el of sliders) el.value = '0'; if (!made) return; if (had) regrow(); else { made = { ...made, hands: {}, tint: {} }; stage.colour(made); stand(); } });
+  $('advance').addEventListener('click', () => { const open = $('panel').classList.toggle('open'); $('advance').setAttribute('aria-expanded', String(open)); $('advanced').hidden = !open; });
+  $('print').addEventListener('click', async () => {
+    const b = $<HTMLButtonElement>('print'), mm = Number($<HTMLSelectElement>('size').value), day = made!.days[stage.of(studio.want)].date; b.disabled = true; b.textContent = 'Making it';
+    try { const { file, report: r, pores } = await studio.print(mm, 0.8, `COEXISTENCE ${name.value.trim() || nameOf(made!.place)} ${day}, units: mm`); download(file, `${(name.value.trim() || made!.place).normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase()}-${day}-${mm}mm.stl`, 'model/stl'); $('printed').textContent = `${r.sound ? 'Closed, in one piece' : `${r.open} open edges, ${r.pieces} pieces`}. ${r.size.map((v) => v.toFixed(0)).join(' × ')} mm, ${r.volume.toFixed(1)} cm³, ${many(pores.open)} of ${many(pores.were)} pores open.`; }
+    catch (e) { say((e as Error).message, true); } b.disabled = false; b.textContent = 'Save as STL';
+  });
+
+  // --- 3 and 4: it is kept, with its picture and the body itself; and published ---
+  const doing = (text: string) => { working = true; stand(); $('status').classList.add('on'); $('status').textContent = text; };
+  const store = async (): Promise<boolean> => {
+    if (!name.value.trim()) { name.focus(); say('Give it a name first.', true); return false; } const m = made!, from = stampOf(m), key = now(), look0 = look();
+    // (its picture is taken again only if it looks otherwise, and the body itself is sent again only if it is another)
+    doing('Taking its picture'); const { came } = studio, shot = look0 !== lookWas ? await studio.portrait() : null, picture = shot && (await new Promise<string>((done) => { const r = new FileReader(); r.onload = () => done(r.result as string); r.readAsDataURL(shot.picture); }));
+    doing('Keeping it'); const grown = { place: m.place, other: m.other, days: m.days, hands: m.hands, tint: m.tint, name: name.value.trim(), ...(line.value.trim() ? { line: line.value.trim() } : {}), from, points: came!.points.length, pores: came!.pores.length, wide: Number(studio.width.toFixed(3)) };
+    const got = await ask(id ? `/api/dashboard/grown/${id}` : '/api/dashboard/grown', sent(id ? 'PUT' : 'POST', { grown, ...(picture ? { picture } : {}), ...(!id && specimen ? { specimen } : {}) })); if (!id) { id = got.grown.id as string; history.replaceState(null, '', `/dashboard/creator?id=${id}`); }
+    if (from !== stampWas) await ask(`/api/dashboard/grown/${id}/body`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: (await studio.kept(from)) as BodyInit }); was = key; lookWas = look0; stampWas = from; return true;
+  };
+  const out = (how: string) => say(how === 'disk' ? `${name.value.trim()} is written into the project's folder. It is on the site once that is committed.` : `${name.value.trim()} is published. It is on the site in a minute or two.`, false, 6000);
+  const doIt = async (what: () => Promise<void>) => { try { await what(); } catch (e) { say((e as Error).message, true); } working = false; stand(); };
+  keep.addEventListener('click', () => void doIt(async () => { if (await store()) say(`${name.value.trim()} is kept.`); }));
+  publish.addEventListener('click', () => void doIt(async () => {
+    if (now() !== was && !(await store())) return; doing('Publishing'); const mark = { id, at: new Date().toISOString() }; sessionStorage.setItem('publishing', JSON.stringify(mark));
+    try { const got = await ask(`/api/dashboard/grown/${id}/publish`, { method: 'POST' }); specimen = got.slug as string; publishedAs = was; out(got.how); } finally { setTimeout(() => sessionStorage.removeItem('publishing'), 4000); }
+  }));
+  addEventListener('beforeunload', (e) => { if (id && now() !== was) e.preventDefault(); });
+  // (on one's own machine publishing writes files, and the page is then loaded anew, now and then before the answer has come: it is said after that)
+  const left = JSON.parse(sessionStorage.getItem('publishing') ?? 'null') as { id: string; at: string } | null; sessionStorage.removeItem('publishing');
+
+  // --- what it opens with ---
+  const place0 = new URLSearchParams(location.search).get('place');
+  if (start && !(place0 && placeOf(place0) && place0 !== start.body.place)) {
+    const { name: called, line: said, from: _f, points: _p, pores: _q, wide: _w, ...body } = start.body; name.value = called; line.value = said ?? ''; set(body); void show(body, start.url);
+    if (id) { was = now(); lookWas = look(); stampWas = start.body.from; const at = (start.body as { publishedAt?: string; updated?: string }); if (at.publishedAt && at.updated && at.publishedAt >= at.updated) publishedAs = was; stand(); if (left?.id === id && at.publishedAt && at.publishedAt >= left.at) out('disk'); }
+  } else if (place0) void go(place0);
+  document.documentElement.style.setProperty('--own', made ? css(coloursMade(made).uHigh) : '');
+  Object.assign(window, { __stage: stage, __studio: studio, __ready: true, __made: () => made });
 </script>

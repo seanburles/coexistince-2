@@ -4,6 +4,7 @@
 import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
+import { specimen as grownSpecimen } from './model/grown';
 import { design, element, inner, look, reaches, reading, recipe, stuff } from './model/schema';
 
 const specimens = defineCollection({
@@ -11,6 +12,8 @@ const specimens = defineCollection({
   schema: z.object({
     name: z.string(),
     order: z.number(),
+    /** kept, but left out of every list and of the Exhibition: its own page is still there (see src/model/listed.ts) */
+    hidden: z.boolean().default(false),
     /** what in the world it answers to, in a word or two, and which reading that is */
     signal: z.string(),
     reading,
@@ -74,4 +77,7 @@ const pages = defineCollection({
   schema: z.object({ title: z.string(), lede: z.string() }),
 });
 
-export const collections = { specimens, pages };
+/** The grown bodies: each from the days of one real place (see src/grown/made.ts). Mot's five are written by `npm run pairs`, the others by the Creator. The body itself lies in public/bodies, and its picture in public/stills/grown */
+const grown = defineCollection({ loader: glob({ pattern: '*.json', base: './src/content/grown' }), schema: grownSpecimen });
+
+export const collections = { specimens, pages, grown };

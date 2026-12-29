@@ -1,902 +1,319 @@
 ---
-// The exhibition: two bodies in a dark, liquid room, living by what the world is doing, and
-// now and then meeting. Which two is different each visit, and what they can be to one
-// another depends on what each carries and what each is short of. Presence shows it. Data
-// points out what is going on. Origin says where each reading comes from. Museum mode
-// leaves only the room and takes the visitor through it: it turns the lights to whatever
-// shows what is happening, goes closer to it, slows it, and says what it is and why,
-// with a few figures.
-import { getCollection } from 'astro:content';
+// The Exhibition: two bodies in a dark room, through the days of one month.
+//
+// Each is grown from the real days of a place of its own. First one of them is alone; on the seventh day the other comes in, half grown
+// itself; and they go on growing, change, and are drawn together, or hesitate, or keep apart, as their days have it. When the month
+// is over they stay for a while, and then two others come (see src/grown/room.ts, and scripts/pairs.ts, which grows them).
+//
+// After Mot's five pairs come the bodies that were published from the Creator, each with one of the five; ?with=its-address asks for one of
+// them, and ?pair=dallol,axial for one of the pairs.
+//
+// The bodies come first. There are five controls and no more, as Mot's brief of 28 December 2026 asks, and a row of days, which can be
+// taken hold of. Conditions lays the data over the picture and holds the day; Museum mode plays the month with the data, which fades at the end.
+// What stood here before is kept: from the 28th at /lab/exhibition-calm, and from before that at /lab/exhibition.
 import Site from '../layouts/Site.astro';
-import Lights from '../components/Lights.astro';
-import { REPLAYS } from '../signals/replays';
-import { STUFF, STUFFS } from '../body/flow';
-import { READS } from '../signals/drive';
-import { MEASURES } from '../signals/bind';
-import world from '../data/places.json';
+import { grownListed } from '../model/listed';
+import { FIVE } from '../grown/places';
 
-const all = (await getCollection('specimens')).filter((e) => e.data.inner !== 'none').sort((x, y) => x.data.order - y.data.order);
-// A body made in the dashboard lives by the weather of the place it was made from, and answers to what its maker bound
-// it to: its body to one reading, its tendrils to another (see stage/bound.ts). One from before keeps the park's.
-type Entry = (typeof all)[number];
-const homeOf = (e: Entry) => { const d = e.data.design; return d && !d.frozen ? world.places.find((p) => p.id === d.place) ?? null : null; };
-const boundOf = (e: Entry) => (['mass', 'reach'] as const).flatMap((c) => {
-  const b = e.data.design?.[c], m = b ? MEASURES.find((x) => x.id === b.measure) : null;
-  return b && m ? [{ c, b, m }] : [];
-});
-/** what is shown of a body's readings: the mark its own are filled by, and which reading */
-const shownOf = (e: Entry) => {
-  const bound = boundOf(e);
-  if (bound.length > 0) return bound.map(({ c, m }) => ({ own: `${e.id}:${c}`, r: m.id }));
-  return READS[e.data.reading].map((r) => ({ own: homeOf(e) ? `${e.id}:home` : undefined, r }));
-};
-const cast = all.map((e) => ({
-  id: e.id, name: e.data.name, signal: e.data.signal, reading: e.data.reading, inner: e.data.inner,
-  recipe: e.data.recipe, look: e.data.look, carries: e.data.carries, needs: e.data.needs, gives: e.data.gives ?? null,
-  harmed: e.data.harmed, reaches: e.data.reaches, hunts: e.data.hunts,
-  // (a second form of its kind, which a few of the bodies grown here have: see `Rare` in model/individual.ts)
-  rare: e.data.rare ? { share: e.data.rare.share, when: e.data.rare.when, over: e.data.rare.over, more: e.data.rare.more, recipe: e.data.rare.recipe, look: e.data.rare.look } : null,
-  home: homeOf(e), binds: boundOf(e).length > 0 ? { mass: e.data.design!.mass ?? null, reach: e.data.design!.reach ?? null } : null,
-}));
-const pairs = all.flatMap((x, i) => all.slice(i + 1).map((y) => ({ id: `${x.id}-${y.id}`, name: `${x.data.name} × ${y.data.name}` })));
-// (who carries which is said on the page, of the two that are in the room)
-const carriedBy = Object.fromEntries(STUFFS.map((s) => [s, '…']));
+// (a body that is hidden is met by nobody)
+const listed = await grownListed(), guests = listed.filter((e) => e.data.beside).map((e) => e.id), hidden = FIVE.filter((id) => !listed.some((e) => e.id === id));
+const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src: '/stills/exhibition-grown.jpg', width: 1600, height: 900, alt: 'Two grown bodies side by side in the dark, each a pale lattice with living tissue inside it: one amber, one pink.' };
 ---
 
-<Site title="Exhibition" description="Two bodies in a dark, liquid room, a different two each visit. Real rain, tide, air and moon decide whether they draw back, pass a little, exchange, join into one skeleton, or leave a bud; and one of them hunts." bare>
-  <main class="stage" id="room">
-    <img class="still" hidden data-src="/stills/exhibition.jpg" alt="Orilia, a folded ivory lattice with chambers of mint and pale pink, beside Maévia, a three-armed lattice with strands of pale gel." />
-    <canvas aria-label="Two bodies in the room. Drag to look around, scroll to come closer, select a body to open its profile."></canvas>
+<Site title="Exhibition" description="Two organisms, each grown day by day from a month of real weather at one place. First one is alone, then the other comes, and rain, wind, water and warmth decide whether they attract, hesitate or repel." image={card} bare>
+  <main class="stage" id="room" data-guests={guests.join(' ')} data-hidden={hidden.join(' ') || undefined}>
+    <h1 class="sr">Exhibition</h1>
+    <img class="still" hidden data-src={card.src} alt={card.alt} />
+    <canvas id="view" aria-label="Two bodies in a dark room. Drag to turn them, scroll to come closer."></canvas>
 
-    <div class="loading" id="loading" role="status">
-      <p class="meta quiet">Exhibition</p>
-      <h2 id="load-names">Two bodies</h2>
-      <p class="soft" id="load-line">Growing their skeletons from their recipes…</p>
-      <span class="rail"><i id="load-bar"></i></span>
+    {/* The data, for whoever asks: a frame that grows with each body, and what the wind was where each day grew */}
+    <div class="data" id="data" aria-hidden="true">
+      {two.map((i) => <div class="frame" id={`frame-${i}`}><i></i><i></i><i></i><i></i><span class="fell"></span><span class="nth"></span></div>)}
+      {two.map((i) => days.slice(0, 5).map((k) => <span class:list={['tag', { now: k === 0 }]} id={`tag-${i}-${k}`}></span>))}
     </div>
 
-    <div class="top">
-      <div class="lamps"><Lights from={carriedBy} /></div>
-      <div class="seg modes" role="group" aria-label="How much is explained">
-        <button data-mode="presence" aria-pressed="true">Presence</button>
-        <button data-mode="data" aria-pressed="false">Data</button>
-        <button data-mode="origin" aria-pressed="false">Origin</button>
-      </div>
-      <div class="seg who">
-        <label class="pick">
-          <span class="sr">Which two bodies</span>
-          <select id="pair">{pairs.map((p) => <option value={p.id}>{p.name}</option>)}</select>
-        </label>
-        <button id="again" title="Two others, chosen by chance">Another two</button>
-      </div>
-    </div>
-
-    <div class="tags">
-    <svg class="leaders" aria-hidden="true"><line id="lead-0"></line><line id="lead-1"></line><line id="lead-m"></line></svg>
-    {all.map((e) => (
-      <div class="tag body" id={`tag-${e.id}`} hidden>
-        <a class="meta" href={`/specimens/${e.id}`}>{e.data.name}</a>
-        {shownOf(e).map(({ own, r }, i) => (
-          <p data-reading={r} data-own={own}><span data-r="name"></span> <b data-r="value">—</b>{r === 'tide' && <Fragment> · <span data-r="note"></span></Fragment>}{i === 0 && <Fragment><br /><span class="when" data-r="stamp"></span></Fragment>}</p>
-        ))}
-        <p class="sim"><span>{STUFF[e.data.carries].name} to give</span><span class="rail"><i data-s="give" style={`background:${STUFF[e.data.carries].colour}`}></i></span><b data-s="give-n">—</b></p>
-        <p class="sim"><span>Room</span><span class="rail"><i data-s="room"></i></span><b data-s="room-n">—</b></p>
-        <p class="took" data-s="took" hidden></p>
-        <p class="took state" data-s="state" hidden></p>
-        <p class="when">simulated by the work</p>
-      </div>
-    ))}
-    <div class="tag event" id="tag-m" hidden>
-      <p class="meta" id="ev-name">Exchange</p>
-      <p><span id="ev-fwd"></span> <b id="ev-gave">0.00</b></p>
-      <p><span id="ev-rev"></span> <b id="ev-back">0.00</b></p>
-      <p class="sim" id="ev-reach" hidden><span>Tendrils</span><span class="rail"><i id="bar-reach"></i></span><b id="ev-reached">0%</b></p>
-      <p class="sim" id="ev-bone" hidden><span>Shared bone</span><span class="rail"><i id="bar-bone"></i></span><b id="ev-shared">0%</b></p>
-      <p class="when">what passed · simulated</p>
-    </div>
-    </div>
-
-    <section class="caption" aria-live="polite">
-      <ol class="steps" aria-hidden="true">
-        {['Rest', 'Approach', 'Contact', 'Outcome', 'Recovery'].map((s) => <li>{s}</li>)}
-      </ol>
-      <h2 id="phase">Growing</h2>
-      <p id="line">Each grows where it stands: a bead of skin first, with its skeleton drawn on it in veins; then bone out of the veins, from its lowest junction outward; then what lives inside it.</p>
-      <p class="meta quiet" id="under">Live conditions</p>
-    </section>
-
-    <aside class="tour" id="tour" hidden aria-live="polite">
-      <p class="meta"><i></i><span id="tour-lamp">Room light</span></p>
-      <h3 id="tour-title"></h3>
-      <p class="soft" id="tour-text"></p>
-      <dl id="tour-data"></dl>
-    </aside>
-
-    <div class="controls">
-      <label class="seg pick">
-        <span class="sr">Conditions</span>
-        <select id="replay">
-          <option value="">Live conditions</option>
-          {REPLAYS.map((r) => <option value={r.id}>Replay · {r.name}</option>)}
-        </select>
-      </label>
-      <div class="tools">
-        <button id="meet" title="Begin an encounter now">Meet now</button>
-        <button id="pause" aria-pressed="false" aria-label="Pause" title="Pause"><svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9" /></svg></button>
-        <button id="home" aria-label="Reset the view" title="Reset the view"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.6h2.6" /></svg></button>
-        <button id="save" aria-label="Save a still" title="Save a still"><svg viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7.2l3 3 3-3M3 13h10" /></svg></button>
-        <button id="museum" title="Museum mode: only the room, on a tour of what is happening in it">Museum mode</button>
-      </div>
-    </div>
-    <button class="seg leave" id="leave" hidden><span>Leave museum mode</span></button>
-
-    <aside id="origin" hidden aria-label="Where the readings come from">
-      <section>
-        <p class="meta">These two</p>
-        <p class="soft" id="fit"></p>
+    <div class="band" id="band">
+      <section class="caption">
+        <h2 id="date">&nbsp;</h2>
+        <p class="meta" id="names">&nbsp;</p>
+        <p class="line" id="line" aria-live="polite"><b id="phase">Growing</b> <span id="why"></span></p>
       </section>
-      {all.map((e) => (
-        <section data-reading={shownOf(e)[0].r} data-own={shownOf(e)[0].own} data-of={e.id} hidden>
-          <p class="meta">{e.data.name} · {e.data.signal}</p>
-          <p class="big"><span data-r="value">—</span></p>
-          <p class="meta quiet"><span data-r="place"></span> · <a data-r="link" href="#" rel="noopener"></a></p>
-          <p class="meta quiet" data-r="stamp"></p>
-          <p class="soft">{e.data.response}</p>
-          <p class="soft">Carries {STUFF[e.data.carries].name.toLowerCase()}. Short of {e.data.needs.map((n) => STUFF[n].name.toLowerCase()).join(' and ')}.{e.data.harmed.length > 0 && ` Harmed by ${e.data.harmed.map((n) => STUFF[n].name.toLowerCase()).join(' and ')}.`}{e.data.hunts && ' It hunts.'}</p>
-          <p><a class="meta" href={`/specimens/${e.id}`}>Open {e.data.name}</a></p>
-        </section>
-      ))}
-      <section>
-        <p class="meta">Encounters, this visit</p>
-        <ol id="record"><li class="soft">None yet. They meet when both are at rest.</li></ol>
-      </section>
-      <section>
-        <p class="meta">Archive replays</p>
-        {REPLAYS.map((r) => (
-          <p class="soft"><b>{r.name}</b> · <time datetime={r.signals.at}>{r.signals.at.slice(0, 16).replace('T', ' ')} UTC</time><br />{r.about}</p>
-        ))}
-        <p class="soft">The same hour is a different meeting for each two bodies.</p>
-      </section>
-    </aside>
-    <script is:inline type="application/json" id="cast" set:html={JSON.stringify(cast).replace(/</g, '\\u003c')} />
+
+      {/* each reading of the day, with the part of the body it changes */}
+      {two.map((i) => <section class="reads" id={`reads-${i}`} aria-label="Readings of the day"></section>)}
+
+      <div class="days" id="days">
+        <button class="play" id="play" aria-pressed="false" aria-label="Pause the room"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="on" d="M5.5 3.5v9M10.5 3.5v9"></path><path class="off" d="M5 3l7.5 5L5 13z"></path></svg></button>
+        <div class="month">
+          <div class="bars" aria-hidden="true">{days.map(() => <span><i></i><i></i></span>)}</div>
+          <i class="at" id="at" aria-hidden="true"></i>
+          <input id="day" type="range" min="0" max="31" step="0.01" value="0.6" aria-label="Day of the month" />
+        </div>
+      </div>
+
+      <div class="controls seg" role="group" aria-label="The room">
+        <button id="meet" aria-disabled="true" title="They come together now, whatever their days say">Meet now</button>
+        <button id="conditions" aria-pressed="false" title="The readings of this day, and what each of them changes">Conditions</button>
+        <button data-light="black" aria-pressed="false" title="Black light: what is alive today glows">Black light</button>
+        <button data-light="xray" aria-pressed="false" title="X-ray: how they stood on earlier days, one inside the other">X-ray</button>
+        <button id="museum" title="The month plays with its data, and nothing else. Escape brings the rest back">Museum mode</button>
+      </div>
+    </div>
+    <button class="leave" id="leave" hidden>Leave museum mode</button>
   </main>
 </Site>
 
 <style>
   :global(:root) { --bar: 82px; }
-  #room { height: 100dvh; min-height: 560px; }
-  .top { position: absolute; left: var(--side); right: var(--side); top: calc(var(--bar) + 0.2rem); z-index: 5; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 0.6rem; pointer-events: none; }
-  .top > * { pointer-events: auto; }
-  .lamps { justify-self: start; position: relative; }
-  .lamps :global(.legend) { left: 0; top: 3.4rem; bottom: auto; }
-  .who { justify-self: end; align-items: center; }
-  .controls { position: absolute; right: var(--side); bottom: 1.6rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; z-index: 5; }
-  .pick select { appearance: none; font: inherit; font-size: 0.86rem; color: var(--paper); background: transparent; border: 0; height: 36px; padding: 0 1rem; border-radius: 40px; cursor: pointer; }
-  .pick select option { color: #181514; }
-  .leave { position: absolute; right: var(--side); top: 1.6rem; z-index: 6; }
-  .leave span { height: 36px; padding: 0 1rem; display: inline-flex; align-items: center; font-size: 0.86rem; }
+  /* (what the corner of the bar says on other pages is of other places, and of this hour) */
+  :global(.bar .now) { display: none; }
+  #room { height: 100dvh; min-height: 560px; background: #000; --one: #f0a24a; --other: #e86bb0; }
+  #room canvas { cursor: grab; }
+  #room canvas:active { cursor: grabbing; }
+  #room.failed .still { opacity: 1; object-fit: cover; }
 
-  /* while the two are being grown: their names, and how far along */
-  .loading { position: absolute; inset: 0; z-index: 7; display: grid; place-content: center; justify-items: center; gap: 0.9rem; padding: 0 var(--side); text-align: center; background: radial-gradient(#1d1d20, #0b0c0f 78%); transition: opacity 0.9s, visibility 0.9s; }
-  #room.grown .loading, #room.failed .loading { opacity: 0; visibility: hidden; }
-  .loading h2 { font-size: clamp(2.6rem, 5.4vw, 5.6rem); }
-  .loading .rail { width: min(18rem, 60vw); height: 2px; margin-top: 0.6rem; background: var(--edge); overflow: hidden; border-radius: 2px; }
-  .loading .rail i { display: block; height: 100%; width: 5%; background: var(--peach); border-radius: 2px; transition: width 1.4s cubic-bezier(0.2, 0.7, 0.2, 1); animation: breathe 1.8s ease-in-out infinite; }
-  @keyframes breathe { 50% { opacity: 0.45; } }
-  #room.failed .still { opacity: 1; }
+  .band { position: absolute; left: var(--side); right: var(--side); bottom: 1.3rem; z-index: 5; display: grid; grid-template: 'caption controls' auto 'days days' auto / minmax(0, 1fr) auto; align-items: end; gap: 1rem 2rem; pointer-events: none; }
+  .band :is(button, input, a) { pointer-events: auto; }
+  .caption { grid-area: caption; display: grid; gap: 0.4rem; transition: opacity 0.9s; }
+  .caption h2 { font-size: clamp(2.3rem, 3.5vw, 3.9rem); font-variant-numeric: lining-nums; }
+  .caption .meta { color: var(--soft); }
+  .line { color: var(--dim); font-size: 0.95rem; min-height: 1.55em; }
+  .line b { font-weight: 500; color: var(--paper); margin-right: 0.35em; }
+  /* (which colour in the row of days is whose) */
+  .band :global(.dot) { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 0.7em; vertical-align: 1px; background: var(--one); }
+  .band :global(.dot.b) { background: var(--other); }
+  .caption .meta :global(a), .caption .meta :global(span) { white-space: nowrap; margin-right: 1.3em; border: 0; }
+  .caption .meta :global(a:hover) { color: var(--paper); }
 
-  .caption { position: absolute; left: var(--side); bottom: 1.6rem; max-width: min(30rem, 46vw); display: grid; gap: 0.5rem; pointer-events: none; z-index: 4; }
-  .caption h2 { font-size: clamp(2rem, 3vw, 3.4rem); }
-  .caption p { color: var(--soft); }
-  .steps { list-style: none; margin: 0 0 0.4rem; padding: 0; display: flex; gap: 1.1rem; font: 0.7rem var(--mono); letter-spacing: 0.115em; text-transform: uppercase; color: var(--dim); }
-  .steps li::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; border: 1px solid var(--dim); margin-right: 0.45rem; vertical-align: 1px; }
-  .steps :global(li.on) { color: var(--peach); }
-  .steps :global(li.on)::before { background: var(--peach); border-color: var(--peach); }
+  .controls { grid-area: controls; }
+  .controls button[aria-disabled='true'] { opacity: 0.42; cursor: default; background: none; }
+  .leave { position: absolute; right: var(--side); top: 1.6rem; z-index: 6; height: 44px; padding: 0 1.1rem; font-size: 0.86rem; color: var(--paper); background: #101114ce; border: 1px solid #ffffff29; border-radius: 40px; transition: opacity 0.6s; }
+  :global(body.idle) .leave:not(:focus-visible) { opacity: 0; }
+  :global(body.idle) #room canvas { cursor: none !important; }
 
-  .tags { display: contents; }
-  .leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
-  .leaders line { stroke: var(--soft); stroke-width: 1; opacity: 0; }
-  .tag { position: absolute; left: 0; top: 0; z-index: 4; width: 15.5rem; padding: 0.75rem 0.9rem; font: 0.76rem/1.55 var(--mono); letter-spacing: 0.02em; color: var(--paper); background: var(--panel); border: 1px solid var(--edge); border-radius: 9px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; visibility: hidden; transition: opacity 0.4s; }
-  .tag[hidden] { display: none; }
-  .tag b { font-weight: 400; color: var(--peach); }
-  .tag .when { color: var(--dim); }
-  .tag .sim { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.45rem; }
-  .tag .sim + .sim { margin-top: 0.1rem; }
-  .tag .sim span:first-child { min-width: 5.4rem; }
-  .tag .rail { flex: 1; height: 2px; background: var(--edge); }
-  .tag .rail i { display: block; height: 100%; width: 0; background: var(--peach); transition: width 0.5s; }
-  .tag .took { margin-top: 0.4rem; color: var(--soft); }
-  .tag .took :global(i) { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 0.4rem; }
-  .tag .state { margin-top: 0.1rem; color: var(--peach); }
-  .tag.event { width: 15rem; }
-  #room[data-mode='data'] .tag:not([hidden]), #room[data-mode='data'] .leaders line { opacity: 1; visibility: visible; }
-  #room[data-mode='data'] .leaders :global(line.off) { opacity: 0; }
+  /* The days: how open the one body is on each, upward, and the other, downward. Those to come are flat, and nobody knows them yet */
+  .days { grid-area: days; display: flex; align-items: center; gap: 0.6rem; transition: opacity 0.9s; }
+  .play { flex: none; width: 44px; height: 44px; margin-left: -14px; display: grid; place-items: center; }
+  .play svg { width: 16px; height: 16px; fill: none; stroke: var(--soft); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .play:hover svg { stroke: var(--paper); }
+  .play .off, .play[aria-pressed='true'] .on { display: none; }
+  .play[aria-pressed='true'] .off { display: block; }
+  .month { position: relative; flex: 1; height: 44px; }
+  .bars { position: absolute; inset: 3px 0; display: grid; grid-template-columns: repeat(31, 1fr); }
+  .bars span { display: grid; grid-template-rows: 1fr 1fr; justify-items: center; row-gap: 1px; }
+  .bars i { width: 3px; border-radius: 2px; background: #ffffff; opacity: 0.22; transform: scaleY(0.12); transform-origin: 50% 100%; transition: transform 1.1s cubic-bezier(0.2, 0.7, 0.2, 1), background 0.6s, opacity 0.6s; }
+  .bars i + i { transform-origin: 50% 0; }
+  .bars .past i { opacity: 0.95; background: var(--one); transform: scaleY(var(--a)); }
+  .bars .past i + i { background: var(--other); transform: scaleY(var(--b)); }
+  .at { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: #ffffff8c; pointer-events: none; }
+  .month input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; appearance: none; -webkit-appearance: none; }
+  .month input::-webkit-slider-thumb { -webkit-appearance: none; width: 2px; height: 44px; }
+  .month input::-moz-range-thumb { width: 2px; height: 44px; border: 0; }
+  .month:has(input:focus-visible) { outline: 1.5px solid var(--peach); outline-offset: 4px; border-radius: 4px; }
 
-  #origin { position: absolute; right: var(--side); top: calc(var(--bar) + 3.4rem); bottom: 5.4rem; width: min(390px, 93vw); overflow-y: auto; z-index: 6; padding: 1.4rem 1.5rem; display: grid; gap: 1.6rem; align-content: start; background: var(--panel); border: 1px solid var(--edge); border-radius: 16px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-  #origin section { display: grid; gap: 0.35rem; }
-  #origin section[hidden] { display: none; }
-  #origin section + section { padding-top: 1.4rem; border-top: 1px solid var(--edge); }
-  #origin .big { font: 400 2rem/1.1 var(--display); letter-spacing: -0.03em; }
-  #origin ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.5rem; font-size: 0.92rem; }
-  #origin b { font-weight: 600; color: var(--paper); }
+  /* the data */
+  .data { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 0.7s; font: 0.76rem/1.4 var(--mono); letter-spacing: 0.02em; overflow: hidden; }
+  #room[data-conditions] .data { opacity: 1; }
+  .frame { position: absolute; left: 0; top: 0; border: 1px solid #ffffffa8; opacity: 0; transition: opacity 0.7s; }
+  .frame.on { opacity: 1; }
+  .frame i { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+  .frame i:nth-child(1) { left: -3.5px; top: -3.5px; }
+  .frame i:nth-child(2) { right: -3.5px; top: -3.5px; }
+  .frame i:nth-child(3) { left: -3.5px; bottom: -3.5px; }
+  .frame i:nth-child(4) { right: -3.5px; bottom: -3.5px; }
+  .fell { position: absolute; left: 0; bottom: calc(100% + 9px); white-space: nowrap; }
+  .nth { position: absolute; right: 0; top: calc(100% + 9px); white-space: nowrap; }
+  .tag { position: absolute; left: 0; top: 0; padding: 0.12rem 0.42rem; white-space: nowrap; color: var(--soft); background: #000000a6; border: 1px solid #ffffff38; opacity: 0; transition: opacity 0.45s; }
+  .tag.now { color: #0b0b0c; background: #fff; border-color: #fff; padding: 0.2rem 0.5rem; }
+  .tag.on { opacity: 0.85; }
+  .tag.now.on { opacity: 1; }
 
-  /* the tour's card: which light is on, what is being shown, why, and a few figures */
-  .tour { position: absolute; left: var(--side); top: 1.6rem; z-index: 5; width: min(25rem, 44vw); padding: 1.1rem 1.25rem 1.2rem; display: grid; gap: 0.55rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 14px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); pointer-events: none; transition: opacity 0.35s; }
-  .tour[hidden] { display: none; }
-  .tour.turning { opacity: 0; }
-  .tour .meta { display: flex; align-items: center; gap: 0.55rem; color: var(--peach); }
-  .tour .meta i { width: 8px; height: 8px; border-radius: 50%; background: #f3e9dc; box-shadow: 0 0 8px #f3e9dc88; }
-  .tour[data-light='black'] .meta i { background: #8a5cff; box-shadow: 0 0 10px #8a5cff; }
-  .tour[data-light='xray'] .meta i { background: #9fe6ff; box-shadow: 0 0 10px #9fe6ff; }
-  .tour h3 { font: 400 clamp(1.3rem, 1.7vw, 1.7rem) / 1.15 var(--display); letter-spacing: -0.02em; }
-  .tour dl { margin: 0.25rem 0 0; display: grid; font: 0.76rem/1.5 var(--mono); letter-spacing: 0.02em; }
-  .tour dl :global(div) { display: flex; justify-content: space-between; gap: 1.2rem; padding: 0.32rem 0; border-top: 1px solid var(--edge); }
-  .tour dl :global(dt) { color: var(--soft); }
-  .tour dl :global(dd) { margin: 0; color: var(--peach); text-align: right; max-width: 62%; }
-  .tour dl :global(dd i) { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 0.4rem; }
+  .reads { position: fixed; top: calc(var(--bar) + 0.6rem); left: var(--side); width: 11.5rem; opacity: 0; visibility: hidden; transition: opacity 0.7s, visibility 0.7s; }
+  #reads-1 { left: auto; right: var(--side); text-align: right; }
+  #room[data-conditions] .reads.on { opacity: 1; visibility: visible; }
+  .reads :global(.whose) { font: 0.7rem/1.5 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--soft); margin-bottom: 1rem; }
+  .reads :global(dl) { margin: 0; display: grid; gap: 0.95rem; }
+  .reads :global(dt) { font-size: 0.8rem; line-height: 1.3; color: var(--dim); }
+  .reads :global(dd) { margin: 0; }
+  .reads :global(.value) { font: 400 1.75rem/1.1 var(--display); letter-spacing: -0.02em; font-variant-numeric: lining-nums; color: var(--paper); }
+  .reads :global(.value small) { font: 0.72rem var(--mono); letter-spacing: 0.02em; color: var(--soft); margin-left: 0.3rem; }
+  .reads :global(.does) { font-size: 0.8rem; line-height: 1.35; color: var(--peach); }
 
-  :global(body.museum .bar), :global(body.museum) .top, :global(body.museum) .controls, :global(body.museum) #origin { display: none; }
-  :global(body.still astro-dev-toolbar), :global(body.still .bar), :global(body.still) .top, :global(body.still) .controls, :global(body.still) .caption, :global(body.still) .loading { display: none; }
+  /* Between one two and the next the words go with the light. In museum mode only the data is left, and that fades when the month is over */
+  #room.turning :is(.caption, .days, .data, .reads) { opacity: 0 !important; }
+  :global(body.museum .bar), :global(body.museum) .controls, :global(body.museum) .play { display: none; }
+  :global(body.museum) .band { grid-template: 'caption' auto 'days' auto / minmax(0, 1fr); }
+  :global(body.museum) #room.over :is(.caption, .days, .data, .reads) { opacity: 0 !important; transition-duration: 3.2s; }
+  :global(body.still astro-dev-toolbar), :global(body.still .bar), :global(body.still) :is(.band, .data) { display: none; }
 
   @media (max-width: 1180px) {
-    .top { grid-template-columns: auto 1fr; }
-    .modes { justify-self: end; }
-    .who { grid-column: 1 / -1; justify-self: start; }
+    .band { grid-template: 'caption' auto 'days' auto 'controls' auto / minmax(0, 1fr); gap: 0.7rem; }
+    .controls { justify-self: start; }
   }
   @media (max-width: 880px) {
-    .top { grid-template-columns: 1fr; justify-items: start; gap: 0.4rem; }
-    .modes, .who { justify-self: start; grid-column: auto; }
-    .lamps :global(.legend) { position: static; margin-top: 0.4rem; width: auto; }
-    .caption { max-width: none; right: var(--side); bottom: 8.4rem; }
-    .caption p:not(.meta) { font-size: 0.92rem; }
-    .steps { display: none; }
-    .controls { left: var(--side); justify-content: flex-start; }
-    #museum { display: none; }
-    .tour { right: var(--side); width: auto; top: 4.4rem; padding: 0.8rem 0.95rem; }
-    .tour p.soft { font-size: 0.9rem; }
-    :global(body.museum) .tags { display: none; }
-    /* on a narrow screen the labels do not follow: they sit in a row under the switches */
-    .leaders { display: none; }
-    .tags { display: flex; flex-wrap: wrap; gap: 0.4rem; position: absolute; left: var(--side); right: var(--side); top: calc(var(--bar) + 9.6rem); z-index: 4; pointer-events: none; }
-    .tag, .tag.event { position: static; width: auto; flex: 1 1 8.5rem; display: none; padding: 0.55rem 0.7rem; font-size: 0.7rem; pointer-events: auto; }
-    .tag .when { display: none; }
-    #room[data-mode='data'] .tag:not([hidden]) { display: block; }
+    .band { bottom: 1rem; }
+    .controls { justify-self: stretch; flex-wrap: wrap; justify-content: center; border-radius: 26px; }
+    .controls button { height: 44px; flex: 1 1 28%; padding: 0 0.4rem; white-space: nowrap; }
+    .bars i { width: 2px; }
+    /* on a narrow screen the readings stand in the band, two by two, and what each changes is left out */
+    #room[data-conditions] :is(.line, .caption .meta) { display: none; }
+    .band, :global(body.museum) .band { grid-template: 'caption caption' auto 'r0 r1' auto 'days days' auto 'controls controls' auto / minmax(0, 1fr) minmax(0, 1fr); }
+    .reads { position: static; width: auto; display: none; grid-area: r0; align-self: start; }
+    #reads-1 { grid-area: r1; text-align: left; }
+    #room[data-conditions] .reads.on { display: block; }
+    .reads :global(.whose) { margin-bottom: 0.4rem; }
+    .reads :global(dl) { gap: 0.15rem; }
+    .reads :global(dl div) { display: flex; justify-content: space-between; gap: 0.6rem; }
+    .reads :global(.value) { font: 0.8rem/1.5 var(--mono); letter-spacing: 0; }
+    .reads :global(.does) { display: none; }
+    .tag:not(.now) { display: none; }
+  }
+  /* A phone held sideways: the words stand at the left of the bodies, the days and the controls share a row, and the readings stand at both sides */
+  @media (max-height: 520px) and (min-width: 600px) {
+    #room { min-height: 300px; }
+    .band, :global(body.museum) .band { grid-template: 'caption .' auto 'days controls' auto / minmax(0, 1fr) auto; gap: 0.5rem 1rem; bottom: 0.7rem; }
+    :global(body.museum) .band { grid-template: 'caption' auto 'days' auto / minmax(0, 1fr); }
+    .caption { max-width: 15.5rem; gap: 0.25rem; }
+    .caption h2 { font-size: 1.9rem; }
+    .caption .meta { font-size: 0.6rem; }
+    .caption .meta :global(a) { display: block; }
+    .caption .meta :global(span) { display: none; }
+    .line { font-size: 0.8rem; line-height: 1.4; }
+    .month { height: 38px; }
+    .play { height: 38px; }
+    .controls { flex-wrap: nowrap; justify-self: end; border-radius: 40px; }
+    .controls button { flex: none; height: 36px; padding: 0 0.6rem; font-size: 0.72rem; }
+    .reads { display: block; position: fixed; width: clamp(7.7rem, 18vw, 9.6rem); top: 4.2rem; }
+    #reads-1 { text-align: left; }
+    .reads :global(.whose) { font-size: 0.62rem; letter-spacing: 0.06em; white-space: nowrap; }
+    .leave { top: 0.8rem; height: 38px; }
   }
 </style>
 
 <script>
-  import * as THREE from 'three';
-  import { createStage, growBody, type Body, type Element, type Inner, type Look } from '../stage/stage';
-  import { anyone, individual, isRare, shareOf, type Rare } from '../model/individual';
-  import { budOf, growBridge } from '../stage/join';
-  import { meet, type Encounter, type Phase, type Terms, type World } from '../stage/encounter';
-  import { watched } from '../stage/swim';
-  import type { Outcome } from '../stage/rule';
-  import type { Way } from '../stage/reach';
-  import { wireLights, showCarried } from '../stage/lights';
-  import { STUFF, STUFFS, type Stuff } from '../body/flow';
-  import type { Recipe } from '../body/shell';
-  import type { Mode } from '../body/light';
-  import { again, followSignals, clock } from '../signals/read';
-  import { showSignals } from '../signals/show';
-  import { drive, levels, type Reading } from '../signals/drive';
-  import { REPLAYS } from '../signals/replays';
-  import type { Signals } from '../signals/types';
-  import { fullness, hearPlace, liveByBinding, standSays, type Binds } from '../stage/bound';
-  import type { Place } from '../model/creature';
-  import { levelsAt, weatherOf } from '../signals/weather';
-  import type { Levels } from '../stage/stage';
+  import { besideFive, PAIRS, type Pair, type Published } from '../grown/pairs';
+  import { css } from '../grown/palette';
+  import { Room, type Light, type State } from '../grown/room';
+  import { BEING, between, dated, fallen, number, readingsOf } from '../grown/words';
+  import { COMES } from '../grown/course';
 
-  interface Cast { id: string; name: string; signal: string; reading: Reading; inner: Inner; recipe: Recipe; look: Look; carries: Stuff; needs: Stuff[]; gives: Element | null; harmed: Stuff[]; reaches: Way; hunts: boolean; home: Place | null; binds: Binds | null; rare: Rare<Look> | null }
-
-  const room = document.getElementById('room')!;
-  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-  const asked = new URLSearchParams(location.search);
+  const root = document.getElementById('room')!, $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T, asked = new URLSearchParams(location.search);
+  const slider = $<HTMLInputElement>('day'), bars = [...root.querySelectorAll<HTMLElement>('.bars span')], canvas = $<HTMLCanvasElement>('view'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, small = matchMedia('(max-width: 880px)'), low = matchMedia('(max-height: 520px) and (min-width: 600px)');
   if (asked.has('still')) document.body.classList.add('still');
 
-  // which two. Asked for by name, they are those two; otherwise two are chosen by chance, and never the two that were here last
-  const cast = JSON.parse($('cast').textContent!) as Cast[];
-  // (a name may have a hyphen in it, so a pair is looked up whole and never taken apart at its hyphens)
-  const TWO = new Map(cast.flatMap((x, i) => cast.slice(i + 1).map((y) => [`${x.id}-${y.id}`, [x, y]] as [string, [Cast, Cast]])));
-  const PAIRS = [...TWO.keys()];
-  const remembered = () => { try { return localStorage.getItem('coexistence:pair'); } catch { return null; } };
-  let key = asked.get('pair') ?? '';
-  if (!TWO.has(key)) key = PAIRS.find((p) => { const [x, y] = TWO.get(p)!; return `${y.id}-${x.id}` === key; }) ?? '';
-  // (a still, and an old link to a replay, are of the first two)
-  if (!key && (asked.has('still') || asked.has('replay'))) key = PAIRS[0];
-  if (!key) { const rest = PAIRS.filter((p) => p !== remembered()); key = rest[Math.floor(Math.random() * rest.length)]; }
-  try { localStorage.setItem('coexistence:pair', key); } catch { /* it is only a preference */ }
-  // Which is the one that reaches (the second). A hunter is, with anything that has no use for what it carries.
-  // Otherwise, where only one is short of what the other carries, that one reaches for it. Otherwise:
-  // a body of strands before a mantle, a mantle before a core, a core before chambers
-  const RANK: Record<Inner, number> = { strands: 3, mantle: 2, core: 1, ferro: 1, chambers: 0, none: 0 };
-  const [x, y] = TWO.get(key)!;
-  const wants = (c: Cast, of: Cast) => c.needs.includes(of.carries);
-  const prey = (h: Cast, o: Cast) => h.hunts && !o.hunts && !wants(o, h);
-  const [A, B] = prey(x, y) ? [y, x] : prey(y, x) ? [x, y]
-    : wants(x, y) !== wants(y, x) ? (wants(x, y) ? [y, x] : [x, y])
-    : RANK[x.inner] > RANK[y.inner] ? [y, x] : [x, y];
-  const hunts = prey(B, A);
-  // the key to the X-ray says which of these two carries what
-  room.querySelectorAll<HTMLElement>('.legend li[data-stuff]').forEach((li) => {
-    const who = [A, B].filter((c) => c.carries === li.dataset.stuff).map((c) => c.name), em = li.querySelector('em');
-    if (em) em.textContent = who.length ? ` · ${who.join(' and ')} ${who.length > 1 ? 'carry' : 'carries'} it` : '';
-  });
-  const colourOf = (c: Cast) => (c.inner === 'strands' ? c.look.gel ?? '#b9d2da' : c.look.tints?.[0] ?? c.look.core ?? '#c8553a');
-  // (filaments are the colour of the vines it has, if it has vines; swimmers the colours of its edge)
-  const vine = B.look.elements?.find((e) => e.kind === 'vines');
-  const fx = (c: Cast, s: Stuff) => (c.needs.includes(s) ? 1 : c.harmed.includes(s) ? -1 : 0);
-  const terms: Terms = {
-    stuff: [A.carries, B.carries], fwd: wants(B, A), back: wants(A, B), gifts: [A.gives, B.gives],
-    colours: [colourOf(A), B.reaches === 'vines' && vine ? vine.colour : colourOf(B)],
-    way: B.reaches, accent: (B.reaches === 'vines' ? vine?.tip : B.look.tints?.[2]) ?? '#f0c25e', hunts, effect: [fx(B, A.carries), fx(A, B.carries)],
+  // Which two. They stand in a ring, and whoever comes back finds the two after those that were here last. (One pair, or one body, can be asked for by name)
+  const KEY = 'coexistence:two', words = (s = '') => s.split(' ').filter(Boolean), guests = words(root.dataset.guests), hidden = words(root.dataset.hidden), pairs = PAIRS.filter((p) => !p.pages.some((id) => hidden.includes(id))), ring = pairs.length + guests.length ? [...pairs.map((p) => p.key), ...guests] : PAIRS.map((p) => p.key), mod = (i: number) => ((i % ring.length) + ring.length) % ring.length;
+  let nth = -1; { const two = (asked.get('pair') ?? '').split(','), one = asked.get('with') ?? ''; const of = (is: (p: Pair) => boolean) => ring.indexOf(PAIRS.find((p) => ring.includes(p.key) && is(p))?.key ?? ''); if (two.length === 2) nth = of((p) => p.pages.every((id) => two.includes(id))); else if (one) nth = guests.includes(one) ? ring.indexOf(one) : of((p) => p.pages.includes(one)); }
+  if (nth < 0 && !asked.has('still')) { try { const at = ring.indexOf(localStorage.getItem(KEY) ?? ''); if (at >= 0) nth = mod(at + 1); } catch { /* it is only a preference */ } }
+  if (nth < 0) nth = 0;
+  /** what is known of two of them. (One that was published is looked up when its turn has come; and if that cannot be done, the next two come instead) */
+  const known = new Map<string, Pair>(PAIRS.map((p) => [p.key, p])), two = async (i: number): Promise<[Pair, number]> => {
+    for (let k = i; ; k = mod(k + 1)) { const key = ring[k], had = known.get(key); if (had) return [had, k]; try { const r = await fetch(`/bodies/${key}.json`); if (!r.ok) throw new Error(`${key} could not be read (${r.status}).`); const p = besideFive((await r.json()) as Published); known.set(key, p); return [p, k]; } catch (e) { console.warn(e); } }
   };
-  const sa = STUFF[A.carries].name.toLowerCase(), sb = STUFF[B.carries].name.toLowerCase(), cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-  // (what a body answers to, in the middle of a sentence: only its first letter is lowered, for it may name a place)
-  const low = (s: string) => s[0].toLowerCase() + s.slice(1);
-  // (moisture passes; spores pass)
-  const verb = (stuff: string, one: string, many = one.slice(0, -1)) => (stuff.endsWith('s') ? many : one);
-  const PART: Record<Element['kind'], string> = { fungus: 'small fungi', nuclei: 'beads', cilia: 'fingers', suckers: 'cups', vines: 'vines', drape: 'threads', mist: 'mist', arms: 'arms', membranes: 'sheets' };
-  const partA = A.gives ? PART[A.gives.kind] : '', partB = B.gives ? PART[B.gives.kind] : '';
-  // how the second reaches, in words
-  const arm = B.reaches === 'strand' && B.inner !== 'strands';
-  const REACH: Record<Way, { limb: string; out: string; short: string; hold: string; along: string; back: string; part: string; draw: string }> = {
-    strand: {
-      limb: arm ? 'arm of gel' : 'strand', out: `puts out ${arm ? 'an arm of gel' : 'one strand'} to it`, short: `Its ${arm ? 'arm of gel' : 'strand'} comes part of the way and stops.`,
-      hold: `The ${arm ? 'arm' : 'strand'} touches and holds.`, along: `along the ${arm ? 'arm' : 'strand'} a bead at a time`, back: `back along the same ${arm ? 'arm' : 'strand'}`,
-      part: `The ${arm ? 'arm' : 'strand'} thins, breaks and springs back.`, draw: `The ${arm ? 'arm' : 'strand'} draws back.`,
-    },
-    vines: {
-      limb: 'filaments', out: 'lets its filaments out to it, one after another', short: 'Its filaments come part of the way, feel about, and stop.',
-      hold: 'Each filament finds a rib, curls round it, and holds.', along: 'down the filaments, a bead along one and then along another', back: 'back along the same filaments',
-      part: 'The filaments uncurl from the ribs and are drawn in.', draw: 'The filaments are drawn in.',
-    },
-    drop: {
-      limb: 'drop', out: `swells a drop of itself out through ${B.recipe.ports > 0 ? 'a port' : 'its widest opening'}, and lets it across on a thread`, short: 'The drop comes part of the way on its thread and stops.',
-      hold: `The drop closes over part of ${A.name} and holds it inside.`, along: 'into the drop, where it turns, a bead at a time', back: 'down the thread and out through the drop',
-      part: 'The drop opens, lets go, and is drawn home along its thread with what it took.', draw: 'The drop is drawn home.',
-    },
-    swarm: {
-      limb: 'swimmers', out: 'lets a cloud of small swimmers go, scraps of itself', short: 'The swimmers go part of the way, mill about, and turn back.',
-      hold: `The swimmers settle on ${A.name} and feel over it.`, along: 'across with the swimmers, a grain to each', back: 'out with the swimmers, a grain to each',
-      part: 'The swimmers leave off and go home, the last of them slowly.', draw: 'The swimmers go home.',
-    },
-  };
-  const R = REACH[terms.way];
-  // what taking it in does to the one that takes it
-  const does = (k: number, who: string, what: string) => (k > 0 ? `${who} was short of ${what}, and is fed by it` : k < 0 ? `${cap(what)} ${verb(what, 'harms', 'harm')} ${who}, and it is poisoned` : `${who} has no use for ${what}`);
-  const wets = terms.way === 'drop' && terms.effect[1] < 0 ? ` The drop wets whatever it holds, and ${sb} ${verb(sb, 'harms', 'harm')} ${A.name}.` : '';
-  const FIT = hunts
-    ? `${B.name} hunts. ${A.name} has no use for the ${sb} it carries, so it does not trade: it paces about ${A.name}, and takes ${sa} without being offered it. ${does(terms.effect[0], B.name, sa)}.`
-    : terms.fwd && terms.back
-    ? `They fit both ways. ${A.name} carries ${sa}, which ${B.name} is short of; ${B.name} carries ${sb}, which ${A.name} is short of. Anything can happen between them, and they are of the few that can join.`
-    : terms.fwd ? `They fit one way. ${A.name} carries ${sa}, which ${B.name} is short of, and ${B.name} reaches for it. ${B.name} has nothing ${A.name} needs, so whatever passes goes one way.${wets}`
-    : terms.back ? `They fit one way. ${B.name} carries ${sb}, which ${A.name} is short of. ${A.name} has nothing ${B.name} needs, so whatever passes goes one way.`
-    : `They do not fit. ${A.name} carries ${sa} and ${B.name} carries ${sb}, and neither is short of it. They can touch; nothing will pass.`;
+  let pair: Pair, open: [number, number][] = []; [pair, nth] = await two(nth); let staged = pair.staged(), after: { pair: Pair; nth: number; staged: ReturnType<Pair['staged']> } | null = null;
 
-  // the page, for these two
-  $('load-names').textContent = `${A.name} × ${B.name}`;
-  $('fit').textContent = FIT;
-  $<HTMLSelectElement>('pair').value = key;
-  room.querySelector('canvas')!.setAttribute('aria-label', `${A.name} and ${B.name} in the room. Drag to look around, scroll to come closer, select a body to open its profile.`);
-  for (const c of [A, B]) { $(`tag-${c.id}`).hidden = false; room.querySelector<HTMLElement>(`#origin [data-of='${c.id}']`)!.hidden = false; }
-  $('ev-fwd').textContent = `${A.name} → ${B.name} · ${sa}`;
-  $('ev-rev').textContent = `${B.name} → ${A.name} · ${sb}`;
-  // (what cannot pass between these two is not listed)
-  $('ev-fwd').parentElement!.hidden = !terms.fwd && !hunts;
-  $('ev-rev').parentElement!.hidden = !terms.back;
-  const go = (pair: string | null) => { const q = new URLSearchParams(location.search); if (pair) q.set('pair', pair); else q.delete('pair'); location.search = q.toString(); };
-  $('pair').addEventListener('change', (e) => go((e.target as HTMLSelectElement).value));
-  $('again').addEventListener('click', () => go(null));
+  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...inside: (string | Node)[]) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...inside); return e; };
 
-  // the conditions the two live under: what the sources say now, or a kept hour being replayed
-  let live: Signals | null = null, replay = REPLAYS.find((r) => r.id === asked.get('replay')) ?? null;
-  const conditions = () => replay?.signals ?? live;
-  // A body made in the dashboard has a place of its own: its weather is asked for here, and what it is bound to is
-  // read there (once it is in the room: see below). Neither is replayed: a kept hour is the park's.
-  const own = new Map<string, { mine: Signals | null; lived: Levels | null; live: ReturnType<typeof liveByBinding> | null }>();
-  for (const c of [A, B]) {
-    const o = { mine: null as Signals | null, lived: null as Levels | null, live: null as ReturnType<typeof liveByBinding> | null };
-    own.set(c.id, o);
-    if (!c.home) continue;
-    const home = c.home, hear = async () => {
-      const s = await hearPlace(home.id), w = weatherOf(s);
-      if (!s) return;
-      o.mine = s;
-      if (w) o.lived = levelsAt(home, w);
-      showSignals(s, room, `${c.id}:home`);
-    };
-    // (now, and every five minutes for as long as the room is open: see `again`)
-    again(hear);
-  }
-  /** how what a body is bound to stands just now: its body's reading, or its tendrils' where its body has none */
-  const boundNow = (c: Cast) => { const now = own.get(c.id)?.live?.now; return now?.mass?.st ? now.mass : now?.reach?.st ? now.reach : null; };
-  /** how much a body has of what it carries, 0 to 1, by the reading it answers to */
-  const has = (c: Cast, s: Signals | null) => {
-    const b = boundNow(c), mine = own.get(c.id)?.mine;
-    if (b?.st) return fullness(b.st);
-    if (c.home && mine) { const v = drive(c.reading, mine)?.value; if (v !== undefined) return v; }
-    return (s && drive(c.reading, s)?.value) ?? (live && drive(c.reading, live)?.value) ?? 0.3;
+  // --- the page, for these two ---
+  const dayOf = (t: number) => Math.min(pair.rows[0].length - 1, Math.floor(Math.max(0, t - 1e-6)));
+  const names = () => {
+    open = staged.course.map((t) => t.open); try { localStorage.setItem(KEY, pair.key); } catch { /* it is only a preference */ }
+    root.style.setProperty('--one', css(pair.colours[0].uHigh)); root.style.setProperty('--other', css(pair.colours[1].uHigh));
+    const year = pair.rows[0].at(-1)!.date.slice(0, 4); $('names').replaceChildren(...pair.names.flatMap((name, i) => { const a = make('a', '', make('i', i ? 'dot b' : 'dot'), name); a.href = `/specimens/${pair.pages[i]}`; return [a, ' ']; }), make('span', '', year));
+    const high = (v = 0) => (0.10 + 0.45 * (Math.tanh(2.2 * v) + 1)).toFixed(3); bars.forEach((b, i) => { b.style.setProperty('--a', high(open[i]?.[0])); b.style.setProperty('--b', high(open[i]?.[1])); });
+    canvas.setAttribute('aria-label', `${pair.names[0]} and ${pair.names[1]}, two grown bodies in a dark room. Drag to turn them, scroll to come closer.`); told = ''; shownDay = -1;
   };
-  const world = (): World => {
-    const s = conditions();
-    return {
-      // (for a hunt: how far the hunter's reach is out, and how slack the other is. See rule.ts)
-      pressure: hunts ? has(B, s) : has(A, s),
-      // what is full has no room: the room of the second is whatever it has not got
-      room: hunts ? 1 - has(A, s) : 1 - has(B, s),
-      // the moon of the hour being played: a replay carries its own
-      moon: s?.samples.moon?.value ?? live?.samples.moon?.value ?? 0,
-      // gusts of the hour being played; where they are not known it is taken as still
-      gust: s?.samples.gust?.value ?? 0,
-      under: replay ? `Archive replay · readings of ${clock(replay.signals.at)}` : live ? `Live conditions · read ${clock(live.at)}` : 'Live conditions',
-    };
+  let told = '', shownDay = -1, bothShown = false;
+  /** what is happening, in a few words */
+  const say = (S: State) => {
+    const i = dayOf(S.day), key = `${i} ${S.both} ${S.be} ${S.forced} ${S.touching}`; slider.value = String(S.day); $('at').style.transform = `translateX(${(S.day / 31 * barsWide).toFixed(1)}px)`;
+    if (key === told) return; told = key; const rows: [typeof pair.rows[0][0], typeof pair.rows[0][0]] = [pair.rows[0][i], pair.rows[1][i]], [a, b] = pair.names;
+    const [phase, why] = !S.both ? ['Growing', `${a} is alone. ${b} comes on ${dated(pair.rows[0][COMES].date)}.`] : S.forced ? ['Attracting', S.touching ? 'They touch, and each takes some of the other’s colour.' : 'They have been called together.'] : [BEING[S.be], between(S.tie, pair.places, rows, pair.names)];
+    if ($('phase').textContent !== phase) $('phase').textContent = phase; if ($('why').textContent !== why) $('why').textContent = why;
+    $('meet').setAttribute('aria-disabled', String(S.forced));
+    if (i !== shownDay || S.both !== bothShown) {
+      shownDay = i; bothShown = S.both; $('date').textContent = dated(rows[0].date); slider.setAttribute('aria-valuetext', `${dated(rows[0].date)}, day ${i + 1} of ${pair.rows[0].length}`); bars.forEach((el, k) => el.classList.toggle('past', k <= i));
+      pair.places.forEach((p, k) => {
+        const all = readingsOf(p, rows[k]), box = $(`reads-${k}`), list = make('dl'); box.classList.toggle('on', k === 0 || S.both);
+        for (const r of all) list.append(make('div', '', make('dt', '', r.name), make('dd', 'value', r.value, ...(r.unit ? [make('small', '', r.unit)] : [])), make('dd', 'does', r.does))); box.replaceChildren(make('p', 'whose', make('i', k ? 'dot b' : 'dot'), pair.names[k]), list);
+        const frame = $(`frame-${k}`); frame.querySelector('.fell')!.textContent = fallen(pair.rows[k], i + 1); frame.querySelector('.nth')!.textContent = `${i + 1}/${pair.rows[k].length}`;
+      });
+    }
   };
-  const shown = () => {
-    const s = conditions();
-    // the tags and the panel show the hour that is being played; the corner of the bar always shows now
-    if (s) showSignals({ ...(live ?? s), ...s, samples: { ...(live?.samples ?? {}), ...s.samples } }, room);
-    $('under').textContent = world().under;
-  };
-  followSignals((s) => { live = s; shown(); for (const o of own.values()) void o.live?.read(); });
-  $<HTMLSelectElement>('replay').value = replay?.id ?? '';
+  names();
 
-  // how much is explained
-  const modes = [...room.querySelectorAll<HTMLButtonElement>('[data-mode]')];
-  const mode = (m: string) => {
-    room.dataset.mode = m;
-    $('origin').hidden = m !== 'origin';
-    for (const b of modes) b.setAttribute('aria-pressed', String(b.dataset.mode === m));
-  };
-  for (const b of modes) b.addEventListener('click', () => mode(b.dataset.mode!));
-  mode(['data', 'origin'].includes(asked.get('mode') ?? '') ? asked.get('mode')! : 'presence');
-
-  // museum mode is a tour (see below, where the room is made): while it is on, the tour says what is shown
-  let touring = false, before = 'presence';
-  const museum = (on: boolean) => {
-    if (on === touring) return;
-    document.body.classList.toggle('museum', on);
-    $('leave').hidden = !on;
-    if (on) before = room.dataset.mode ?? 'presence'; else mode(before);
-    touring = on;
-  };
-  $('museum').addEventListener('click', () => museum(true));
-  $('leave').addEventListener('click', () => museum(false));
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') museum(false); });
-  if (asked.has('museum')) museum(true);
-
-  const NAMES: Record<Outcome, string> = { fusion: 'Fusion', offspring: 'Fusion and a bud', exchange: 'Exchange', circling: 'Circling', gift: `A gift of ${sb}`, transfer: 'Partial transfer', withdrawal: 'Withdrawal', refusal: 'Held, and let go', taking: `${cap(sa)} taken`, draining: 'Emptied' };
-  const gusts = () => `${(conditions()?.samples.gust?.value ?? 0).toFixed(0)} km/h`;
-  const STEP: Record<Phase, number> = { rest: 0, approach: 1, circle: 3, reach: 1, contact: 2, give: 3, answer: 3, join: 3, joined: 3, divide: 3, part: 3, husk: 3, recover: 4 };
-  // in a draining: the one that is emptied, the one that does it, and what is taken
-  const lost = (e: Encounter) => (e.dying === 1 ? B : A), kept = (e: Encounter) => (e.dying === 1 ? A : B), prize = (e: Encounter) => (e.dying === 1 ? sb : sa);
-  const seized = (e: Encounter) => hunts && (e.outcome === 'taking' || e.outcome === 'draining');
-  const fused = (e: Encounter) => e.outcome === 'fusion' || e.outcome === 'offspring';
-  const two = (n: number) => n.toFixed(2);
-  // (two draw back for want of something to give, or of room for it, or of enough of both: it says which. The lines are the rule's, in stage/rule.ts)
-  const wanting = (give: number, room: number) => (give <= 0.15 ? (room <= 0.15 ? 'too little to give, and no room for it.' : 'room for it, and too little to give.') : room <= 0.15 ? 'something to give, and nowhere for it to go.' : 'a little of each, and not enough for anything to pass.');
-  // (a body of chambers that has no ports holds it out through the widest of its openings: see tissue.ts)
-  const offer = A.inner === 'chambers' ? `${A.name} holds a lobe out through its ${A.recipe.ports > 0 ? 'broadest port' : 'widest opening'}.` : `${A.name} turns the place it touches with toward ${B.name}, and holds still.`;
-  const WORDS: Record<Phase, [string, (e: Encounter) => string]> = {
-    rest: [hunts ? 'Pacing' : 'Drifting', () => hunts
-      ? `${A.name} keeps its own time, by ${low(A.signal)}. ${B.name} does not keep its place: it paces about ${A.name}, to and fro, watching it.`
-      : `Each keeps its own time: ${A.name} by ${low(A.signal)}, ${B.name} by ${low(B.signal)}. ${FIT.split('. ')[0]}.`],
-    approach: [hunts ? 'Stalking' : 'Approaching', (e) => {
-      const forward = `${A.name} has ${two(e.pressure)} of ${sa} to give and ${B.name} ${two(e.room)} of room: `;
-      const backward = `${B.name} has ${two(1 - e.room)} of ${sb} to give and ${A.name} ${two(1 - e.pressure)} of room: `;
-      const hunting = `${B.name}’s reach is ${two(e.pressure)} out, by ${low(B.signal)}, and ${A.name} is ${two(e.room)} slack: `;
-      switch (e.outcome) {
-        case 'taking': return hunting + `enough to take from. It works round to ${A.name}’s open side, and ${A.name} does not turn to it.`;
-        case 'draining': return e.worn ? `${lost(e).name} has been taken from meeting after meeting, faster than it could make it up. It has ${(e.life[e.dying ?? 0] * 100).toFixed(0)}% left to live on, and this meeting asks more than that. The last of it will be taken all the same.`
-          : hunts ? hunting + `its reach is nearly all the way out, and ${A.name} has next to nothing of its own. It will take all there is.`
-          : (e.dying === 1 ? backward : forward) + `next to nothing to spare, and ${kept(e).name} is all but empty. It will be taken all the same.`;
-        case 'offspring': return forward + 'far more than one can hold, room in the other, and a moon more than half lit.';
-        case 'fusion': return forward + 'far more than one can hold, and room in the other. Enough to join.';
-        case 'exchange': return forward + 'plenty on both sides.';
-        case 'circling': return `${hunts ? hunting : terms.fwd ? forward : backward}but the gusts are ${gusts()}, and nothing can be held out in that.`;
-        case 'gift': return backward + (terms.fwd ? `this time it is ${B.name} that has more than it can hold.` : 'enough for some to pass.');
-        case 'transfer': return forward + 'enough for a little to pass.';
-        case 'refusal': return `Neither is short of what the other carries. ${B.name} comes over all the same.`;
-        default: return hunts ? hunting + 'its reach is not far enough out to hold anything.'
-          : terms.fwd ? forward + wanting(e.pressure, e.room) : backward + wanting(1 - e.room, 1 - e.pressure);
+  /** the frames, and what the wind was where each day grew, laid over the picture */
+  const tags = [0, 1].map((k) => [0, 1, 2, 3, 4].map((j) => $(`tag-${k}-${j}`))), on = new Map<HTMLElement, boolean>(), side = [0, 0];
+  const lay = (S: State) => {
+    if (!root.hasAttribute('data-conditions')) return; const i = dayOf(S.day), placed: number[][] = [];
+    room.boxes().forEach((b, k) => {
+      const frame = $(`frame-${k}`); frame.classList.toggle('on', !!b); if (b) { const m = 14; frame.style.transform = `translate(${(b.l - m).toFixed(1)}px, ${(b.t - m).toFixed(1)}px)`; frame.style.width = `${(b.r - b.l + 2 * m).toFixed(1)}px`; frame.style.height = `${(b.b - b.t + 2 * m).toFixed(1)}px`; }
+      if (b) for (const e of frame.querySelectorAll<HTMLElement>('.fell, .nth')) { const over = e.className === 'fell', l = over ? b.l - 14 : b.r + 14 - e.offsetWidth, t = over ? b.t - 23 - e.offsetHeight : b.b + 23; placed.push([l, t, l + e.offsetWidth, t + e.offsetHeight]); }
+    });
+    room.boxes().forEach((b, k) => tags[k].forEach((tag, j) => {
+      const day = j ? i + 0.5 - j : S.day, at = b && day > 0.4 && !(j && small.matches) ? room.grew(k === 1, day) : null; let show = !!at;
+      if (at) {
+        const text = `${number(pair.rows[k][Math.max(0, i - j)].wind, 0)}${j ? '' : ' km/h'}`; if (tag.textContent !== text) tag.textContent = text; const w = tag.offsetWidth, h = tag.offsetHeight, gap = on.get(tag) ? 2 : 9, free = ([x, y]: number[]) => !placed.some(([l, t, r, u]) => x - gap < r && x + w + gap > l && y - gap < u && y + h + gap > t);
+        // (that of today is always there: beside the place where it stands, on the first side of it that has room, and on the side where it was for as long as it can)
+        const sides = j ? [[at.x - w / 2, at.y - h / 2]] : [[12, -h - 8], [12, 10], [-w - 12, -h - 8], [-w - 12, 10]].map(([x, y]) => [at.x + x, at.y + y]), was = j ? 0 : side[k], to = free(sides[was]) ? was : sides.findIndex(free); show = !j || to >= 0; if (!j && to >= 0) side[k] = to; const [x, y] = sides[j ? 0 : side[k]]; if (show) placed.push([x, y, x + w, y + h]); tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       }
-    }],
-    circle: ['Circling', () => `Gusts of ${gusts()}. Each puts something out, and the wind takes it. They are swung once round one another, each keeping its open side toward the other. Nothing passes.`],
-    reach: [hunts ? 'Striking' : 'Reaching', (e) => e.outcome === 'withdrawal' ? `${hunts ? `${A.name} goes on as it was.` : offer} ${R.short}`
-      : seized(e) ? `${A.name} holds nothing out. ${B.name} ${R.out}, quickly.`
-      : e.outcome === 'refusal' ? `${B.name} ${R.out}, the whole way.`
-      : `${offer} ${B.name} ${R.out}.`],
-    contact: [hunts ? 'Held' : 'Contact', (e) => e.outcome === 'refusal'
-      ? `${R.hold} ${A.name} feels it. Neither has anything the other is short of.`
-      : seized(e) ? `${R.hold} ${A.name} is held still.` : R.hold],
-    give: [hunts ? `${B.name} takes` : `${A.name} gives`, (e) => e.outcome === 'draining'
-      ? `${B.name} does not stop at what ${A.name} can spare. ${cap(sa)} ${verb(sa, 'goes', 'go')} ${R.along}, bead after bead. The colour goes out of ${A.name} from where it is held, and what is inside it shrinks. ${B.name} swells.`
-      : e.outcome === 'taking'
-      ? `${cap(sa)} ${verb(sa, 'is', 'are')} wrung out of ${A.name} and ${verb(sa, 'goes', 'go')} ${R.along}. ${does(terms.effect[0], B.name, sa)}.`
-      : `${cap(sa)} ${verb(sa, 'passes', 'pass')} ${R.along}, and ${verb(sa, 'spreads')} through ${B.name}.${terms.effect[0] > 0 ? ` It is what ${B.name} was short of.` : ''}${wets} The X-ray shows where ${verb(sa, 'it goes', 'they go')}.`],
-    answer: [`${B.name} answers`, (e) => e.dying === 1
-      ? `${A.name} draws ${sb} ${R.back.replace(/^back /, 'out ')}, and does not stop at what ${B.name} can spare. The colour goes out of ${B.name}, and what is inside it shrinks. ${A.name} swells.`
-      : e.outcome === 'gift'
-      ? `${cap(sb)} ${verb(sb, 'goes', 'go')} ${R.back.replace(/^back /, 'out ')} and ${verb(sb, 'settles')} in ${A.name}. Nothing was asked in return.`
-      : `${cap(sb)} ${verb(sb, 'comes')} ${R.back} and ${verb(sb, 'settles')} in ${A.name}.`],
-    join: ['Joining', (e) => e.shared < 0.02
-      ? `This is more than can be carried across, and they do not part. They draw in close, and tendrils of gel go out from the bone of each, feeling for one another.`
-      : 'The tendrils have found one another. Bone creeps along each from its root and closes at the middle.'],
-    joined: ['One skeleton', () => `They turn as one body. ${cap(sa)} and ${sb} go on passing both ways inside the bone they share.`],
-    divide: ['Dividing', (e) => e.outcome === 'offspring'
-      ? 'The bone gives way where it closed, thread after thread, and each keeps its stumps. In the gap a bud is let go: a new kind of body, with the life of one and the bone of the other.'
-      : 'The bone gives way where it closed, thread after thread. Each keeps its stumps, and they draw apart.'],
-    husk: ['Emptied', (e) => `What is left of ${lost(e).name} is its bone, bleached as dead coral is, and what was inside it, dead and small. It hangs where it died for some minutes, and then goes down out of the light. ${kept(e).name} goes home swollen, and stained ${lost(e).name}’s colour.`],
-    part: ['Parting', (e) => e.dying !== null ? `${R.part} ${lost(e).name} does not stir.`
-      : e.outcome === 'withdrawal' ? `Nothing passed. ${R.draw}`
-      : e.outcome === 'refusal' ? `${R.part} Nothing passed.`
-      : `${R.part}${e.gave > 0 && partA ? ` Some of ${A.name}’s ${partA} take root on ${B.name}’s bone.` : ''}${e.returned > 0 && partB ? ` Some of ${B.name}’s ${partB} take root on ${A.name}’s.` : ''}`],
-    recover: ['Recovering', (e) => e.outcome === 'draining'
-      ? `${kept(e).name} took all ${lost(e).name} had: ${two(e.dying === 1 ? e.returned : e.gave)} of ${prize(e)}. It is swollen with it, and stained ${lost(e).name}’s colour, and will not do that again for a quarter of an hour. Where ${lost(e).name} lived, another of its kind is beginning.`
-      : e.outcome === 'withdrawal' ? 'Both are as they were.'
-      : e.outcome === 'refusal' ? 'Both are as they were. Not every two have something for one another.'
-      : e.outcome === 'circling' ? 'They are back where they began. Nothing passed, and nothing was lost.'
-      : e.outcome === 'taking' ? `${B.name} took ${two(e.gave)} of ${sa} from ${A.name}, which is the worse for it. ${does(terms.effect[0], B.name, sa)}${terms.effect[0] < 0 ? ': the colour goes out of it from where it came in, and what grows on it shrinks back. It wears off in some minutes' : ''}.`
-      : e.outcome === 'gift' ? `${A.name} took ${two(e.returned)} of ${sb} and gave nothing. ${B.name} has more room than it had${partB ? `, and ${A.name} carries a few of its ${partB}` : ''}.`
-      : fused(e)
-        ? `${A.name} gave ${two(e.gave)} of ${sa} and took ${two(e.returned)} of ${sb}. Each carries a scar of the bone they shared, and a piece of the other${e.outcome === 'offspring' ? '. The bud is its own body now' : ''}.`
-        : `${A.name} gave ${two(e.gave)} of ${sa}${e.returned > 0 ? ` and took ${two(e.returned)} of ${sb}` : ''}. ${B.name} has less room for the next${partA ? `, and carries a few of ${A.name}’s ${partA}` : ''}.${wets ? ` ${A.name} was wetted by the drop, and ${sb} ${verb(sb, 'harms', 'harm')} it.` : ''}`],
+      if (on.get(tag) !== show) { on.set(tag, show); tag.classList.toggle('on', show); }
+    }));
+  };
+
+  // --- the room ---
+  let room: Room, barsWide = 1;
+  /** how much of the window the words take: the bodies stand in what is left */
+  const clear = () => {
+    const data = root.hasAttribute('data-conditions'), h = root.clientHeight, top = root.getBoundingClientRect().top, beside = data && (!small.matches || low.matches); barsWide = root.querySelector<HTMLElement>('.month')!.clientWidth; const side = beside ? $('reads-0').offsetWidth + 0.05 * innerWidth + (low.matches ? 36 : 40) : 0.05 * innerWidth;
+    room?.leaves(document.body.classList.contains('still') ? { top: 30, bottom: 30, left: 30, right: 30 } : {
+      top: (document.body.classList.contains('museum') ? 30 : low.matches ? 26 : 84) + (data ? (low.matches ? 42 : 34) : 0), bottom: h - ($(low.matches ? 'days' : 'band').getBoundingClientRect().top - top) + (low.matches ? (data ? 46 : 12) : data ? 34 : 22),
+      left: low.matches && !data ? root.querySelector('.caption')!.getBoundingClientRect().right + 8 : side, right: side,
+    });
+  };
+  const conditions = (on: boolean, holds = on) => { root.toggleAttribute('data-conditions', on); $('conditions').setAttribute('aria-pressed', String(on)); if (room) room.holds = holds; told = ''; clear(); };
+  const light = (to: Light) => { room.light = room.light === to ? 'day' : to; for (const b of root.querySelectorAll<HTMLElement>('[data-light]')) b.setAttribute('aria-pressed', String(b.dataset.light === room.light)); };
+  const play = (on: boolean) => { room.playing = on; $('play').setAttribute('aria-pressed', String(!on)); $('play').setAttribute('aria-label', on ? 'Pause the room' : 'Let it go on'); };
+
+  // Museum mode: the month plays with its data, and at the end that fades and the bodies are alone. The way out shows when the pointer moves, and goes again.
+  let resting = 0; const isMuseum = () => document.body.classList.contains('museum');
+  const stirred = () => { if (!isMuseum()) return; document.body.classList.remove('idle'); clearTimeout(resting); resting = window.setTimeout(() => document.body.classList.add('idle'), 2600); };
+  const museum = (on: boolean) => {
+    if (on === isMuseum()) return; const kept = document.activeElement === $('museum') || document.activeElement === $('leave'); document.body.classList.toggle('museum', on); $('leave').hidden = !on; clearTimeout(resting); document.body.classList.remove('idle');
+    conditions(on, false); if (on) play(true); if (kept) $(on ? 'leave' : 'museum').focus(); stirred();
+  };
+
+  /** when the month is over the two stay for a while, and then the next two come. They are made ready before that, behind the scenes */
+  const STAY = 34, READY = 23; let stays = 0, was = performance.now(), readying = false, turning = false;
+  const onward = (S: State) => {
+    const now = performance.now(), dt = Math.min(0.1, (now - was) / 1000); was = now; root.classList.toggle('over', S.over);
+    if (!readying && !calm && (small.matches ? S.over : S.day > READY)) { readying = true; void two(mod(nth + 1)).then(([next, at]) => { after = { pair: next, nth: at, staged: next.staged() }; return room.next(after.staged); }).catch((e) => console.warn(e)); }
+    stays = S.over && S.playing && !room.holds ? stays + dt : 0; if (stays < STAY || turning || !after || !room.nextIsReady) return;
+    turning = true; root.classList.add('turning'); void room.turn().then(() => { ({ pair, nth, staged } = after!); after = null; names(); stays = 0; setTimeout(() => { root.classList.remove('turning'); turning = readying = false; }, 500); });
   };
 
   try {
-    const stage = createStage(room.querySelector('canvas')!, { motes: true, turn: false });
-    const lamp = wireLights(stage, room);
-    // the two are grown aside, and the screen says how far along they are
-    let done = 0;
-    // each visitor meets two of their kinds that no one has met before: no two of a kind are alike (see individual.ts).
-    // A number in the address (?seed=) has the same two again; a still is of the kind itself
-    const which = asked.has('still') ? 0 : asked.has('seed') ? Math.max(0, Math.floor(Number(asked.get('seed')) || 0)) : anyone();
-    // A kind with a second form: a few of the bodies grown here are of it, and more while its reading stands high (see
-    // `Rare`). So the readings are waited for, a moment; without them it is as it is when the reading is low. (`?form=rare`
-    // and `?form=usual` in the address ask for one of the two outright, of both bodies.)
-    const formAsked = asked.get('form');
-    if ((A.rare || B.rare) && which !== 0 && !formAsked && !live) await new Promise<void>((done) => { const t0 = performance.now(), wait = () => (live || performance.now() - t0 > 2500 ? done() : setTimeout(wait, 100)); wait(); });
-    const second = (c: Cast) => !!c.rare && which !== 0 && (formAsked === 'rare' ? true : formAsked === 'usual' ? false : isRare(c.recipe.seed, which, shareOf(c.rare, c.home ? own.get(c.id)!.lived : live ? levels(live) : null)));
-    const grow = (c: Cast) => growBody(individual(second(c) ? c.rare!.recipe : c.recipe, which), c.inner, second(c) ? c.rare!.look : c.look).then((body) => {
-      done++;
-      $('load-bar').style.width = `${5 + 47 * done}%`;
-      $('load-line').textContent = done < 2 ? `${c.name} has its skeleton. Growing the other…` : 'Letting them into the room…';
-      return body;
-    });
-    const [a, b] = await Promise.all([grow(A), grow(B)]);
-    const bodies: Body[] = [a, b], tags = [$(`tag-${A.id}`), $(`tag-${B.id}`)], slugs = [A.id, B.id];
-    // what a joining needs is grown only when a joining is coming
-    const enc = meet(stage, a, b, world, {
-      bridge: () => growBridge(a, b, terms.colours, a.recipe.seed * 5 + b.recipe.seed),
-      bud: (nth) => budOf(a, b, A.look, B.look, nth, terms.gifts),
-    }, terms);
-    stage.add(a);
-    stage.add(b);
-    stage.fit(1.04);
-    stage.face(new THREE.Vector3(0.12, 0.3, 1));
-    stage.controls.minPolarAngle = 0.9;
-    stage.controls.maxPolarAngle = 1.95;
-    room.classList.add('grown');
-    // they come into the room by growing in it
-    const still = asked.has('still') || stage.calm;
-    if (!still) { a.sprout(); b.sprout(); }
+    const first = Math.max(0.6, Math.min(31, Number(asked.get('day')) || (calm ? 26 : 0.6))); room = new Room(canvas, staged, { calm, day: first }); clear();
+    room.drawnTo = (S) => { say(S); lay(S); if (!asked.has('still')) onward(S); };
+    await room.done; root.classList.add('grown'); if (calm || asked.has('still')) play(false); clear();
 
-    // the words under the room, and a record of what passed
-    const steps = [...room.querySelectorAll('.steps li')];
-    const say = (e: Encounter) => {
-      const [name, line] = WORDS[e.phase];
-      $('phase').textContent = e.outcome === 'draining' && (e.phase === 'give' || e.phase === 'answer') ? `${kept(e).name} takes it all` : e.phase === 'answer' && e.outcome === 'gift' ? `${B.name} gives` : e.phase === 'give' && e.outcome !== 'taking' ? `${A.name} gives` : name;
-      $('line').textContent = line(e);
-      steps.forEach((li, i) => li.classList.toggle('on', i === STEP[e.phase]));
-      $('ev-name').textContent = e.outcome ? NAMES[e.outcome] : '';
-    };
-    let growing = !still, wanted = !!replay;
-    enc.heard((e) => {
-      if (growing) return;
-      say(e);
-      if (e.phase === 'recover') {
-        const m = e.meetings[0], li = document.createElement('li');
-        const what = m.died !== null ? `${[A, B][m.died].name} was emptied by ${[B, A][m.died].name}, of ${two(m.died === 1 ? m.returned : m.gave)}` : m.gave + m.returned < 0.005 ? 'Nothing passed' : `${A.name} gave ${two(m.gave)}, took ${two(m.returned)}`;
-        li.innerHTML = `<b>${NAMES[m.outcome]}</b> · ${clock(m.at.getTime())}<br><span class="soft">${what}${m.outcome === 'offspring' ? ', and a bud was let go' : ''}. ${m.under}.</span>`;
-        if (e.meetings.length === 1) $('record').replaceChildren();
-        $('record').prepend(li);
-      }
-    });
-    if (!growing) say(enc);
-    stage.each(() => {
-      if (growing && !a.sprouting && !b.sprouting) { growing = false; say(enc); }
-      // (a replay that was asked for begins once they are grown)
-      if (wanted && !growing) { wanted = false; setTimeout(() => enc.begin(world()), 2500); }
-    });
+    $('meet').addEventListener('click', () => { if ($('meet').getAttribute('aria-disabled') === 'true') return; if (root.hasAttribute('data-conditions')) conditions(false); play(true); room.meet(); });
+    $('conditions').addEventListener('click', () => conditions(!root.hasAttribute('data-conditions')));
+    for (const b of root.querySelectorAll<HTMLElement>('[data-light]')) b.addEventListener('click', () => light(b.dataset.light as Light));
+    $('museum').addEventListener('click', () => museum(true)); $('leave').addEventListener('click', () => museum(false)); $('play').addEventListener('click', () => play(!room.playing));
+    // (the day is taken hold of, and goes on from where it is let go; by the keyboard it goes a day at a time)
+    let held = false; const hold = (on: boolean) => { held = on; room.holds = on || (root.hasAttribute('data-conditions') && !isMuseum()); };
+    slider.addEventListener('pointerdown', () => hold(true)); for (const e of ['pointerup', 'pointercancel', 'blur'] as const) slider.addEventListener(e, () => { if (held) hold(false); });
+    slider.addEventListener('input', () => room.seek(Number(slider.value)));
+    slider.addEventListener('keydown', (e) => { const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -7, PageUp: 7 }[e.key]; if (by) { e.preventDefault(); room.seek(Math.floor(room.state.day - 1e-6) + 0.5 + by); } });
+    for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, stirred);
+    addEventListener('keydown', (e) => { if (e.key === 'Escape') museum(false); if (e.key === ' ' && !(e.target as HTMLElement).closest('a, button')) { e.preventDefault(); play(!room.playing); } });
+    addEventListener('resize', clear); new ResizeObserver(clear).observe($('band'));
 
-    // the view drifts, and comes closer to a meeting, unless a hand is on it
-    const mid = stage.controls.target.clone(), away = stage.camera.position.distanceTo(mid);
-    const goal = new THREE.Vector3(), off = new THREE.Vector3();
-    let hands = -1e9;
-    stage.controls.addEventListener('start', () => (hands = performance.now()));
-    stage.controls.autoRotate = !stage.calm;
-    // whatever grows by a reading grows by the live one, replay or not
-    stage.each(() => {
-      const park = live ? levels(live) : null;
-      for (const [body, c] of [[a, A], [b, B]] as const) { const l = c.home ? own.get(c.id)!.lived : park; if (l) body.feed(l); }
-    });
-    // and what its maker bound it to moves it here as it does on its own page: its body swells and draws in, its tendrils reach
-    if (!still) for (const [body, c] of [[a, A], [b, B]] as const) {
-      own.get(c.id)!.live = liveByBinding(stage, body, c.binds, () => live, (all) => { for (const t of all) if (t.from) showSignals(t.from, room, `${c.id}:${t.channel}`); });
-    }
-    // strands carry their gel the way the tide is going
-    stage.each(() => { for (const [body, c] of [[a, A], [b, B]] as const) if (body.strands) body.strands.flow = has(c, conditions()) * 2 - 1; });
-    // what moves inside each, for the X-ray: its own, by how much it has, and whatever it has taken in
-    const moving = (i: 0 | 1) => {
-      const own = enc.has[i], c = i === 0 ? A : B, out = {} as Record<Stuff, number>;
-      for (const s of STUFFS) out[s] = Math.min(1, enc.held[i][s] * 1.6);
-      out[c.carries] = 0.2 + 0.75 * own;
-      return out;
-    };
-    stage.each(() => {
-      const la = moving(0), lb = moving(1), most = {} as Record<Stuff, number>;
-      a.flow.levels = la; b.flow.levels = lb;
-      for (const s of STUFFS) most[s] = Math.max(la[s], lb[s]);
-      showCarried(most, room);
-    });
-    // --- the tour. In museum mode the room explains itself. What is happening decides a scene, and a scene is: which
-    // light is on (the X-ray while something passes, so it is seen inside them; the black light after, where what was
-    // taken in glows), what the view goes to and how close, how much the room is slowed, whether the labels stand by
-    // the bodies, and a card that says what is shown and why, with a few figures that are read afresh as they change.
-    type Row = [string, string, string?];
-    interface Scene { id: string; light: Mode; title: string; text: string; rows: () => Row[]; tags: boolean; look: 0 | 1 | 'meeting' | null; /** how far from the meeting toward that body the view goes */ lean: number; near: number; pace: number }
-    const LAMP: Record<Mode, string> = { room: 'Room light', black: 'Black light', xray: 'X-ray' };
-    const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
-    const ca = STUFF[A.carries].colour, cb = STUFF[B.carries].colour;
-    const reading = (c: Cast): Row[] => {
-      const t = boundNow(c);
-      if (t?.st) return [[`${t.st.sample.name} · ${t.st.sample.place}`, t.st.sample.text], [`${c.name} · against its usual level`, standSays(t).value]];
-      const s = (c.home && own.get(c.id)?.mine) || conditions(), d = s && drive(c.reading, s);
-      return d ? [[`${d.from[0].name} · ${d.from[0].place}`, d.from[0].text], [`${c.name} · ${d.name.toLowerCase()}`, d.text]] : [];
-    };
-    const short = (c: Cast) => c.needs.map((n) => STUFF[n].name.toLowerCase()).join(' and ') || 'nothing';
-    const how = (i: number): Row[] => { const body = bodies[i], c = [A, B][i]; return body.ail > 0.04 ? [[`${c.name} is poisoned`, two(body.ail)]] : body.vigour > 0.04 ? [[`${c.name} is fed`, two(body.vigour)]] : body.vigour < -0.04 ? [[`${c.name} is drained`, two(-body.vigour)]] : []; };
-    const holds = (): Row[] => [0, 1].flatMap((i) => STUFFS.filter((s) => enc.held[i][s] > 0.005).map((s): Row => [`${[A, B][i].name} holds ${[B, A][i].name}’s ${STUFF[s].name.toLowerCase()}`, two(enc.held[i][s]), STUFF[s].colour]));
-    let restT = 0;
-    /** which scene it is, by what is going on */
-    const sceneNow = () => {
-      const e = enc;
-      if (growing) return 'grow';
-      switch (e.phase) {
-        case 'rest': return `rest-${Math.floor(restT / 13) % 4}`;
-        case 'approach': return e.holding ? 'hold' : 'approach';
-        case 'part': if (e.dying !== null) return 'husk';
-        // falls through
-        case 'recover': return e.dying !== null ? 'gorged' : e.gave + e.returned > 0.005 ? 'left' : 'none';
-        default: return e.phase;
-      }
-    };
-    const build = (id: string): Scene => {
-      const e = enc, plain = { id, light: 'room' as Mode, tags: false, look: null as Scene['look'], lean: 1, near: 0, pace: 1 };
-      const decided: Row[] = e.outcome ? [['Decided', NAMES[e.outcome]]] : [];
-      switch (id) {
-        case 'grow': return { ...plain, title: 'How a body begins', text: 'Each begins as a bead of soft skin and swells into its form. The pale veins on the skin are its skeleton to come: ribs rise out of them, the skin draws back onto the ribs, and they harden.', rows: () => [[A.name, a.growth ?? 'Grown'], [B.name, b.growth ?? 'Grown']] };
-        case 'rest-0': return { ...plain, title: 'Each keeps its own time', text: `${A.name} answers to ${low(A.signal)} and ${B.name} to ${low(B.signal)}. The readings are real, and of this hour. What each body makes of its reading is the work’s own invention.`, rows: () => [...reading(A), ...reading(B)] };
-        case 'rest-1': return { ...plain, light: 'black', title: 'What each carries', text: `Under black light a body glows where it is marked, and with whatever it has taken in. ${A.name} carries ${sa}; ${B.name} carries ${sb}.`, rows: () => [[`${A.name} · ${sa}`, two(e.has[0]), ca], [`${B.name} · ${sb}`, two(e.has[1]), cb], ...holds(), ...how(0), ...how(1)] };
-        case 'rest-2': return { ...plain, title: hunts ? `${B.name} hunts` : terms.fwd && terms.back ? 'They fit both ways' : terms.fwd || terms.back ? 'They fit one way' : 'They do not fit', text: FIT, rows: () => [[`${A.name} is short of`, short(A)], [`${B.name} is short of`, short(B)], [`${A.name} has left to live on`, pct(e.life[0])], [`${B.name} has left to live on`, pct(e.life[1])], ['Meetings this visit', String(e.meetings.length)]] };
-        case 'rest-3': return { ...plain, light: 'xray', title: 'What moves inside', text: 'The X-ray sees through bone. The beads moving in each are what it carries, in that thing’s own colour: the more it has, the more of them there are, and the faster they go.', rows: () => [[`${cap(sa)} in ${A.name}`, two(e.has[0]), ca], [`${cap(sb)} in ${B.name}`, two(e.has[1]), cb], ...holds()] };
-        case 'approach': return { ...plain, tags: true, near: 0.1, title: hunts ? 'A hunt is settled beforehand' : 'What decides a meeting',
-          text: hunts ? `${B.name} hunts. Whether it can take anything is settled before it strikes: by how far its reach is out, and how slack ${A.name} is.` : 'What can pass is settled before they touch: by how much each has to give, how much room the other has for it, and the wind of the hour.',
-          rows: () => [...(hunts ? [[`${B.name} · reach`, two(e.pressure)], [`${A.name} · slack`, two(e.room)]] as Row[] : [[`${A.name} · ${sa} to give`, two(e.has[0]), ca], [`${B.name} · ${sb} to give`, two(e.has[1]), cb]] as Row[]), ['Gusts', gusts()], ...decided] };
-        case 'hold': return { ...plain, look: 'meeting', near: 0.32, pace: 0.8, title: 'Taking hold', text: `${A.name} is facing the wrong way. ${B.name} puts out its ${R.limb}, takes hold of ${A.name}’s flank and brings it round, until the place it wants is before it. Nothing in the room turns without something to turn it.`, rows: () => [[`${B.name} reaches with`, cap(R.limb)], ...decided] };
-        case 'circle': return { ...plain, look: 'meeting', near: 0.18, title: 'Too much wind', text: `Gusts of ${gusts()} this hour. Whatever either puts out, the wind takes: nothing can be held, so nothing passes. They are swung once round one another and let go.`, rows: () => [['Gusts', gusts()], ['Passed', '0.00']] };
-        case 'reach': return { ...plain, look: 'meeting', near: 0.4, pace: 0.8, title: hunts ? 'The strike' : `How ${B.name} reaches`, text: `Each kind has its own way across: a strand, filaments, a drop of gel on a thread, a cloud of swimmers. ${B.name} ${R.out}.`, rows: () => [['Reaches with', cap(R.limb)], ...decided] };
-        case 'contact': return { ...plain, look: 'meeting', near: 0.44, pace: 0.8, title: 'Contact', text: `${R.hold}${e.outcome && e.outcome !== 'refusal' && e.outcome !== 'withdrawal' ? ' Next the lamps go down for the X-ray, to show what goes across.' : ''}`, rows: () => [['Reaches with', cap(R.limb)], ...decided] };
-        case 'husk': {
-          const v = e.dying ?? 0, dead = [A, B][v], other = [B, A][v];
-          return { ...plain, look: v, lean: 0.5, near: 0.3, pace: 0.7, title: `${dead.name} is emptied`,
-            text: `${e.worn ? `${dead.name} had been taken from meeting after meeting, faster than it could make it up, and had nothing left to live on. The last of it was taken all the same.` : hunts ? `${other.name} hunts, and with its reach nearly all the way out, on a body with next to nothing of its own, it took all there was.` : `Nobody meant it. ${other.name} was all but empty and ${dead.name} had next to nothing to spare, and it was taken all the same.`} What is left is its bone, which keeps its form and is bleached as dead coral is; and what was inside it: dead, dried, its colour gone, and shrunk to a third. It gives nothing more. It hangs where it died for some minutes, and then goes down out of the light.`,
-            rows: () => [[`${dead.name} had to spare`, two(hunts ? 1 - e.room : v === 0 ? e.pressure : 1 - e.room)], [hunts ? `${other.name} · reach` : `${other.name} had room for`, two(hunts ? e.pressure : v === 0 ? e.room : 1 - e.pressure)], [`${cap(prize(e))} taken`, two(v === 1 ? e.returned : e.gave), [ca, cb][v]], ...decided] };
-        }
-        case 'gorged': {
-          const v = e.dying ?? 0, s = (1 - v) as 0 | 1, dead = [A, B][v], other = [B, A][v], k = terms.effect[v];
-          return { ...plain, look: s, lean: 0.5, near: 0.25, title: `What it did to ${other.name}`,
-            text: `${other.name} is swollen: what is inside it stands out through its bone. It is stained ${dead.name}’s colour all through, deepest where that came in. ${does(k, other.name, prize(e))}. It goes down again over some minutes, and it will not empty another for a quarter of an hour. Where ${dead.name} lived, another of its kind is beginning from a bead.`,
-            rows: () => [[`${other.name} took`, two(v === 1 ? e.returned : e.gave), [ca, cb][v]], ['Swollen by', pct(0.14 * e.gorged)], ...how(s), [dead.name, bodies[v].growth ?? 'Grown']] };
-        }
-        case 'give': if (e.outcome === 'draining') return { ...plain, light: 'xray', look: 0, lean: 0.4, near: 0.2, pace: 0.6, title: `Inside: ${A.name} emptied`,
-          text: `The lamps are down and the X-ray is on. The beads are ${sa}: they leave ${A.name}, cross by the ${R.limb}, and spread through ${B.name}. This time ${B.name} does not stop at what ${A.name} can spare. Watch the beads in ${A.name} thin out.`,
-          rows: () => [[`${cap(sa)} taken`, two(e.gave), ca], [`${A.name} · life left`, pct(1 - bodies[0].dead)], [`${B.name} · swollen by`, pct(0.14 * e.gorged)]] };
-          return { ...plain, light: 'xray', look: 1, lean: 0.4, near: 0.2, pace: 0.6, title: e.outcome === 'taking' ? `Inside: ${sa} taken` : `Inside: ${sa} passing`,
-          text: `The lamps are down and the X-ray is on, so that what moves inside can be seen. The beads are ${sa}: they leave ${A.name}, cross by the ${R.limb}, and spread through ${B.name} from the place they came in.${terms.effect[0] > 0 ? ` ${B.name} was short of ${verb(sa, 'it', 'them')}.` : terms.effect[0] < 0 ? ` ${verb(sa, 'It harms', 'They harm')} ${B.name}.` : ''}`,
-          rows: () => [[`${cap(sa)} passed`, two(e.gave), ca], [`${A.name} has left`, two(e.has[0])], [`${B.name} holds in all`, two(e.held[1][A.carries]), ca]] };
-        case 'answer': if (e.dying === 1) return { ...plain, light: 'xray', look: 1, lean: 0.4, near: 0.2, pace: 0.6, title: `Inside: ${B.name} emptied`,
-          text: `The lamps are down and the X-ray is on. The beads are ${sb}: ${A.name} draws them out of ${B.name}, down ${B.name}’s own ${R.limb}, and they spread through ${A.name}. This time it does not stop at what ${B.name} can spare. Watch the beads in ${B.name} thin out.`,
-          rows: () => [[`${cap(sb)} taken`, two(e.returned), cb], [`${B.name} · life left`, pct(1 - bodies[1].dead)], [`${A.name} · swollen by`, pct(0.14 * e.gorged)]] };
-          return { ...plain, light: 'xray', look: 0, lean: 0.4, near: 0.2, pace: 0.6, title: e.outcome === 'gift' ? `Inside: a gift of ${sb}` : `Inside: ${sb} coming back`,
-          text: `${e.outcome === 'gift' ? 'The lamps are down and the X-ray is on, so that what moves inside can be seen.' : 'Now it goes the other way.'} ${cap(sb)} ${verb(sb, 'leaves', 'leave')} ${B.name} and ${verb(sb, 'spreads')} through ${A.name} from the place ${verb(sb, 'it', 'they')} came in.${terms.effect[1] > 0 ? ` ${A.name} was short of ${verb(sb, 'it', 'them')}.` : terms.effect[1] < 0 ? ` ${verb(sb, 'It harms', 'They harm')} ${A.name}.` : ''}`,
-          rows: () => [[`${cap(sb)} passed`, two(e.returned), cb], [`${B.name} has left`, two(e.has[1])], [`${A.name} holds in all`, two(e.held[0][B.carries]), cb]] };
-        case 'join': return { ...plain, look: 'meeting', near: 0.44, pace: 0.7, title: 'Two skeletons becoming one', text: 'There is more here than can be carried across, so they do not part. Tendrils of gel go out from the bone of each and find one another; bone creeps along them from either root and closes at the middle.', rows: () => [['Tendrils', pct(e.reaching)], ['Shared bone', pct(e.shared)], ...decided] };
-        case 'joined': return { ...plain, light: 'xray', look: 'meeting', near: 0.3, pace: 0.6, title: 'One body, for a while', text: `They turn as one. Inside the bone they share, ${sa} and ${sb} pass both ways at once, and the X-ray shows them go.`, rows: () => [[`${cap(sa)} passed`, two(e.gave), ca], [`${cap(sb)} passed`, two(e.returned), cb], ['Shared bone', pct(e.shared)]] };
-        case 'divide': return { ...plain, look: 'meeting', near: 0.36, pace: 0.8, title: 'Dividing', text: WORDS.divide[1](e), rows: () => [['Shared bone', pct(e.shared)], ...decided] };
-        case 'left': {
-          // (the one that took the more is the one looked at)
-          const t = e.gave >= e.returned ? 1 : 0, taker = [A, B][t], giver = [B, A][t], stuff = [sb, sa][t], colour = [cb, ca][t], k = terms.effect[1 - t];
-          return { ...plain, light: 'black', look: t as 0 | 1, lean: 0.55, near: 0.2, title: `What it left in ${taker.name}`,
-            text: `Black light shows what a body has taken in. ${taker.name} glows in the colour of ${giver.name}’s ${stuff}, as far as ${verb(stuff, 'it has', 'they have')} spread from where ${verb(stuff, 'it', 'they')} came in. ${does(k, taker.name, stuff)}${k < 0 ? ': its bone blisters and bleaches there' : k > 0 ? ': its colour deepens, and what grows on it comes on' : ''}. It wears off in a few minutes.`,
-            rows: () => [[`${taker.name} took`, two(t === 1 ? e.gave : e.returned), colour], ...how(t), ...(t === 1 && e.returned > 0.005 ? [[`${A.name} took`, two(e.returned), cb]] as Row[] : []), ...how(1 - t), [`${giver.name} has left`, two(e.has[1 - t])]] };
-        }
-        default: return { ...plain, title: 'Nothing passed', text: WORDS.recover[1](e), rows: () => [['Passed', '0.00'], ...decided] };
-      }
-    };
-    const card = $('tour');
-    let scene: Scene | null = null, figures = '', due = 0;
-    const figure = () => {
-      if (!scene) return;
-      const html = scene.rows().map(([name, value, colour]) => `<div><dt>${name}</dt><dd>${colour ? `<i style="background:${colour}"></i>` : ''}${value}</dd></div>`).join('');
-      if (html !== figures) { figures = html; $('tour-data').innerHTML = html; }
-    };
-    const show = (sc: Scene) => {
-      const first = !scene;
-      scene = sc;
-      card.hidden = false;
-      const fill = () => {
-        if (scene !== sc) return;
-        card.dataset.light = sc.light;
-        $('tour-lamp').textContent = LAMP[sc.light];
-        $('tour-title').textContent = sc.title;
-        $('tour-text').textContent = sc.text;
-        figures = '';
-        figure();
-        card.classList.remove('turning');
-      };
-      // (the card goes out, is changed, and comes back: the lights are turned in the same dark)
-      if (first) fill(); else { card.classList.add('turning'); setTimeout(fill, 360); }
-      if (stage.lighting !== sc.light) lamp(sc.light);
-      mode(sc.tags ? 'data' : 'presence');
-    };
-    stage.each((dt) => {
-      restT = enc.phase === 'rest' && !growing ? restT + dt / Math.max(0.2, stage.pace) : 0;
-      // (the room is slowed and let go again gradually)
-      stage.pace += ((touring && scene ? scene.pace : 1) - stage.pace) * Math.min(1, dt * 2.5);
-    });
-    stage.drawn(() => {
-      if (!touring) {
-        if (scene) { scene = null; card.hidden = true; stage.pace = 1; lamp('room'); }
-        return;
-      }
-      const id = sceneNow();
-      if (!scene || scene.id !== id) show(build(id));
-      else if (performance.now() > due) { due = performance.now() + 200; figure(); }
-    });
-
-    const sheeted = bodies.filter((body) => body.laid().length > 0);
-    const seen = new THREE.Vector3();
-    stage.each((dt, secs) => {
-      stage.controls.autoRotateSpeed = 0.3 * Math.cos(secs * 0.06);
-      if (performance.now() - hands < 9000) return;
-      const k = 1 - Math.exp(-dt / 1.8);
-      let near = 0.26 * enc.focus;
-      // (on the tour the view goes to whatever is being spoken of, and closer to it)
-      if (touring && scene && scene.look !== null) {
-        const body = scene.look === 'meeting' ? null : bodies[scene.look];
-        goal.copy(mid).lerp(body ? body.group.localToWorld(seen.copy(body.centre)).lerp(enc.bridge, 1 - scene.lean) : enc.bridge, 0.8);
-        near = scene.near;
-      } else {
-        goal.copy(mid).lerp(enc.bridge, 0.6 * enc.focus);
-        if (touring && scene) near = Math.max(near, scene.near);
-      }
-      // (never so near that the sheets of a body that holds them run out of the picture)
-      if (sheeted.length) {
-        const half = (stage.camera.fov * Math.PI) / 360, narrow = Math.min(half, Math.atan(Math.tan(half) * stage.camera.aspect));
-        for (const b of sheeted) near = Math.min(near, Math.max(-0.2, 1 - (b.group.localToWorld(seen.copy(b.centre)).distanceTo(goal) + b.span) / Math.sin(narrow) / away));
-      }
-      stage.controls.target.lerp(goal, k);
-      off.copy(stage.camera.position).sub(stage.controls.target);
-      off.setLength(off.length() + (away * (1 - near) - off.length()) * k);
-      stage.camera.position.copy(stage.controls.target).add(off);
-    });
-
-    // labels follow their landmarks: each body's own, and the strand between them while there is one
-    const narrow = matchMedia('(max-width: 880px)');
-    const p = new THREE.Vector3(), up = new THREE.Vector3();
-    /** put a label with its corner at (x, y), kept on the page, and draw its hairline to the point it speaks of */
-    const pin = (tag: HTMLElement, line: SVGLineElement, s: { x: number; y: number }, x: number, y: number) => {
-      const w = tag.offsetWidth, h = tag.offsetHeight, W = room.clientWidth, H = room.clientHeight;
-      x = Math.min(W - w - 12, Math.max(12, x));
-      y = Math.min(H - h - 12, Math.max(142, y));
-      tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-      line.setAttribute('x1', String(s.x)); line.setAttribute('y1', String(s.y));
-      line.setAttribute('x2', String(Math.min(x + w, Math.max(x, s.x)))); line.setAttribute('y2', String(s.y < y ? y : s.y > y + h ? y + h : s.y));
-    };
-    let hardening = false, leftmost = 0, told = '';
-    const lines = ['lead-0', 'lead-1', 'lead-m'].map((id) => document.getElementById(id) as unknown as SVGLineElement);
-    const part = (tag: HTMLElement, name: string) => tag.querySelector<HTMLElement>(`[data-s='${name}']`)!;
-    stage.drawn(() => {
-      const event = enc.phase !== 'rest' && enc.phase !== 'recover' && enc.phase !== 'approach' && enc.phase !== 'circle';
-      $('tag-m').hidden = !event;
-      lines[2].classList.toggle('off', !event);
-      // each body: what it has to give, the room it has, and what of the other's it holds
-      const gives = enc.has;
-      tags.forEach((tag, i) => {
-        part(tag, 'give-n').textContent = two(gives[i]); part(tag, 'give').style.width = `${gives[i] * 100}%`;
-        part(tag, 'room-n').textContent = two(1 - gives[i]); part(tag, 'room').style.width = `${(1 - gives[i]) * 100}%`;
-      });
-      const took = [0, 1].map((i) => STUFFS.filter((s) => enc.held[i][s] > 0.005).map((s) => `<i style="background:${STUFF[s].colour}"></i>Holds ${two(enc.held[i][s])} of ${[B, A][i].name}’s ${STUFF[s].name.toLowerCase()}`)
-        .concat(enc.swapped[i] > 0 ? [`Carries ${[B, A][i].name}’s ${[partB, partA][i]} on its bone`] : []).join('<br>'));
-      if (took.join('|') !== told) { told = took.join('|'); tags.forEach((tag, i) => { const t = part(tag, 'took'); t.innerHTML = took[i]; t.hidden = took[i] === ''; }); }
-      // and how each is for it
-      bodies.forEach((body, i) => {
-        const t = part(tags[i], 'state'), say = body.ail > 0.04 ? `Poisoned · ${two(body.ail)}` : body.vigour > 0.04 ? `Fed · ${two(body.vigour)}` : body.vigour < -0.04 ? `Drained · ${two(-body.vigour)}` : '';
-        if (t.textContent !== say) { t.textContent = say; t.hidden = say === ''; }
-      });
-      $('ev-gave').textContent = two(enc.gave); $('ev-back').textContent = two(enc.returned);
-      $('ev-bone').hidden = !fused(enc);
-      $('ev-reach').hidden = !fused(enc) || enc.phase !== 'join';
-      $('ev-reached').textContent = `${(enc.reaching * 100).toFixed(0)}%`; $('bar-reach').style.width = `${enc.reaching * 100}%`;
-      // (the joining has two parts, and its words change when bone begins)
-      if (enc.phase === 'join' && enc.shared >= 0.02 !== hardening) { hardening = enc.shared >= 0.02; $('line').textContent = WORDS.join[1](enc); }
-      $('ev-shared').textContent = `${(enc.shared * 100).toFixed(0)}%`; $('bar-bone').style.width = `${enc.shared * 100}%`;
-      if (room.dataset.mode !== 'data' || narrow.matches) return;
-      // whichever body's landmark is further left has its label to the left of it, and the other to the right,
-      // so that the two labels never lie over one another, even when the bodies swing past each other
-      const xs = bodies.map((body) => stage.onPage(body.group.localToWorld(p.copy(body.mark))).x);
-      if (Math.abs(xs[0] - xs[1]) > 24) leftmost = xs[0] <= xs[1] ? 0 : 1;
-      bodies.forEach((body, i) => {
-        // a body's label stands clear above it, with a hairline down to its landmark; where there is
-        // no room above (the view has come in close), it stands off to the body's own side instead
-        const mid = stage.onPage(body.group.localToWorld(p.copy(body.centre)));
-        const top = stage.onPage(p.add(up.set(0, body.radius * 0.95, 0)));
-        const at = stage.onPage(body.group.localToWorld(p.copy(body.mark)));
-        const tag = tags[i], w = tag.offsetWidth, h = tag.offsetHeight, left = i === leftmost, wide = mid.y - top.y;
-        let tx = left ? at.x - 30 - w : at.x + 30;
-        const ty = Math.min(at.y - 40, top.y - 14) - h;
-        if (ty < 142) tx = left ? Math.min(tx, mid.x - wide * 0.85 - w) : Math.max(tx, mid.x + wide * 0.85);
-        pin(tag, lines[i], at, tx, ty);
-      });
-      if (event) { const at = stage.onPage(p.copy(enc.bridge)), tag = $('tag-m'); pin(tag, lines[2], at, at.x, at.y + 84); }
-    });
-
-    // select a body to open its profile; a drag is not a selection
-    const canvas = stage.renderer.domElement;
-    let down = { x: 0, y: 0 };
-    canvas.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY }));
-    canvas.addEventListener('pointerup', (e) => {
-      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
-      const hit = stage.pick(e.clientX, e.clientY);
-      // (a bud has no profile of its own)
-      if (hit && bodies.includes(hit)) location.href = `/specimens/${slugs[bodies.indexOf(hit)]}`;
-    });
-    canvas.addEventListener('pointermove', (e) => {
-      if (e.buttons !== 0) return;
-      const over = stage.pick(e.clientX, e.clientY);
-      canvas.style.cursor = over && bodies.includes(over) ? 'pointer' : 'grab';
-    });
-
-    $('replay').addEventListener('change', (e) => {
-      replay = REPLAYS.find((r) => r.id === (e.target as HTMLSelectElement).value) ?? null;
-      shown();
-      enc.begin(replay ? world() : undefined);
-    });
-    $('meet').addEventListener('click', () => enc.begin(replay ? world() : undefined));
-    const pause = $('pause');
-    pause.addEventListener('click', () => {
-      stage.paused = !stage.paused;
-      stage.controls.autoRotate = !stage.paused && !stage.calm;
-      pause.setAttribute('aria-pressed', String(stage.paused));
-    });
-    $('home').addEventListener('click', () => { hands = -1e9; stage.home(); });
-    $('save').addEventListener('click', () => {
-      const link = document.createElement('a');
-      link.href = stage.still();
-      link.download = `coexistence-${key}.png`;
-      link.click();
-    });
-    Object.assign(window, { __stage: stage, __enc: enc, __bodies: bodies, __terms: terms, __swim: watched });
-  } catch (err) {
+    if (asked.has('conditions')) conditions(true); if (asked.has('museum')) museum(true); const to = asked.get('light'); if (to === 'black' || to === 'xray') light(to);
+    Object.assign(window, { __room: room, __ready: true });
+  } catch (e) {
     // no room on this device: a still and the words stand in for it
-    console.warn(err);
-    const img = room.querySelector<HTMLImageElement>('.still')!;
-    img.src = img.dataset.src!;
-    img.hidden = false;
-    room.classList.add('failed');
-    $('phase').textContent = 'Orilia and Maévia';
-    $('line').textContent = 'Shown as a still on this device.';
-    room.querySelectorAll<HTMLElement>('.controls, .top').forEach((n) => (n.hidden = true));
+    console.warn(e); const img = root.querySelector<HTMLImageElement>('.still')!; img.src = img.dataset.src!; img.hidden = false; root.classList.add('failed'); $('phase').textContent = ''; $('why').textContent = 'Shown as a still on this device.'; root.querySelector<HTMLElement>('.controls')!.hidden = true; $('days').hidden = true;
   }
 </script>

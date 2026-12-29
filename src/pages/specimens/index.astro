@@ -1,12 +1,13 @@
 ---
-// The specimens: each with a still, its name, what it answers to, and the one thing it does.
-// Any two of them can be chosen here and seen to meet in the Exhibition.
-import { getCollection } from 'astro:content';
+// The specimens. First those that were grown, each from a month of real days at one place. Under them the bodies from before, with a still,
+// a name, what each answers to and the one thing it does; any two of those can be chosen here, and seen to meet where they always did.
 import Site from '../../layouts/Site.astro';
 import { READS } from '../../signals/drive';
 import { MEASURES } from '../../signals/bind';
+import { grownListed, listed } from '../../model/listed';
+import { nameOf, placeOf } from '../../grown/places';
 
-const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
+const all = await listed(), born = await grownListed(), many = (n: number) => n.toLocaleString('en-GB');
 type Entry = (typeof all)[number];
 /**
  * The reading a card shows, and where it is read. A body made in the dashboard answers to a reading of its own, at a
@@ -19,12 +20,28 @@ const shown = (e: Entry): { r: string; at?: string } => {
 };
 ---
 
-<Site title="Specimens" description="The published organisms of COEXISTENCE: each a rigid skeleton with a soft inner body, answering to something in the world. Choose any two and see them meet.">
-  <main class="inner">
+<Site title="Specimens" description="The bodies of COEXISTENCE: each a pale lattice with living tissue inside it, grown day by day from a month of real weather at one place.">
+  <main>
+    <section class="born">
+      <header>
+        <p class="meta">Specimens</p>
+        <h1>Grown from real days</h1>
+        <p class="lede">Each comes from one place on Earth. Its year decides what kind of body is born there, and a month of its weather grows it, day by day.</p>
+      </header>
+      {born.map((e) => (
+        <a href={`/specimens/${e.id}`}>
+          <img src={`/stills/grown/${e.id}.jpg`} alt={`${e.data.name}: a pale lattice with living tissue inside it`} width="1600" height="1600" loading="lazy" />
+          <h2>{e.data.name}</h2>
+          <p class="meta quiet">{e.data.name === nameOf(e.data.place) ? placeOf(e.data.place)!.region : `${nameOf(e.data.place)} · ${placeOf(e.data.place)!.region}`}</p>
+          <p class="soft">{e.data.points} point{e.data.points === 1 ? '' : 's'}, {many(e.data.pores)} pores</p>
+        </a>
+      ))}
+    </section>
+
+    <div class="inner earlier">
     <header>
-      <p class="meta">Specimens</p>
-      <h1>Bodies of the work</h1>
-      <p class="lede">Each is a rigid skeleton with a soft body inside it, and each answers to something in the world as it is this hour. Choose any two, and see what happens when they meet in the Exhibition.</p>
+      <h2>The bodies before these</h2>
+      <p class="lede">The first bodies of the work. Each is a rigid skeleton with a soft body inside it, and each answers to something in the world as it is this hour. Any two of them can still be seen to meet.</p>
       <p class="face"><a class="second" href={`/specimens/${all.find((e) => e.data.inner !== 'none')!.id}/visitor`}>Or meet one face to face, and see what it makes of you</a></p>
     </header>
     <div class="gallery" id="gallery">
@@ -45,6 +62,7 @@ const shown = (e: Entry): { r: string; at?: string } => {
         </article>
       ))}
     </div>
+    </div>
   </main>
 
   <aside class="meeting" id="meeting" hidden aria-live="polite" aria-label="The two you have chosen">
@@ -59,14 +77,27 @@ const shown = (e: Entry): { r: string; at?: string } => {
 </Site>
 
 <style>
-  main { padding-top: calc(var(--bar) + clamp(2rem, 6vw, 6rem)); padding-bottom: 7rem; }
+  main { padding-bottom: 7rem; }
   header { display: grid; gap: 1.4rem; max-width: 60rem; }
-  .gallery { margin-top: clamp(3rem, 6vw, 6rem); display: grid; grid-template-columns: repeat(3, 1fr); gap: 5rem 3.3vw; }
+
+  /* those that were grown stand in the dark, as large as there is room for */
+  .born { background: #000; padding: calc(var(--bar) + 1rem) var(--side) 5rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4rem 2vw; }
+  .born header { align-content: center; padding-right: 1vw; }
+  .born h1 { font-size: clamp(3rem, 5.4vw, 6.6rem); }
+  .born a { display: grid; gap: 0.35rem; align-content: start; justify-items: center; text-align: center; }
+  .born img { width: 100%; aspect-ratio: 1; margin-bottom: 0.9rem; transition: scale 1.2s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .born a:hover img { scale: 1.045; }
+  .born h2 { font-size: clamp(1.9rem, 2.4vw, 3rem); }
+  .born .soft { font-size: 0.92rem; }
+  .earlier { padding-top: clamp(4rem, 8vw, 8rem); }
+  .earlier > header h2 { font-size: clamp(2.3rem, 3.4vw, 4.3rem); }
+  .gallery { margin-top: clamp(3rem, 5vw, 5rem); display: grid; grid-template-columns: repeat(3, 1fr); gap: 5rem 3.3vw; }
   /* (the pills of a row stand on one line, however long the words over them run) */
   .gallery article { display: grid; grid-template-rows: 1fr auto; gap: 1.1rem; justify-items: start; }
   .gallery a { display: grid; gap: 0.7rem; align-content: start; }
   .gallery img { aspect-ratio: 1.22; object-fit: cover; width: 100%; mix-blend-mode: screen; transition: scale 0.6s; margin-bottom: 0.6rem; }
   .gallery a:hover img { scale: 1.03; }
+  .gallery h2 { font-size: clamp(1.9rem, 2.4vw, 3rem); }
   .gallery .meta span { color: var(--paper); }
 
   /* choosing: a quiet pill under each, which fills when it is one of the two */
@@ -100,9 +131,11 @@ const shown = (e: Entry): { r: string; at?: string } => {
   .clear:hover { color: var(--paper); }
   .clear svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
   @media (prefers-reduced-motion: reduce) { .meeting { animation: none; } }
-  @media (max-width: 1100px) { .gallery { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 1100px) { .gallery { grid-template-columns: repeat(2, 1fr); } .born { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 720px) {
     .gallery { grid-template-columns: 1fr; gap: 3.4rem; }
+    .born { grid-template-columns: minmax(0, 1fr); gap: 3rem; }
+    .born header { padding-bottom: 0; }
     .meeting { left: 0.8rem; right: 0.8rem; translate: none; max-width: none; gap: 0.5rem; }
     @keyframes rise { from { opacity: 0; translate: 0 14px; } }
     .meeting ol { flex: 1; gap: 0.45rem; }
@@ -152,7 +185,8 @@ const shown = (e: Entry): { r: string; at?: string } => {
     });
     const ready = two.length === 2;
     go.setAttribute('aria-disabled', String(!ready));
-    if (ready) go.href = `/exhibition?pair=${encodeURIComponent(`${two[0]}-${two[1]}`)}`; else go.removeAttribute('href');
+    // (they meet in the room that was theirs: the Exhibition is for the grown bodies)
+    if (ready) go.href = `/lab/exhibition-calm?pair=${encodeURIComponent(`${two[0]}-${two[1]}`)}`; else go.removeAttribute('href');
     try { sessionStorage.setItem(KEY, JSON.stringify(two)); } catch { /* it is only a convenience */ }
   }
   for (const b of buttons) b.addEventListener('click', () => {

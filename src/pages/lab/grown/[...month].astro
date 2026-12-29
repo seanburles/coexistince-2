@@ -1,0 +1,107 @@
+---
+// A bench for the new bodies: one body from one month at one place, made and lit in this browser, on any day of it. Nothing links here.
+// The one that is shown first is at /lab/grown, and the others at /lab/grown/2025-06 and so on.
+import { MONTHS, SHOWN } from '../../../grown/months';
+import Site from '../../../layouts/Site.astro';
+
+export const getStaticPaths = () => MONTHS.map((m) => ({ params: { month: m.month === SHOWN ? undefined : m.month }, props: m }));
+const { month, wide } = Astro.props, name = (m: string, how: Intl.DateTimeFormatOptions) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-GB', { ...how, timeZone: 'UTC' });
+---
+
+<Site title="A grown body" quiet>
+  <main id="room" data-month={month}>
+    <!-- what it looks like on its last day, from where it is looked at first: it stands there until the body itself does, and the one passes into the other -->
+    <img id="first" src={`/stills/grown/grand-prismatic-${month}.jpg`} style={`--wide: ${wide}`} alt="" width="1600" height="1600" fetchpriority="high" />
+    <canvas id="view" aria-label="One body, grown from a month at Grand Prismatic. Drag to turn it, scroll to come closer."></canvas>
+    <div class="says" aria-live="off">
+      <nav class="meta months" aria-label="The month it grew from">
+        {MONTHS.map((m) => <a href={m.month === SHOWN ? '/lab/grown' : `/lab/grown/${m.month}`} aria-label={name(m.month, { month: 'long', year: 'numeric' })} aria-current={m.month === month ? 'page' : undefined}>{name(m.month, { month: 'long' }).slice(0, 3)}</a>)}
+      </nav>
+      <p class="meta" id="date">&nbsp;</p>
+      <p class="reads" id="reads"></p>
+    </div>
+    <div class="days" id="days">
+      <button class="meta" id="play" aria-pressed="false">Grow</button>
+      <input id="day" type="range" min="0.6" max="31" step="0.01" value="31" aria-label="Day of the month" />
+      <button class="meta" id="print" title="The skeleton of this day, as a file for a printer">STL</button>
+    </div>
+    <p class="meta quiet" id="facts"></p>
+  </main>
+</Site>
+
+<style>
+  main { position: fixed; inset: 0; background: #000; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; opacity: 0; transition: opacity 0.35s linear; }
+  canvas:active { cursor: grabbing; }
+  canvas.on { opacity: 1; }
+  /* (as large as the body itself will be: it fills the same share of whichever side of the window is the shorter for it) */
+  #first { position: absolute; left: 50%; top: 50%; width: min(100dvh * max(1, var(--wide)), 100vw * max(1, 1 / var(--wide))); height: auto; max-width: none; transform: translate(-50%, -50%); }
+  #first.off { visibility: hidden; }
+  .says { position: absolute; left: var(--side); bottom: 5rem; pointer-events: none; }
+  .months { display: flex; gap: 1.5rem; margin-bottom: 0.2rem; pointer-events: auto; }
+  .months a { display: inline-flex; align-items: center; min-height: 44px; border: 0; color: var(--dim); }
+  .months a:hover, .months a[aria-current] { color: var(--paper); }
+  /* (it has the room it may need on any day, so that nothing above it moves while the days go by) */
+  .reads { margin-top: 0.3rem; font-size: 0.86rem; line-height: 1.6; color: var(--dim); min-height: 3.2em; max-width: clamp(21rem, 36vw, 32rem); }
+  .days { position: absolute; left: var(--side); right: var(--side); bottom: 1.6rem; display: flex; align-items: center; gap: 1.2rem; }
+  .days button { min-width: 4.5rem; min-height: 44px; text-align: left; color: var(--paper); }
+  .days button:disabled { color: var(--dim); }
+  input { flex: 1; max-width: 34rem; height: 44px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
+  input::-webkit-slider-runnable-track { height: 1px; background: #ffffff3d; }
+  input::-moz-range-track { height: 1px; background: #ffffff3d; }
+  input::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; margin-top: -6px; border-radius: 50%; background: var(--paper); }
+  input::-moz-range-thumb { width: 13px; height: 13px; border: 0; border-radius: 50%; background: var(--paper); }
+  #facts { position: absolute; right: var(--side); bottom: 2.55rem; max-width: calc(100% - 2 * var(--side) - 45rem); text-align: right; font-size: 0.66rem; pointer-events: none; }
+  /* (words keep a little of the dark round them, which can only be seen when the body is so near that it comes behind them) */
+  .says, .days button, #facts, :global(body > header) { text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 4px #000, 0 0 5px #000, 0 0 8px #000; }
+  @media (max-width: 1180px) { #facts { display: none; } input { max-width: none; } }
+</style>
+
+<script>
+  import { stamp } from '../../../grown/keep';
+  import { habitOf } from '../../../grown/months';
+  import { readings, type Reading } from '../../../grown/sim';
+  import { LAMPS, ROOM } from '../../../grown/stuff';
+  import { Studio } from '../../../grown/studio';
+  import { download } from '../../../export/stl';
+
+  const query = new URLSearchParams(location.search), n = (k: string, d: number) => Number(query.get(k) ?? d), $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const canvas = $<HTMLCanvasElement>('view'), slider = $<HTMLInputElement>('day'), play = $<HTMLButtonElement>('play'), print = $<HTMLButtonElement>('print'), date = $('date'), reads = $('reads'), facts = $('facts'), first = $('first');
+  if (['turn', 'rise', 'lean', 'far', 'fill', 'x', 'y', 'z', 'fov', 'day', 'seed', 'habit', 'play'].some((k) => query.has(k))) first.classList.add('off'); // (that picture is of one body, from one side)
+
+  // --- the month this page is of: its readings, and where the body that was grown from them is kept ---
+  const which = $('room').dataset.month!, at0 = `../../../grown/grand-prismatic-${which}`;
+  const month = import.meta.glob<{ days: Reading[] }>('../../../grown/grand-prismatic-*.json', { eager: true, import: 'default' })[`${at0}.json`], keptAt = import.meta.glob<string>('../../../grown/grand-prismatic-*.body', { eager: true, query: '?url', import: 'default' })[`${at0}.body`];
+  const plain = habitOf(which), habit = { ...plain, ...JSON.parse(query.get('habit') ?? '{}'), seed: n('seed', plain.seed) }, from = stamp(month.days, habit), kept = from === stamp(month.days, plain) ? { url: new URL(keptAt, location.href).href, from } : undefined;
+
+  const dayOf = (t: number) => Math.min(month.days.length - 1, Math.floor(Math.max(0, t - 1e-6))), name = (i: number) => new Date(`${month.days[i].date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const minus = (v: number, d = 1) => v.toFixed(d).replace('-', '−'), many = (v: number) => v.toLocaleString('en-GB');
+  const tell = (t: number) => {
+    const i = dayOf(t), d = month.days[i]; date.textContent = `Grand Prismatic · ${name(i)}`; slider.value = String(t); slider.setAttribute('aria-valuetext', name(i));
+    reads.textContent = [`River ${minus(d.water)} °C, ${minus(d.flow)} m³/s`, `air ${minus(d.air)} °C`, `wind ${minus(d.wind, 0)} km/h`, d.snow > 0 && `snow ${minus(d.snow)} cm`, d.rain > 0 && `rain ${minus(d.rain)} mm`, d.magnitude > 0 && `earthquake ${minus(d.magnitude)}`].filter(Boolean).join(' · ');
+  };
+  tell(n('day', 31));
+
+  const studio = new Studio(canvas, {
+    day: tell, there: () => { slider.max = String(studio.last); setTimeout(() => first.classList.add('off'), 400); if (query.has('play')) studio.play(true); },
+    growing: (day, pores) => { date.textContent = `Growing · ${name(dayOf(day + 0.5))}`; facts.textContent = `${pores} pores`; },
+    counts: (points, pores, corners) => { facts.textContent = `${points} point${points === 1 ? '' : 's'} · ${many(pores)} pores${corners ? ` · ${many(corners / 3)} triangles` : ''}`; },
+    playing: (on) => { play.textContent = on ? 'Pause' : 'Grow'; play.setAttribute('aria-pressed', String(on)); },
+    stale: () => console.warn('The body that is kept was grown from another habit or other readings: run `npm run grow`. It is grown here instead.'),
+  }, { turn: n('turn', 290), rise: n('rise', -8), lean: n('lean', 0), far: n('far', 1), fill: n('fill', 0.86), fov: n('fov', 19), sharp: n('sharp', 1), expose: n('expose', 1), second: n('second', 1.1), most: n('most', 960), each: query.has('each') ? n('each', 6) : undefined, plain: query.has('plain'), off: [n('x', 0), n('y', 0), n('z', 0)] });
+  void studio.open({ grow: { days: readings(month.days), habit }, kept }, undefined, n('day', 31));
+
+  play.addEventListener('click', () => studio.play(!studio.playing)); slider.addEventListener('input', () => studio.seek(Number(slider.value)));
+  addEventListener('keydown', (e) => { if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); studio.play(!studio.playing); } });
+
+  // (as it stands on the day that is shown, 200 mm long and nowhere thinner than 0.8 mm, unless the address asks for something else)
+  const MM = n('mm', 200), LEAST = n('least', 0.8);
+  print.addEventListener('click', async () => {
+    const day = month.days[dayOf(studio.want)].date; print.disabled = true; print.textContent = 'Making'; const { file, report: r, pores } = await studio.print(MM, LEAST, `COEXISTENCE Grand Prismatic ${day}, units: mm`); print.disabled = false; print.textContent = 'STL'; download(file, `grand-prismatic-${day}-${MM}mm.stl`, 'model/stl');
+    facts.textContent = `${r.sound ? 'Closed, in one piece' : `${r.open} open edges, ${r.pieces} pieces`} · ${r.size.map((v) => v.toFixed(0)).join(' × ')} mm · ${r.volume.toFixed(1)} cm³ · ${pores.open} of ${pores.were} pores open`; Object.assign(window, { __file: { ...r, pores, bytes: file.byteLength } });
+  });
+
+  // (for whoever takes the picture that this page opens with, or measures it)
+  const show = () => { requestAnimationFrame(show); const { count, done, each } = studio.photograph; Object.assign(window, { __count: count, __done: done, __each: each, __day: studio.at, __wide: studio.width, __near: studio.fine }); }; show();
+  Object.assign(window, { __studio: studio, __look: studio.look, __lamps: LAMPS, __room: ROOM, __from: (turn: number, rise: number, lean: number, near?: number) => studio.from(turn, rise, lean, near), __set: (t: number) => studio.seek(t), __ready: true });
+</script>

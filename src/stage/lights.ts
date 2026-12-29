@@ -12,7 +12,9 @@ export function wireLights(stage: Stage, root: ParentNode = document): (mode: Mo
     document.body.dataset.light = mode;
     for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.light === mode));
   };
-  for (const b of buttons) b.addEventListener('click', () => set(b.dataset.light as Mode));
+  // (where there is no button for the room's own lamps, the one that is on is pressed again to have them back)
+  const lamps = buttons.some((b) => b.dataset.light === 'room');
+  for (const b of buttons) b.addEventListener('click', () => { const to = b.dataset.light as Mode; set(!lamps && stage.lighting === to ? 'room' : to); });
   const asked = new URLSearchParams(location.search).get('light');
   if (asked === 'black' || asked === 'xray') set(asked);
   return set;

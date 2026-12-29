@@ -10,9 +10,9 @@ action: 'A scale lifts from the one below it, and lets go what was under it.'
 inner: chambers
 innerName: seed chambers
 exoskeleton: 'Scaled, as a cone is. Its scales stand a golden angle apart, which lays them in two sets of spirals that cross, and the counts of the two sets are always neighbours in the Fibonacci numbers. Each scale lies over the ones behind it.'
-innerBody: 'Bladders of burnt orange and ochre with wine between them, yellow-green beads in the creases, and ringed blue hairs on their crowns. Dark vines run over the wall and green threads hang from the scales.'
+innerBody: 'Bladders of burnt orange and ochre with wine between them, seen where the scales gape.'
 response: 'The height of the sun over the park, worked out from the hour and the day: shut at the end of dusk, and wide open with the sun thirty degrees up. How far the scales gape is the work''s own invention.'
-encounter: 'By day, open, it lets a cloud of small swimmers go to whatever is short of spores. At night it is shut and has room: that is when it can be given to.'
+encounter: 'By day, open, it lets a cloud of small swimmers go to a neighbour. At night it is shut and has room: that is when it can be given to.'
 carries: spores
 needs: [water, charge]
 reaches: swarm

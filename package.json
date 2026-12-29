@@ -6,6 +6,9 @@
     "node": ">=22.23.4"
   },
   "scripts": {
+    "grow": "node --no-warnings scripts/grow.ts",
+    "readings": "node --no-warnings scripts/readings.ts",
+    "pairs": "node --no-warnings scripts/pairs.ts",
     "dev": "node scripts/visitor.mjs && astro dev",
     "build": "node scripts/visitor.mjs && astro build",
     "preview": "astro preview",

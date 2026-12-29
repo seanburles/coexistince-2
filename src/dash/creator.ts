@@ -1,4 +1,4 @@
-// The Creator's working (its page is pages/dashboard/creator.astro).
+// The working of the Creator as it was before the grown bodies (its page is pages/dashboard/creator-before.astro).
 //
 // One body is on the stage. It is made from a place and its weather, as a body always was,
 // with what the maker has asked laid over that (see model/design.ts). The weather it was
@@ -26,6 +26,7 @@ import { weatherOf } from '../signals/weather';
 import world from '../data/places.json';
 import { heardAs, spotName } from '../signals/spots';
 import { wireAtlas } from './atlas';
+import { grown, shown as sight } from '../shown';
 
 type Stuff = 'water' | 'food' | 'charge' | 'spores';
 type Reach = 'strand' | 'vines' | 'drop' | 'swarm';
@@ -91,7 +92,7 @@ const api = async (url: string, method = 'GET', body?: unknown) => {
 function status() {
   const el = $('status');
   const at = kept ? new Date(kept.updated).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '';
-  el.textContent = !kept ? 'Not saved' : `${dirty ? 'Changed since it was saved' : `Saved ${at}`}${kept.specimen ? ` · published as ${kept.specimen}` : ' · not published'}`;
+  el.textContent = !kept ? 'Not kept yet' : `${dirty ? 'Changed since it was kept' : `Kept ${at}`}${kept.specimen ? ` · published as ${kept.specimen}` : ' · not published'}`;
   el.classList.toggle('on', dirty || !kept);
   $<HTMLButtonElement>('publish').textContent = kept?.specimen ? 'Publish again' : 'Publish';
 }
@@ -289,11 +290,20 @@ async function bound() {
 }
 
 // --- its words, written from the body until the maker writes their own ---
-const LIFE: Record<Inner, string> = { chambers: 'pressure chambers', strands: 'capillary strands', mantle: 'a mantle', core: 'a core with vines', ferro: 'a ferrofluid', none: 'nothing' };
+const LIFE: Record<Inner, string> = { chambers: 'pressure chambers', strands: 'capillary strands', mantle: 'a mantle', core: sight.growths ? 'a core with vines' : 'a core', ferro: 'a ferrofluid', none: 'nothing' };
 const ACTS: Record<Inner, string> = { chambers: 'Its chambers press against', strands: 'Its strands carry gel from arm to arm inside', mantle: 'Its mantle sends a wave along its seam inside', core: 'Its core draws in and lets go inside', ferro: 'Its dark fluid stands up in spines inside', none: 'Nothing lives inside' };
 const STUFF: Record<Stuff, string> = { water: 'moisture', food: 'nutrients', charge: 'charge', spores: 'spores' };
 const STUFFS: Stuff[] = ['water', 'food', 'charge', 'spores'];
 const THING: Record<string, string> = { nuclei: 'nuclei', cilia: 'hairs', vines: 'vines', drape: 'threads that hang from its bone', fungus: 'fungi on its bone', suckers: 'cups on its ribs', arms: 'arms', membranes: 'thin sheets held out past its skeleton' };
+/** how it reaches for another body, in words, where the figures the work makes up for itself are not shown */
+const REACHING: Record<Reach, string> = {
+  strand: 'When it reaches for another body it puts out one strand, touches, holds for a while, and lets go.',
+  vines: 'When it reaches for another body it lets out fine filaments. They find a rib, curl round it, hold for a while, and let go.',
+  drop: 'When it reaches for another body it lets a drop of itself across on a thread. The drop closes over a part of the other, and then opens and is drawn home.',
+  swarm: 'When it reaches for another body it lets a cloud of small swimmers go. They settle on the other for a while, and come home.',
+};
+/** the things on a body that it reaches out with */
+const reaches = (e: { kind: string }) => ['cilia', 'vines', 'drape', 'arms', 'membranes'].includes(e.kind);
 /** how it would meet another, by its kind of body and how it carries itself, where the maker has not said */
 function lifeFor(): Life {
   const inner = shown?.inner ?? 'chambers', t = design.temper;
@@ -302,11 +312,11 @@ function lifeFor(): Life {
   const needs = own.has('needs') ? life.needs.filter((s) => s !== carries) : rest.slice(0, 2);
   const spare = rest.filter((s) => !needs.includes(s));
   // (the more fragile, the more of what it has no use for harms it; a robust one is harmed by nothing)
-  const harmed = own.has('harmed') ? life.harmed.filter((s) => s !== carries && !needs.includes(s)) : t.hardy < -0.3 ? spare.slice(0, t.hardy < -0.75 ? 2 : 1) : [];
-  const reaches: Reach = own.has('reaches') ? life.reaches : ({ chambers: 'drop', strands: 'strand', mantle: 'swarm', core: 'vines', ferro: 'strand', none: 'strand' } as const)[inner];
+  const harmed = own.has('harmed') ? life.harmed.filter((s) => s !== carries && !needs.includes(s)) : sight.hunting && t.hardy < -0.3 ? spare.slice(0, t.hardy < -0.75 ? 2 : 1) : [];
+  const way: Reach = own.has('reaches') ? life.reaches : ({ chambers: 'drop', strands: 'strand', mantle: 'swarm', core: 'vines', ferro: 'strand', none: 'strand' } as const)[inner];
   const first = shown?.look.elements?.find((e) => e.kind !== 'mist');
   // (what it was kept with is kept: whether it hunts, until its boldness is moved; and what it leaves of itself on another)
-  return { carries, needs, harmed, reaches, hunts: own.has('hunts') ? life.hunts : t.bold > 0.6, gives: own.has('gives') && life.gives ? life.gives : { kind: 'nuclei', on: 'shell', colour: first?.colour ?? shown?.look.tints?.[0] ?? '#f2d27a', count: 24, size: 0.03 } };
+  return { carries, needs, harmed, reaches: way, hunts: own.has('hunts') ? life.hunts : sight.hunting && t.bold > 0.6, gives: own.has('gives') && life.gives ? life.gives : { kind: 'nuclei', on: 'shell', colour: first?.colour ?? shown?.look.tints?.[0] ?? '#f2d27a', count: 24, size: 0.03 } };
 }
 /** which of the readings the Exhibition already knows stands for it there */
 function readingFor(): string {
@@ -317,7 +327,9 @@ function readingFor(): string {
 }
 function write(every = false) {
   if (!shown) return;
-  const s = shown, at = placeOf(design.place), mass = design.mass, reach = design.reach, m = mass ? measure(mass.measure) : null, r = reach ? measure(reach.measure) : null;
+  const s = shown, at = placeOf(design.place), mass = design.mass, reach = design.reach, m = mass ? measure(mass.measure) : null;
+  // (what grows on it is not spoken of while it is hidden: see src/shown.ts. Nor is a reading for its tendrils, where it has none to be seen)
+  const has = (s.look.elements ?? []).filter(grown), r = reach && (sight.growths || has.some(reaches)) ? measure(reach.measure) : null;
   // (a reading and where it is read, as one phrase: 'the tide at Bay of Fundy')
   const heardOf = (b: Bind, me: Measure) => (me.world ? `${me.the} anywhere on Earth` : heardAs(me.the, me.id, b.place));
   const bone = s.look.bone && s.look.bone !== 'raw' ? `finished as ${FINISHES[s.look.bone].label.toLowerCase()}` : 'plain, as it grew';
@@ -327,8 +339,8 @@ function write(every = false) {
   const hue = hue1 && hue2 && hue2 !== hue1 ? `${hue1} and ${hue2}` : hue1;
   // (its arms are named for the kind they are: tendrils, tentacles with cups, clubs)
   const armed = (e: { arm?: ArmKind }) => (e.arm === 'tentacle' ? 'tentacles with cups along them' : e.arm === 'tendril' ? 'long lit tendrils' : 'clubbed arms');
-  const things = [...new Set((s.look.elements ?? []).filter((e) => e.kind !== 'mist').map((e) => (e.kind === 'arms' ? armed(e) : THING[e.kind])))];
-  const tendrils = [...new Set((s.look.elements ?? []).filter((e) => e.kind === 'cilia' || e.kind === 'vines' || e.kind === 'drape' || e.kind === 'arms' || e.kind === 'membranes').map((e) => (e.kind === 'arms' ? ARMS[e.arm ?? 'club'].name.toLowerCase() : e.kind === 'cilia' ? 'hairs' : e.kind === 'vines' ? 'vines' : e.kind === 'membranes' ? 'sheets' : 'threads')))];
+  const things = [...new Set(has.filter((e) => e.kind !== 'mist').map((e) => (e.kind === 'arms' ? armed(e) : THING[e.kind])))];
+  const tendrils = [...new Set(has.filter(reaches).map((e) => (e.kind === 'arms' ? ARMS[e.arm ?? 'club'].name.toLowerCase() : e.kind === 'cilia' ? 'hairs' : e.kind === 'vines' ? 'vines' : e.kind === 'membranes' ? 'sheets' : 'threads')))];
   const says = made?.says ?? '';
   const W: Words = {
     signal: m ? cap(m.world ? m.the : heardOf(mass!, m)) : r ? cap(r.world ? r.the : heardOf(reach!, r)) : `The weather of ${at.name}`,
@@ -341,8 +353,8 @@ function write(every = false) {
     innerBody: `${cap(LIFE[s.inner])}${hue ? `, ${hue}` : ''}.${things.length ? ` It carries ${list(things)}.` : ''}`,
     response: `${m?.event ? 'Every earthquake of magnitude 2.5 or more, anywhere on Earth, is a shock to it: its soft body starts out through its skeleton and falls back, harder the greater the earthquake.'
       : m ? `Its body answers to ${heardOf(mass!, m)}. Where that usually stands, it is at rest. Above it, ${s.inner === 'chambers' ? 'its chambers stand out through the pores of its skeleton' : 'its soft body swells out through its skeleton'}; below it, it draws back inside.`
-      : `It grows by the weather of ${at.name} as it stands this hour.`}${r && !r.event ? ` Its ${list(tendrils) || 'tendrils'} answer to ${heardOf(reach!, r)}: out above the usual level, back to stubs below it.` : r?.event && !m?.event ? ' Every earthquake of magnitude 2.5 or more is a shock to it.' : ''}${m || r ? ' The readings are real. How far it moves by them is the work’s own rule, not a measurement.' : ''}`,
-    encounter: `It carries ${STUFF[life.carries]}${life.needs.length ? ` and is short of ${list(life.needs.map((n) => STUFF[n]))}` : ''}.${life.hunts ? ' It hunts: it paces about another body and takes what that carries without being offered it.' : design.temper.bold < -0.4 ? ' It is shy: it keeps to itself, and gives only to a body that is short of what it carries.' : ' It gives what it carries to a body that is short of it, and takes what it is short of in return.'}${life.harmed.length ? ` ${cap(list(life.harmed.map((n) => STUFF[n])))} ${life.harmed.length === 1 && life.harmed[0] !== 'spores' && life.harmed[0] !== 'food' ? 'harms' : 'harm'} it.` : design.temper.hardy > 0.4 ? ' Nothing another body carries harms it.' : ''}`,
+      : `It ${sight.growths ? 'grows by' : 'answers to'} the weather of ${at.name} as it stands this hour.`}${r && !r.event ? ` Its ${list(tendrils) || 'tendrils'} answer to ${heardOf(reach!, r)}: out above the usual level, back to stubs below it.` : r?.event && !m?.event ? ' Every earthquake of magnitude 2.5 or more is a shock to it.' : ''}${m || r ? ' The readings are real. How far it moves by them is the work’s own rule, not a measurement.' : ''}`,
+    encounter: !sight.simulated ? REACHING[life.reaches] : `It carries ${STUFF[life.carries]}${life.needs.length ? ` and is short of ${list(life.needs.map((n) => STUFF[n]))}` : ''}.${life.hunts ? ' It hunts: it paces about another body and takes what that carries without being offered it.' : design.temper.bold < -0.4 ? ' It is shy: it keeps to itself, and gives only to a body that is short of what it carries.' : ' It gives what it carries to a body that is short of it, and takes what it is short of in return.'}${life.harmed.length ? ` ${cap(list(life.harmed.map((n) => STUFF[n])))} ${life.harmed.length === 1 && life.harmed[0] !== 'spores' && life.harmed[0] !== 'food' ? 'harms' : 'harm'} it.` : design.temper.hardy > 0.4 ? ' Nothing another body carries harms it.' : ''}`,
   };
   for (const k of Object.keys(W) as WordKey[]) if (every || !own.has(`word:${k}`)) words[k] = W[k];
   if (every) for (const k of Object.keys(W)) own.delete(`word:${k}`);
@@ -440,7 +452,7 @@ for (const layer of LAYERS) {
       input.addEventListener('change', () => remake());
       back.addEventListener('click', () => { design.boneHue = null; remake(); });
     }
-    if (a.id === 'hue') inside.append(el('p', 'hint', 'To set its hue outright, whatever any reading says, use Inner animal, Its colour.'));
+    if (a.id === 'hue') inside.append(el('p', 'hint', 'To set its hue outright, whatever any reading says, use Inner body, Its colour.'));
     inside.append(back, free);
     box.append(sum, inside);
     sec.append(box);
@@ -514,9 +526,9 @@ for (const kind of GROWTHS) {
 let readSig = '';
 function paintLayers() {
   const at = placeOf(design.place), frozen = !!design.frozen, W = weather ?? usual(at);
-  $('layersfrozen').hidden = !frozen; $('layers').hidden = frozen; $('growthgroup').hidden = frozen;
+  $('layersfrozen').hidden = !frozen; $('layers').hidden = frozen; $('growthgroup').hidden = frozen || !sight.growths;
   const bone = shown?.look.bone;
-  $('layersays').textContent = !shown || frozen ? '' : `The year and the ground of ${at.name} decide what kind of animal this is: a body of ${LIFE[shown.inner]}${made?.says ? `, ${made.says.split(/[:,]/)[0]}` : ''}${bone && bone !== 'raw' ? `, its skeleton ${FINISHES[bone].label.toLowerCase()}` : ''}. The Why tab gives the figure behind each of those.`;
+  $('layersays').textContent = !shown || frozen ? '' : `The year and the ground of ${at.name} decide what kind of body this is: one of ${LIFE[shown.inner]}${made?.says ? `, ${made.says.split(/[:,]/)[0]}` : ''}${bone && bone !== 'raw' ? `, its skeleton ${FINISHES[bone].label.toLowerCase()}` : ''}. The Why tab gives the figure behind each of those.`;
   // what can be read at its place: named in every row's list, and listed whole under Place
   const sig = `${at.id}|${readAt}|${weather ? 1 : 0}`;
   if (sig !== readSig) {
@@ -533,7 +545,7 @@ function paintLayers() {
     })]));
   }
   $('nolive').hidden = frozen || !!weather;
-  $('nolive').textContent = `The weather of ${at.name} could not be read just now. This body is made from its year alone, and its year’s usual figures stand in for every reading, so its layers cannot follow the day. Read its weather again below, or choose another place.`;
+  $('nolive').textContent = `The weather of ${at.name} could not be read just now. This body is made from its year alone, and its year’s usual figures stand in for every reading, so its layers cannot follow the day. Choose another place, or read its weather again (under Advanced, Weather).`;
   for (const r of rows) {
     const a = r.attr, d = made?.drives.find((x) => x.attr === a.id), now = moves(a.id), src = source(now.from), level = src ? src.level(at, W) : null;
     const pos = standsAt(level, now.much), by = byHand(a), deaf = frozen ? undefined : d?.deaf, handed = Math.abs(by) >= 0.03, stood = movedTo(pos, by);
@@ -645,7 +657,7 @@ function paintWings() {
 // --- the controls show what is asked ---
 function paint() {
   const at = placeOf(design.place), frozen = !!design.frozen;
-  $('placename').textContent = at.name;
+  $('born').textContent = shown ? `${at.kind}. A body of ${LIFE[shown.inner]}${made?.says ? `, ${made.says.split(/[:,]/)[0]}` : ''}.` : `${at.kind}.`;
   $('where').textContent = `${at.name} · ${at.region} · ${at.kind}`;
   $('turn').textContent = String(design.turn);
   for (const b of all('[data-place]')) b.setAttribute('aria-pressed', String(b.dataset.place === at.id));
@@ -732,7 +744,7 @@ function paint() {
     el.textContent = says; el.hidden = !says;
     slide.classList.toggle('deaf', deaf);
   }
-  two(document.querySelector<HTMLInputElement>('[data-temper="bold"]')!, design.temper.bold, document.querySelector('[data-out="temper-bold"]')!, 'even', 'shy', 'aggressive');
+  two(document.querySelector<HTMLInputElement>('[data-temper="bold"]')!, design.temper.bold, document.querySelector('[data-out="temper-bold"]')!, 'even', 'shy', sight.hunting ? 'aggressive' : 'bold');
   two(document.querySelector<HTMLInputElement>('[data-temper="hardy"]')!, design.temper.hardy, document.querySelector('[data-out="temper-hardy"]')!, 'even', 'fragile', 'robust');
   $<HTMLSelectElement>('bone').value = design.bone ?? '';
   for (const b of all('[data-inner]')) b.setAttribute('aria-pressed', String((design.inner ?? '') === b.dataset.inner));
@@ -749,7 +761,7 @@ function paint() {
   $('palettesays').textContent = !shown || shown.inner === 'ferro' || shown.inner === 'none' ? (shown?.inner === 'ferro' ? 'A ferrofluid is black, whichever is asked.' : '')
     : wears ? `${wears.name}. ${wears.says} ${wears.hand ? 'Named by hand.' : `Thrown for by ${at.name}: of the bodies made there, ${list(wears.odds.map((o) => `${o.name.toLowerCase()} ${(o.share * 100).toFixed(0)}%`))}.`}`
     : `${shown.look.soft ? `Soft: light colours, as things that live in water have, on the side of the wheel the air of ${at.name} puts it` : 'Deep: the saturated colours the first bodies had'}${design.palette ? ', by hand' : frozen ? '' : ': what its number gives'}.`;
-  $('tempersays').textContent = `${life.hunts ? 'It hunts: it paces about another body and takes what that carries, unasked.' : design.temper.bold < -0.4 ? 'Shy: it keeps to itself, and does not hunt.' : 'It gives and takes by need.'} ${design.temper.hardy < -0.75 ? 'Very fragile: two of the things others carry harm it.' : design.temper.hardy < -0.3 ? 'Fragile: one of the things others carry harms it.' : design.temper.hardy > 0.4 ? 'Robust: nothing harms it.' : ''}`;
+  $('tempersays').textContent = !sight.hunting ? (design.temper.bold < -0.4 ? 'Shy: it keeps to itself.' : design.temper.bold > 0.4 ? 'Bold: it comes forward.' : '') : `${life.hunts ? 'It hunts: it paces about another body and takes what that carries, unasked.' : design.temper.bold < -0.4 ? 'Shy: it keeps to itself, and does not hunt.' : 'It gives and takes by need.'} ${design.temper.hardy < -0.75 ? 'Very fragile: two of the things others carry harm it.' : design.temper.hardy < -0.3 ? 'Fragile: one of the things others carry harms it.' : design.temper.hardy > 0.4 ? 'Robust: nothing harms it.' : ''}`;
   $<HTMLSelectElement>('carries').value = life.carries;
   $<HTMLSelectElement>('reaches').value = life.reaches;
   for (const b of all('#needs [data-stuff]')) { b.setAttribute('aria-pressed', String(life.needs.includes(b.dataset.stuff as Stuff))); (b as HTMLButtonElement).disabled = b.dataset.stuff === life.carries; }
@@ -758,24 +770,27 @@ function paint() {
   $('frozen').hidden = !frozen;
   for (const el of all<HTMLInputElement | HTMLButtonElement | HTMLSelectElement>('[data-design]')) el.disabled = frozen || el.dataset.only === 'true';
   $('madefrom').textContent = frozen ? 'This body was made before the dashboard kept the weather a body is made from.'
-    : weather ? `Made from the weather of ${at.name} as it was read ${readAt ? clock(readAt) : 'just now'}. It stays this body however the weather changes, until you read it again.`
+    : weather ? `Made from the weather of ${at.name}, read ${readAt ? clock(readAt) : 'just now'}.`
     : `The weather of ${at.name} could not be had, so this body is made from its year alone.`;
   const g = heard.get(at.id)?.s?.samples;
   const row = (name: string, text: string) => { const d = document.createElement('div'), t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = name; v.textContent = text; d.append(t, v); return d; };
   $('hour').replaceChildren(...(g ? [row('Now', g.temperature?.text ?? '—'), row('Wind', g.wind?.text ?? '—'), row('Rain, 30 days', g.rainMonth?.text ?? '—'), row('Humidity', g.humidity?.text ?? '—'), row('Soil', g.soil?.text ?? '—'), ...(g.seaLevel ? [row('Sea', g.seaLevel.text)] : g.river ? [row('River', g.river.text)] : [row('Moon', `${((g.moon?.value ?? 0) * 100).toFixed(0)}% lit`)])] : []));
   // why it is as it is
   $('kind').textContent = shown ? `${at.kind}. A body of ${LIFE[shown.inner]}.` : '';
-  $('reasons').replaceChildren(...(made?.reasons ?? []).map((r) => {
+  // (what a reason says of the things that grow on it is left out while those are hidden, and so is a reason that says nothing else)
+  $('reasons').replaceChildren(...(made?.reasons ?? []).filter((r) => sight.growths || r.growth !== true).map((r) => {
     const li = document.createElement('li'), head = document.createElement('p'), span = document.createElement('span'), fig = document.createElement('span'), gives = document.createElement('p');
     head.className = 'meta quiet';
     span.className = r.span === 'Its year' ? '' : r.span === 'By chance' ? 'span chance' : r.span === 'By hand' ? 'span hand' : 'span'; span.textContent = r.span;
     head.append(span, ` · ${r.measure}`);
     fig.className = 'fig'; fig.textContent = r.figure; head.append(fig);
-    gives.className = 'gives'; gives.textContent = r.gives;
+    gives.className = 'gives'; gives.textContent = typeof r.growth === 'string' && sight.growths ? `${r.gives} ${r.growth}` : r.gives;
     li.append(head, gives);
     return li;
   }));
   if (frozen) $('reasons').replaceChildren(Object.assign(document.createElement('li'), { className: 'gives', textContent: 'This body was made before the dashboard, and how it was decided was not kept with it.' }));
+  // (a reading is offered for what reaches out of it where it has something that does)
+  document.querySelector<HTMLElement>('[data-bind="reach"]')!.hidden = !sight.growths && !design.reach && !(shown?.look.elements ?? []).some((e) => reaches(e) && grown(e));
   paintLayers();
   paintWings();
   status();
@@ -844,8 +859,8 @@ function printCheck() {
       lines.push(li(`Its ${one ? 'sheet is' : `${print.solid.sheets} sheets are`} about ${thick.toFixed(1)} mm thick at this size, and so are the curled ends of ${one ? 'its' : 'their'} ribs${thick < 0.6 ? ': thin for most printers. Print it larger' : ''}`, thick < 0.6 ? 'bad' : 'plain'));
       if (pores + shut > 0) lines.push(li(pores === 0 ? `${one ? 'Its' : 'Their'} pores ${why}, and are left closed`
         : `${shut === 0 ? (pores === 1 ? `${one ? 'Its' : 'Their'} one pore` : `All ${pores} of ${one ? 'its' : 'their'} pores`) : `${pores === 1 ? 'One' : pores} of ${one ? 'its' : 'their'} ${pores + shut} pores`} ${pores === 1 ? `is cut through, ${wide} mm wide` : `are cut through, the narrowest ${wide} mm wide`}${shut === 0 ? '' : `. The rest ${why}, and are left closed`}`, 'plain'));
-      // (a sheet that leaves through the wall is held, in the animal, by what is soft: in the file it is tied to the bone, by parts the animal does not have)
-      if (tied > 0) lines.push(li(`${one ? 'It leaves' : tied === print.solid.sheets ? (tied === 2 ? 'Both leave' : `All ${tied} leave`) : tied === 1 ? 'One of them leaves' : `${tied} of them leave`} through the wall, where the soft body holds ${tied === 1 ? 'it' : 'them'} and no bone does. In the file ${tied === 1 ? 'it is' : 'each is'} tied to the bone beside it by ${bars === 1 ? 'a short bar' : tied === 1 ? `${bars} short bars` : `short bars, ${bars} in all,`} that the animal does not have`, 'plain'));
+      // (a sheet that leaves through the wall is held, in the animal, by what is soft: in the file it is tied to the bone, by parts the living body does not have)
+      if (tied > 0) lines.push(li(`${one ? 'It leaves' : tied === print.solid.sheets ? (tied === 2 ? 'Both leave' : `All ${tied} leave`) : tied === 1 ? 'One of them leaves' : `${tied} of them leave`} through the wall, where the soft body holds ${tied === 1 ? 'it' : 'them'} and no bone does. In the file ${tied === 1 ? 'it is' : 'each is'} tied to the bone beside it by ${bars === 1 ? 'a short bar' : tied === 1 ? `${bars} short bars` : `short bars, ${bars} in all,`} that the living body does not have`, 'plain'));
       if (loose > 0) lines.push(li(`${loose === 1 ? 'One more sheet' : `${loose} more sheets`} could not be joined to the bone, and ${loose === 1 ? 'is' : 'are'} not in the file`, 'plain'));
     } else if (both) lines.push(li(`${count === 1 ? 'Its sheet leaves through the wall, and could not be joined to the bone: it is' : 'Its sheets leave through the wall, and could not be joined to the bone: they are'} not in the file`, 'plain'));
     if (r.crowded > 0) lines.push(li(`In ${r.crowded} places two walls meet along an edge. Slicers usually mend these themselves; if yours complains, use its repair`, 'plain'));
@@ -1032,7 +1047,14 @@ pause.addEventListener('click', () => {
 $('home').addEventListener('click', () => stage?.home());
 { let was: string | null = null; stage?.each(() => { const now = body?.growth ?? null; if (now !== was) { was = now; $('growth').textContent = now ?? ''; } }); }
 
-// tabs: one pane at a time, and the one last worked in is come back to
+// Advanced: shut until it is opened, and shut again on every visit. (Open, it takes the place of the first two steps)
+const advance = (on: boolean) => {
+  $('advanced').hidden = !on;
+  $('panel').classList.toggle('open', on);
+  $('advance').setAttribute('aria-expanded', String(on));
+};
+$('advance').addEventListener('click', () => advance($('advance').getAttribute('aria-expanded') !== 'true'));
+// its tabs: one pane at a time, and the one last worked in is come back to
 const tab = (id: string) => {
   for (const b of all('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === id));
   for (const p of all('.pane')) p.hidden = p.id !== `p-${id}`;
@@ -1058,7 +1080,7 @@ async function save(): Promise<boolean> {
   if (!shown || saving) return false;
   const name = $<HTMLInputElement>('name').value.trim();
   if (!name) { tell('Give it a name first.', true); $('name').focus(); return false; }
-  if (body?.sprouting) { tell('Wait until it is grown: its picture is taken as it is saved.', true); return false; }
+  if (body?.sprouting) { tell('Wait until it is grown: its picture is taken as it is kept.', true); return false; }
   saving = true;
   try {
     const view = stage ? (stage.camera.position.clone().sub(stage.controls.target).normalize().toArray() as [number, number, number]) : undefined;
@@ -1077,13 +1099,13 @@ async function save(): Promise<boolean> {
     saving = false;
   }
 }
-$('save').addEventListener('click', async () => { if (await save()) tell('Saved.'); });
+$('save').addEventListener('click', async () => { if (await save()) tell('Kept. It is in the dashboard, and not on the site until you publish it.'); });
 {
   const b = $<HTMLButtonElement>('publish');
   let sure = 0;
   b.addEventListener('click', async () => {
     // (a skeleton that could not be printed is not published: every specimen is one piece)
-    if (printable === false) { tell('Its skeleton is not one closed piece, so it could not be printed. Throw again or move a weight, then publish.', true); tab('skeleton'); return; }
+    if (printable === false) { tell('Its skeleton is not one closed piece, so it could not be printed. Try another, or change this one here, then publish.', true); advance(true); tab('skeleton'); return; }
     // (asked twice: it goes onto the public site)
     if (!sure) { b.textContent = 'Publish to the site?'; sure = window.setTimeout(() => { sure = 0; status(); }, 5000); return; }
     clearTimeout(sure); sure = 0;

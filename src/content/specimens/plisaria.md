@@ -10,7 +10,7 @@ action: 'A fold opens at its valley, and a bead runs down it.'
 inner: chambers
 innerName: melt chambers
 exoskeleton: 'Pleated, as a fan is: a fat tube wound a little over once round, its wall folded into thirty-seven ridges that are deepest on its outer side, where a slit of light shows down each valley. Its inner side is open, with a lip that runs up over every fold and down into every valley.'
-innerBody: 'Bladders of blue-violet and orchid with dark teal between, lying along the open inner side. Pink beads lie in the creases, yellow hairs on the crowns; blue caps and pale cups stand on the folds.'
+innerBody: 'Bladders of blue-violet and orchid with dark teal between, lying along the open inner side.'
 response: 'The temperature in the park this hour. At five below what it holds is locked in its folds; by twenty-five it runs freely. The thaw is the work''s own invention.'
 encounter: 'Thawed, it lets a drop of itself out along a fold. Frozen, it holds what it has and will take more.'
 carries: water

@@ -10,9 +10,9 @@ action: 'The two lids part by a hair along the belt, and close.'
 inner: chambers
 innerName: light chambers
 exoskeleton: 'A pillbox, as a diatom is: two lids and a belt between them. Each lid is a lace of 144 cells laid a golden angle apart, as the seeds of a sunflower are, with thirteen ribs sweeping out from a ring at its middle and twenty-one spines round its shoulder. The second lid is the first turned a golden angle, so the two never line up.'
-innerBody: 'A flat cake of bladders between the lids, magenta and coral with violet between. Peach beads lie in the creases, ringed green hairs stand out at the belt, and violet caps and pale cups stand on the lids.'
+innerBody: 'A flat cake of bladders between the lids, magenta and coral with violet between.'
 response: 'The length of the day at the park, from sunrise to sunset. In the short days of winter it makes little and keeps it; in the long days it makes more than it can hold. How much it makes is the work''s own invention.'
-encounter: 'In long days it puts out an arm of gel to whatever is short of nutrients. In short days it has room, and is given to.'
+encounter: 'In long days it puts out an arm of gel to a neighbour. In short days it has room, and is given to.'
 carries: food
 needs: [water, spores]
 reaches: strand

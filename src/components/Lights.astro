@@ -2,8 +2,9 @@
 // The light switch: the room's own lamps, a black light, or the X-ray; and, for the X-ray,
 // the key to what is seen moving. `from` says what each of the four is read from on this page.
 import { STUFF, STUFFS, type Stuff } from '../body/flow';
-interface Props { from?: Partial<Record<Stuff, string>> }
-const { from = {} } = Astro.props;
+import { shown } from '../shown';
+interface Props { from?: Partial<Record<Stuff, string>>; /** the key to what is seen moving. Its amounts are the work's own, so it is out of sight unless they are shown (see src/shown.ts) */ legend?: boolean }
+const { from = {}, legend = shown.simulated } = Astro.props;
 ---
 
 <div class="seg lights" role="group" aria-label="The light it is seen by">
@@ -11,7 +12,7 @@ const { from = {} } = Astro.props;
   <button data-light="black" aria-pressed="false" title="Black light: bone answers in violet, and what is marked on a body glows">Black light</button>
   <button data-light="xray" aria-pressed="false" title="X-ray: nothing is solid, and what moves inside can be seen">X-ray</button>
 </div>
-<ul class="legend" aria-label="What is moving, under the X-ray">
+{legend && <ul class="legend" aria-label="What is moving, under the X-ray">
   {STUFFS.map((s) => (
     <li data-stuff={s}>
       <i style={`background:${STUFF[s].colour}`}></i>
@@ -20,7 +21,7 @@ const { from = {} } = Astro.props;
     </li>
   ))}
   <li class="note">What moves inside · simulated by the work</li>
-</ul>
+</ul>}
 
 <style>
   .legend { display: none; list-style: none; margin: 0; padding: 0.75rem 0.9rem; position: absolute; left: var(--side); bottom: 5.6rem; z-index: 4; width: 17rem; gap: 0.45rem; font: 0.72rem/1.4 var(--mono); letter-spacing: 0.02em; color: var(--paper); background: #070d16cc; border: 1px solid #5cc8ff33; border-radius: 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }

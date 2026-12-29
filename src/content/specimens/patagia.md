@@ -11,9 +11,9 @@ inner: "mantle"
 view: [0.9302, 0.1202, 0.3468]
 innerName: "mantle"
 exoskeleton: "A medusa: a slender body with wide windows, and four frames standing from it as the bones of a hand do. From the ends of the fingers of each frame a wide clear sheet of its own tissue is held out: pleated as a fan is, beaded in rows along its free edge, and drawn out at each rib into a curled thread. Its bone is finished as blown glass. It was made from Jellyfish Lake, Eil Malk, Palau."
-innerBody: "A mantle, gold. It carries hairs, nuclei, long lit tendrils and thin sheets held out past its skeleton."
-response: "Its body answers to the tide at Jellyfish Lake. Where that usually stands, it is at rest. Above it, its soft body swells out through its skeleton; below it, it draws back inside. Its hairs, tendrils and sheets answer to the swell at Jellyfish Lake: further out above the usual level, drawn in below it, though its sheets never by more than a quarter. The readings are real. How far it moves by them is the work’s own rule, not a measurement."
-encounter: "It carries charge and is short of moisture and nutrients. It gives what it carries to a body that is short of it, and takes what it is short of in return."
+innerBody: "A mantle, gold, with long lit tendrils and thin sheets of its own tissue held out past its skeleton."
+response: "Its body answers to the tide at Jellyfish Lake. Where that usually stands, it is at rest. Above it, its soft body swells out through its skeleton; below it, it draws back inside. Its tendrils and sheets answer to the swell at Jellyfish Lake: further out above the usual level, drawn in below it, though its sheets never by more than a quarter. The readings are real. How far it moves by them is the work’s own rule, not a measurement."
+encounter: "When it reaches for another body it lets a cloud of small swimmers go. They settle on the other for a while, and come home."
 carries: "charge"
 needs: ["water", "food"]
 harmed: []

@@ -1,0 +1,447 @@
+---
+// The Exhibition as it was from 28 to 29 December 2026, kept whole: two of the specimens in a dark, liquid room, and now and then a
+// meeting. The bodies that grow day by day took its place at /exhibition. Nothing links here.
+//
+// The bodies come first. There are five controls and no more, as Mot's brief of 28 December 2026 asks: a meeting now,
+// the conditions they live under, the black light, the X-ray, and museum mode, which leaves only the room. The page
+// this one took the place of, with its list of pairs, its replays, its readouts and its hunt, is kept at /lab/exhibition.
+import Site from '../../layouts/Site.astro';
+import { boundOf, homeOf, readingsOf } from '../../model/answers';
+import { listed } from '../../model/listed';
+
+const all = (await listed()).filter((e) => e.data.inner !== 'none');
+const cast = all.map((e) => ({
+  id: e.id, name: e.data.name, reading: e.data.reading, inner: e.data.inner,
+  recipe: e.data.recipe, look: e.data.look, carries: e.data.carries, needs: e.data.needs, gives: e.data.gives ?? null,
+  harmed: e.data.harmed, reaches: e.data.reaches,
+  // (a second form of its kind, which a few of the bodies grown here have: see `Rare` in model/individual.ts)
+  rare: e.data.rare ? { share: e.data.rare.share, when: e.data.rare.when, over: e.data.rare.over, more: e.data.rare.more, recipe: e.data.rare.recipe, look: e.data.rare.look } : null,
+  home: homeOf(e), binds: boundOf(e).length > 0 ? { mass: e.data.design!.mass ?? null, reach: e.data.design!.reach ?? null } : null,
+}));
+---
+
+<Site title="Exhibition" description="Two organisms in a dark, liquid room, a different two each visit. Whether they attract, hesitate or repel depends on what each is, and on the real rain, tide, air and moon of the hour." bare quiet>
+  <main class="stage" id="room">
+    <h1 class="sr">Exhibition</h1>
+    <img class="still" hidden data-src="/stills/exhibition.jpg" alt="Orilia, a folded ivory lattice with chambers of coral and amber, beside Maévia, a three-armed lattice with strands of pale gel round a violet core." />
+    <canvas aria-label="Two bodies in the room. Drag to look around, scroll to come closer, select a body to open its profile."></canvas>
+
+    <div class="loading" id="loading" role="status">
+      <h2 id="load-names">Two bodies</h2>
+      <span class="rail" aria-hidden="true"><i id="load-bar"></i></span>
+      <p class="sr">Growing.</p>
+    </div>
+
+    {/* what is read for each body, beside it, for whoever asks */}
+    <div class="tags">
+      <svg class="leaders" aria-hidden="true"><line id="lead-0"></line><line id="lead-1"></line></svg>
+      {all.map((e) => {
+        const reads = readingsOf(e);
+        return (
+          <div class="tag" id={`tag-${e.id}`} hidden>
+            <a class="meta" href={`/specimens/${e.id}`}>{e.data.name}</a>
+            {reads.map(({ r, own }) => (
+              <p data-reading={r} data-own={own}><span data-r="name"></span> <b data-r="value">—</b>{r === 'tide' && <Fragment> · <span data-r="note"></span></Fragment>}</p>
+            ))}
+            <p class="when" data-reading={reads[0].r} data-own={reads[0].own}><span data-r="place"></span><br /><a data-r="link" href="#" rel="noopener"></a><br /><span data-r="stamp"></span></p>
+          </div>
+        );
+      })}
+    </div>
+
+    <section class="caption" aria-live="polite">
+      <p class="meta" id="names"></p>
+      <h2 id="phase">Growing</h2>
+      <p id="line"></p>
+      <p class="meta quiet hour">
+        <span data-reading="gust"><span data-r="name">Gusts</span> <b data-r="value">—</b></span> · <span data-reading="moon"><span data-r="name">Moon</span> <b data-r="value">—</b></span><br /><span id="read">Not read yet</span>
+      </p>
+    </section>
+
+    <div class="controls seg" role="group" aria-label="The room">
+      <button id="meet" aria-disabled="true">Meet now</button>
+      <button id="conditions" aria-pressed="false" title="The real readings they live by">Conditions</button>
+      <button data-light="black" aria-pressed="false" title="Black light: what is marked on a body glows">Black light</button>
+      <button data-light="xray" aria-pressed="false" title="X-ray: nothing is solid, and what is inside can be seen">X-ray</button>
+      <button id="museum" title="Only the bodies. Escape brings the rest back">Museum mode</button>
+    </div>
+    {/* (not one of the five: it is there for whoever comes to it by the keyboard. The space bar does the same) */}
+    <button class="pause" id="pause" aria-pressed="false">Pause the room</button>
+    <button class="leave" id="leave" hidden>Leave museum mode</button>
+
+    <script is:inline type="application/json" id="cast" set:html={JSON.stringify(cast).replace(/</g, '\\u003c')} />
+  </main>
+</Site>
+
+<style>
+  :global(:root) { --bar: 82px; }
+  #room { height: 100dvh; min-height: 560px; }
+
+  .controls { position: absolute; right: var(--side); bottom: 1.6rem; z-index: 5; }
+  .controls button[aria-disabled='true'] { opacity: 0.42; cursor: default; background: none; }
+  .pause, .leave { position: absolute; right: var(--side); z-index: 6; height: 44px; padding: 0 1.1rem; font-size: 0.86rem; color: var(--paper); background: #101114ce; border: 1px solid #ffffff29; border-radius: 40px; }
+  .pause { bottom: 5.6rem; }
+  .pause:not(:focus-visible) { opacity: 0; pointer-events: none; }
+  .leave { top: 1.6rem; transition: opacity 0.6s; }
+  :global(body.idle) .leave:not(:focus-visible) { opacity: 0; }
+  :global(body.idle) #room canvas { cursor: none !important; }
+
+  /* while the two are being grown: their names, and how far along */
+  .loading { position: absolute; inset: 0; z-index: 7; display: grid; place-content: center; justify-items: center; gap: 1.5rem; padding: 0 var(--side); text-align: center; background: radial-gradient(#1d1d20, #0b0c0f 78%); transition: opacity 0.9s, visibility 0.9s; }
+  #room.grown .loading, #room.failed .loading { opacity: 0; visibility: hidden; }
+  .loading h2 { font-size: clamp(2.2rem, 4.4vw, 4.6rem); }
+  .loading .rail { width: min(14rem, 50vw); height: 1px; background: var(--edge); overflow: hidden; }
+  .loading .rail i { display: block; height: 100%; width: 5%; background: var(--peach); transition: width 1.4s cubic-bezier(0.2, 0.7, 0.2, 1); animation: breathe 1.8s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: 0.45; } }
+  #room.failed .still { opacity: 1; }
+
+  .caption { position: absolute; left: var(--side); bottom: 1.7rem; max-width: min(24rem, 34vw); display: grid; gap: 0.45rem; pointer-events: none; z-index: 4; transition: opacity 0.6s; }
+  .caption h2 { font-size: clamp(1.7rem, 2.3vw, 2.5rem); }
+  .caption p:not(.meta) { color: var(--soft); min-height: 1.55em; }
+  .caption .meta :global(a) { pointer-events: auto; }
+  .caption .hour { display: none; }
+  .caption .hour b { font-weight: 400; color: var(--soft); }
+  #room[data-conditions] .hour { display: block; }
+
+  .tags { display: contents; }
+  .leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+  .leaders line { stroke: var(--soft); stroke-width: 1; opacity: 0; transition: opacity 0.4s; }
+  .tag { position: absolute; left: 0; top: 0; z-index: 4; width: 17.6rem; padding: 0.7rem 0.85rem; font: 0.76rem/1.55 var(--mono); letter-spacing: 0.02em; color: var(--paper); background: #0d0e10b8; border-radius: 9px; opacity: 0; visibility: hidden; transition: opacity 0.4s; }
+  .tag[hidden] { display: none; }
+  .tag b { font-weight: 400; color: var(--peach); }
+  .tag .when { color: var(--dim); }
+  .tag .when a { border-bottom: 1px solid var(--edge); }
+  #room[data-conditions] .tag:not([hidden]), #room[data-conditions] .leaders line { opacity: 1; visibility: visible; }
+
+  :global(body.museum .bar), :global(body.museum) .controls, :global(body.museum) .caption, :global(body.museum) .tags, :global(body.museum) .pause { display: none; }
+  :global(body.still astro-dev-toolbar), :global(body.still .bar), :global(body.still) .controls, :global(body.still) .caption, :global(body.still) .tags, :global(body.still) .loading { display: none; }
+
+  @media (max-width: 1080px) {
+    /* the words stand over the controls, and not beside them */
+    .caption { max-width: none; right: var(--side); bottom: 6rem; }
+  }
+  @media (max-width: 880px) {
+    .controls { left: var(--side); flex-wrap: wrap; justify-content: center; border-radius: 26px; }
+    .controls button { height: 44px; flex: 1 1 auto; }
+    .pause { bottom: 13.6rem; }
+    /* on a narrow screen the labels do not follow: they stand in a row under the bar */
+    .leaders { display: none; }
+    .tags { display: flex; gap: 0.4rem; position: absolute; left: var(--side); right: var(--side); top: var(--bar); z-index: 4; pointer-events: none; }
+    .tag { position: static; width: auto; flex: 1 1 0; min-width: 0; padding: 0.55rem 0.7rem; font-size: 0.72rem; pointer-events: auto; }
+  }
+  /* (where the five are in two rows) */
+  @media (max-width: 580px) { .caption { bottom: 8.9rem; } }
+</style>
+
+<script>
+  import * as THREE from 'three';
+  import { createStage, growBody, type Body, type Element, type Inner, type Levels, type Look } from '../../stage/stage';
+  import { anyone, individual, isRare, shareOf, type Rare } from '../../model/individual';
+  import { budOf, growBridge } from '../../stage/join';
+  import { meet, type Encounter, type Phase, type Terms, type World } from '../../stage/encounter';
+  import { endingOf, type Ending } from '../../stage/rule';
+  import { watched } from '../../stage/swim';
+  import type { Way } from '../../stage/reach';
+  import { wireLights } from '../../stage/lights';
+  import { STUFFS, type Stuff } from '../../body/flow';
+  import type { Recipe } from '../../body/shell';
+  import { again, followSignals, clock } from '../../signals/read';
+  import { showSignals } from '../../signals/show';
+  import { drive, levels, type Reading } from '../../signals/drive';
+  import type { Signals } from '../../signals/types';
+  import { fullness, hearPlace, liveByBinding, type Binds } from '../../stage/bound';
+  import type { Place } from '../../model/creature';
+  import { levelsAt, weatherOf } from '../../signals/weather';
+
+  interface Cast { id: string; name: string; reading: Reading; inner: Inner; recipe: Recipe; look: Look; carries: Stuff; needs: Stuff[]; gives: Element | null; harmed: Stuff[]; reaches: Way; home: Place | null; binds: Binds | null; rare: Rare<Look> | null }
+
+  const room = document.getElementById('room')!;
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const asked = new URLSearchParams(location.search);
+  if (asked.has('still')) document.body.classList.add('still');
+
+  // Which two. By chance, and never the two that were here last. (Two can be asked for by name in the address, ?pair=,
+  // for a link to a meeting. A name may have a hyphen in it, so a pair is looked up whole and never taken apart there.)
+  const cast = JSON.parse($('cast').textContent!) as Cast[];
+  const TWO = new Map(cast.flatMap((x, i) => cast.slice(i + 1).map((y) => [`${x.id}-${y.id}`, [x, y]] as [string, [Cast, Cast]])));
+  const PAIRS = [...TWO.keys()];
+  const remembered = () => { try { return localStorage.getItem('coexistence:pair'); } catch { return null; } };
+  let key = asked.get('pair') ?? '';
+  if (!TWO.has(key)) key = PAIRS.find((p) => { const [x, y] = TWO.get(p)!; return `${y.id}-${x.id}` === key; }) ?? '';
+  // (a still is of the first two)
+  if (!key && asked.has('still')) key = PAIRS[0];
+  if (!key) { const rest = PAIRS.filter((p) => p !== remembered()), of = rest.length ? rest : PAIRS; key = of[Math.floor(Math.random() * of.length)]; }
+  try { localStorage.setItem('coexistence:pair', key); } catch { /* it is only a preference */ }
+  // Which is the one that reaches (the second). Where only one is short of what the other carries, that one reaches for
+  // it. Otherwise: a body of strands before a mantle, a mantle before a core, a core before chambers.
+  const RANK: Record<Inner, number> = { strands: 3, mantle: 2, core: 1, ferro: 1, chambers: 0, none: 0 };
+  const [x, y] = TWO.get(key)!;
+  const wants = (c: Cast, of: Cast) => c.needs.includes(of.carries);
+  const [A, B] = wants(x, y) !== wants(y, x) ? (wants(x, y) ? [y, x] : [x, y]) : RANK[x.inner] > RANK[y.inner] ? [y, x] : [x, y];
+  const colourOf = (c: Cast) => (c.inner === 'strands' ? c.look.gel ?? '#b9d2da' : c.look.tints?.[0] ?? c.look.core ?? '#c8553a');
+  const fx = (c: Cast, s: Stuff) => (c.needs.includes(s) ? 1 : c.harmed.includes(s) ? -1 : 0);
+  // (filaments are the colour of the vines in its recipe, if it has vines; swimmers the colours of its edge)
+  const vine = B.look.elements?.find((e) => e.kind === 'vines');
+  const terms: Terms = {
+    stuff: [A.carries, B.carries], fwd: wants(B, A), back: wants(A, B), gifts: [A.gives, B.gives],
+    colours: [colourOf(A), B.reaches === 'vines' && vine ? vine.colour : colourOf(B)],
+    way: B.reaches, accent: (B.reaches === 'vines' ? vine?.tip : B.look.tints?.[2]) ?? '#f0c25e', hunts: false, effect: [fx(B, A.carries), fx(A, B.carries)],
+  };
+
+  // the page, for these two
+  const link = (c: Cast) => Object.assign(document.createElement('a'), { href: `/specimens/${c.id}`, textContent: c.name });
+  $('names').replaceChildren(link(A), ' and ', link(B));
+  $('load-names').textContent = `${A.name} and ${B.name}`;
+  room.querySelector('canvas')!.setAttribute('aria-label', `${A.name} and ${B.name} in the room. Drag to look around, scroll to come closer, select a body to open its profile.`);
+  for (const c of [A, B]) $(`tag-${c.id}`).hidden = false;
+
+  // What the two live under. A body made in the dashboard has a place of its own: its weather is asked for here, and
+  // what it is bound to is read there (once it is in the room: see below).
+  let live: Signals | null = null;
+  const own = new Map<string, { mine: Signals | null; lived: Levels | null; live: ReturnType<typeof liveByBinding> | null }>();
+  for (const c of [A, B]) {
+    const o = { mine: null as Signals | null, lived: null as Levels | null, live: null as ReturnType<typeof liveByBinding> | null };
+    own.set(c.id, o);
+    if (!c.home) continue;
+    const home = c.home;
+    // (now, and every five minutes for as long as the room is open: see `again`)
+    again(async () => {
+      const s = await hearPlace(home.id), w = weatherOf(s);
+      if (!s) return;
+      o.mine = s;
+      if (w) o.lived = levelsAt(home, w);
+      showSignals(s, room, `${c.id}:home`);
+    });
+  }
+  /** how what a body is bound to stands just now: its body's reading, or its tendrils' where its body has none */
+  const boundNow = (c: Cast) => { const now = own.get(c.id)?.live?.now; return now?.mass?.st ? now.mass : now?.reach?.st ? now.reach : null; };
+  /** how much a body has of what it carries, 0 to 1, by the reading it answers to */
+  const has = (c: Cast) => {
+    const b = boundNow(c), mine = own.get(c.id)?.mine;
+    if (b?.st) return fullness(b.st);
+    if (c.home && mine) { const v = drive(c.reading, mine)?.value; if (v !== undefined) return v; }
+    return (live && drive(c.reading, live)?.value) ?? 0.3;
+  };
+  const world = (): World => ({
+    // (what is full has no room: the room of the second is whatever it has not got)
+    pressure: has(A), room: 1 - has(B),
+    // where the gusts are not known it is taken as still
+    moon: live?.samples.moon?.value ?? 0, gust: live?.samples.gust?.value ?? 0,
+    under: live ? `Live conditions · read ${clock(live.at)}` : 'Live conditions',
+  });
+  followSignals((s) => {
+    live = s;
+    showSignals(s, room);
+    $('read').textContent = `Read ${clock(s.at)}`;
+    for (const o of own.values()) void o.live?.read();
+  });
+
+  // the conditions, for whoever asks
+  const conditions = (on: boolean) => { room.toggleAttribute('data-conditions', on); $('conditions').setAttribute('aria-pressed', String(on)); };
+  $('conditions').addEventListener('click', () => conditions(!room.hasAttribute('data-conditions')));
+  if (asked.has('conditions') || asked.get('mode') === 'data') conditions(true);
+
+  // Museum mode: only the bodies. The way out shows when the pointer moves, and goes again.
+  let resting = 0;
+  const stirred = () => {
+    if (!document.body.classList.contains('museum')) return;
+    document.body.classList.remove('idle');
+    clearTimeout(resting);
+    resting = window.setTimeout(() => document.body.classList.add('idle'), 2600);
+  };
+  const museum = (on: boolean) => {
+    if (on === document.body.classList.contains('museum')) return;
+    const kept = document.activeElement === $('museum') || document.activeElement === $('leave');
+    document.body.classList.toggle('museum', on);
+    $('leave').hidden = !on;
+    clearTimeout(resting);
+    document.body.classList.remove('idle');
+    if (kept) $(on ? 'leave' : 'museum').focus();
+    stirred();
+  };
+  $('museum').addEventListener('click', () => museum(true));
+  $('leave').addEventListener('click', () => museum(false));
+  for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, stirred);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') museum(false); });
+  if (asked.has('museum')) museum(true);
+
+  // What is happening, in a few words. A meeting ends one of three ways: they attract, hesitate or repel (see `endingOf`)
+  const gusts = () => `${(live?.samples.gust?.value ?? 0).toFixed(0)} km/h`;
+  type Said = Record<Ending, [string, string]>;
+  const passing = (from: Cast, to: Cast) => `Something passes from ${from.name} into ${to.name}.`;
+  const WORDS: Record<Phase, (e: Encounter) => [string, string]> = {
+    rest: () => ['At rest', 'Each keeps its own time.'],
+    approach: () => ['Approaching', 'They turn toward one another.'],
+    circle: () => ['Hesitating', `Gusts of ${gusts()}. Nothing can be held out in that.`],
+    reach: (e) => (endingOf(e.outcome!) === 'hesitate' ? ['Hesitating', `${B.name} reaches part of the way, and stops.`] : ['Reaching', `${B.name} reaches across.`]),
+    contact: (e) => (endingOf(e.outcome!) === 'repel' ? ['Repelling', `${B.name} touches ${A.name}, and lets go.`] : ['Attracting', `${B.name} touches ${A.name}, and holds.`]),
+    give: () => ['Attracting', passing(A, B)],
+    answer: () => ['Attracting', passing(B, A)],
+    join: (e) => ['Attracting', e.shared < 0.02 ? 'They draw close, and feel for one another.' : 'Bone closes between them.'],
+    joined: () => ['Attracting', 'For a while they are one skeleton.'],
+    divide: (e) => ['Parting', e.outcome === 'offspring' ? 'The bone between them gives way, and lets a bud go.' : 'The bone between them gives way.'],
+    part: (e) => ({ attract: ['Parting', 'They draw apart.'], hesitate: ['Hesitating', `${B.name} draws back.`], repel: ['Repelling', 'They draw apart.'] } as Said)[endingOf(e.outcome!)],
+    // (of the hunt, which is hidden: see src/shown.ts)
+    husk: () => ['Parting', ''],
+    recover: (e) => ({ attract: ['Attracted', 'Each goes back to its place, a little changed.'], hesitate: ['Hesitated', 'Nothing passed between them.'], repel: ['Repelled', 'Neither has anything the other needs.'] } as Said)[endingOf(e.outcome!)],
+  };
+
+  try {
+    const stage = createStage(room.querySelector('canvas')!, { motes: true, turn: false });
+    wireLights(stage, room);
+    // Each visitor meets two of their kinds that no one has met before: no two of a kind are alike (see individual.ts).
+    // A number in the address (?seed=) has the same two again; a still is of the kind itself.
+    const which = asked.has('still') ? 0 : asked.has('seed') ? Math.max(0, Math.floor(Number(asked.get('seed')) || 0)) : anyone();
+    // A kind with a second form: a few of the bodies grown here are of it, and more while its reading stands high (see
+    // `Rare`). So the readings are waited for, a moment; without them it is as it is when the reading is low. (`?form=rare`
+    // and `?form=usual` in the address ask for one of the two outright, of both bodies.)
+    const formAsked = asked.get('form');
+    if ((A.rare || B.rare) && which !== 0 && !formAsked && !live) await new Promise<void>((done) => { const t0 = performance.now(), wait = () => (live || performance.now() - t0 > 2500 ? done() : setTimeout(wait, 100)); wait(); });
+    const second = (c: Cast) => !!c.rare && which !== 0 && (formAsked === 'rare' ? true : formAsked === 'usual' ? false : isRare(c.recipe.seed, which, shareOf(c.rare, c.home ? own.get(c.id)!.lived : live ? levels(live) : null)));
+    let done = 0;
+    const grow = (c: Cast) => growBody(individual(second(c) ? c.rare!.recipe : c.recipe, which), c.inner, second(c) ? c.rare!.look : c.look).then((body) => {
+      $('load-bar').style.width = `${5 + 47 * ++done}%`;
+      return body;
+    });
+    const [a, b] = await Promise.all([grow(A), grow(B)]);
+    const bodies: Body[] = [a, b], who = [A, B], tags = who.map((c) => $(`tag-${c.id}`));
+    // what a joining needs is grown only when a joining is coming
+    const enc = meet(stage, a, b, world, {
+      bridge: () => growBridge(a, b, terms.colours, a.recipe.seed * 5 + b.recipe.seed),
+      bud: (nth) => budOf(a, b, A.look, B.look, nth, terms.gifts),
+    }, terms);
+    stage.add(a);
+    stage.add(b);
+    // The eye stands as near as it can and still have both whole: by their height on a wide screen, and by the two side by
+    // side on a narrow one.
+    stage.fit(1.04);
+    const lens = () => { const half = (stage.camera.fov * Math.PI) / 360; return [half, Math.atan(Math.tan(half) * stage.camera.aspect)]; };
+    const fitted = stage.camera.position.distanceTo(stage.controls.target), across = fitted * Math.sin(Math.min(...lens())), tall = 1.5 * Math.max(a.span, b.span);
+    const away = () => { const [half, wide] = lens(); return Math.min(across / Math.sin(Math.min(half, wide)), Math.max(tall / Math.sin(half), across / Math.sin(wide))); };
+    stage.face(new THREE.Vector3(0.12, 0.3, 1), away() / fitted);
+    stage.controls.minPolarAngle = 0.9;
+    stage.controls.maxPolarAngle = 1.95;
+    room.classList.add('grown');
+    // they come into the room by growing in it
+    const still = asked.has('still') || stage.calm;
+    let growing = !still;
+    if (growing) { a.sprout(); b.sprout(); }
+
+    // the words, and whether a meeting can be begun
+    const say = () => {
+      const [name, line] = growing ? ['Growing', 'Each grows where it stands: skin first, then bone, then what lives inside it.'] : WORDS[enc.phase](enc);
+      if ($('phase').textContent !== name) $('phase').textContent = name;
+      if ($('line').textContent !== line) $('line').textContent = line;
+      $('meet').setAttribute('aria-disabled', String(growing || !(enc.phase === 'rest' || enc.phase === 'recover')));
+    };
+    enc.heard(say);
+    say();
+    let hardening = false;
+    stage.each(() => {
+      if (growing && !a.sprouting && !b.sprouting) { growing = false; say(); }
+      // (a joining has two parts, and its words change when bone begins)
+      if (enc.phase === 'join' && enc.shared >= 0.02 !== hardening) { hardening = enc.shared >= 0.02; say(); }
+    });
+    $('meet').addEventListener('click', () => { if ($('meet').getAttribute('aria-disabled') !== 'true') enc.begin(); });
+
+    // the view drifts, and comes closer to a meeting, unless a hand is on it
+    const mid = stage.controls.target.clone();
+    const goal = new THREE.Vector3(), off = new THREE.Vector3(), seen = new THREE.Vector3();
+    const sheeted = bodies.filter((body) => body.laid().length > 0);
+    let hands = -1e9;
+    stage.controls.addEventListener('start', () => (hands = performance.now()));
+    stage.controls.autoRotate = !stage.calm;
+    stage.each((dt, secs) => {
+      stage.controls.autoRotateSpeed = 0.3 * Math.cos(secs * 0.06);
+      if (performance.now() - hands < 9000) return;
+      const k = 1 - Math.exp(-dt / 1.8), back = away();
+      let near = 0.26 * enc.focus;
+      goal.copy(mid).lerp(enc.bridge, 0.6 * enc.focus);
+      // (never so near that the sheets of a body that holds them run out of the picture)
+      if (sheeted.length) {
+        const narrow = Math.min(...lens());
+        for (const s of sheeted) near = Math.min(near, Math.max(1 - fitted / back - 0.2, 1 - (s.group.localToWorld(seen.copy(s.centre)).distanceTo(goal) + s.span) / Math.sin(narrow) / back));
+      }
+      stage.controls.target.lerp(goal, k);
+      off.copy(stage.camera.position).sub(stage.controls.target);
+      off.setLength(off.length() + (back * (1 - near) - off.length()) * k);
+      stage.camera.position.copy(stage.controls.target).add(off);
+    });
+
+    // whatever in a body follows a reading follows the live one
+    stage.each(() => {
+      const park = live ? levels(live) : null;
+      bodies.forEach((body, i) => {
+        const c = who[i], l = c.home ? own.get(c.id)!.lived : park;
+        if (l) body.feed(l);
+        // (strands carry their gel the way the tide is going)
+        if (body.strands) body.strands.flow = has(c) * 2 - 1;
+        // what moves inside it, for the X-ray: its own, by how much it has, and whatever it has taken in
+        const out = {} as Record<Stuff, number>;
+        for (const s of STUFFS) out[s] = Math.min(1, enc.held[i][s] * 1.6);
+        out[c.carries] = 0.2 + 0.75 * enc.has[i];
+        body.flow.levels = out;
+      });
+    });
+    // and what its maker bound it to moves it here as it does on its own page: its body swells and draws in, its tendrils reach
+    if (!still) bodies.forEach((body, i) => {
+      const c = who[i];
+      own.get(c.id)!.live = liveByBinding(stage, body, c.binds, () => live, (all) => { for (const t of all) if (t.from) showSignals(t.from, room, `${c.id}:${t.channel}`); });
+    });
+
+    // The labels stand clear above their bodies, each with a hairline down to its landmark; where there is no room above
+    // (the view has come in close), off to the body's own side instead.
+    const small = matchMedia('(max-width: 880px)'), TOP = 96;
+    const p = new THREE.Vector3(), up = new THREE.Vector3();
+    const lines = ['lead-0', 'lead-1'].map((id) => document.getElementById(id) as unknown as SVGLineElement);
+    let leftmost = 0;
+    stage.drawn(() => {
+      if (!room.hasAttribute('data-conditions') || small.matches) return;
+      const at = bodies.map((body) => stage.onPage(body.group.localToWorld(p.copy(body.mark))));
+      // (the one whose landmark is further left has its label to the left of it, and the other to the right, so that the
+      // two never lie over one another, even when the bodies swing past each other)
+      if (Math.abs(at[0].x - at[1].x) > 24) leftmost = at[0].x <= at[1].x ? 0 : 1;
+      bodies.forEach((body, i) => {
+        const c = stage.onPage(body.group.localToWorld(p.copy(body.centre))), top = stage.onPage(p.add(up.set(0, body.radius * 0.95, 0)));
+        const tag = tags[i], w = tag.offsetWidth, h = tag.offsetHeight, left = i === leftmost, wide = c.y - top.y, s = at[i];
+        let x = left ? s.x - 30 - w : s.x + 30, y = Math.min(s.y - 40, top.y - 14) - h;
+        if (y < TOP) x = left ? Math.min(x, c.x - wide * 0.85 - w) : Math.max(x, c.x + wide * 0.85);
+        x = Math.min(room.clientWidth - w - 12, Math.max(12, x));
+        y = Math.min(room.clientHeight - h - 12, Math.max(TOP, y));
+        tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+        const to = { x1: s.x, y1: s.y, x2: Math.min(x + w, Math.max(x, s.x)), y2: s.y < y ? y : s.y > y + h ? y + h : s.y };
+        for (const [k, n] of Object.entries(to)) lines[i].setAttribute(k, n.toFixed(1));
+      });
+    });
+
+    // select a body to open its profile; a drag is not a selection, and in museum mode nothing leads away
+    const canvas = stage.renderer.domElement;
+    /** the one of the two that is under the pointer (a bud has no profile of its own) */
+    const under = (e: PointerEvent) => { const hit = document.body.classList.contains('museum') ? null : stage.pick(e.clientX, e.clientY); return hit ? bodies.indexOf(hit) : -1; };
+    let down = { x: 0, y: 0 };
+    canvas.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY }));
+    canvas.addEventListener('pointerup', (e) => { const i = Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 ? -1 : under(e); if (i >= 0) location.href = `/specimens/${who[i].id}`; });
+    canvas.addEventListener('pointermove', (e) => { if (e.buttons === 0) canvas.style.cursor = under(e) >= 0 ? 'pointer' : 'grab'; });
+
+    const pause = () => {
+      stage.paused = !stage.paused;
+      stage.controls.autoRotate = !stage.paused && !stage.calm;
+      $('pause').setAttribute('aria-pressed', String(stage.paused));
+    };
+    $('pause').addEventListener('click', pause);
+    addEventListener('keydown', (e) => { if (e.key === ' ' && !(e.target as HTMLElement).closest('a, button')) { e.preventDefault(); pause(); } });
+    Object.assign(window, { __stage: stage, __enc: enc, __bodies: bodies, __terms: terms, __swim: watched });
+  } catch (err) {
+    // no room on this device: a still and the words stand in for it
+    console.warn(err);
+    const img = room.querySelector<HTMLImageElement>('.still')!;
+    img.src = img.dataset.src!;
+    img.hidden = false;
+    room.classList.add('failed');
+    $('names').textContent = 'Orilia and Maévia';
+    $('phase').textContent = 'At rest';
+    $('line').textContent = 'Shown as a still on this device.';
+    room.querySelector<HTMLElement>('.controls')!.hidden = true;
+    $('pause').hidden = true;
+  }
+</script>

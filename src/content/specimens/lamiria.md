@@ -10,9 +10,9 @@ action: 'A plate lifts at its seam, and what is under it shows through the gap.'
 inner: chambers
 innerName: storage chambers
 exoskeleton: 'Not a net but armour: some forty plates, one to a cell, each raised to a boss at its middle, with a seam between it and the next and a tie under every place where three meet. It is one piece all the same.'
-innerBody: 'Bladders pressed together under the plates, violet and rose with a deep blue between, and pale pink beads in the creases where they meet. Green hairs stand on their crowns, threads hang from the bone, and blue brackets stand on it where it is wet.'
+innerBody: 'Bladders pressed together under the plates, violet and rose with a deep blue between.'
 response: 'The rain of the last seven days over the park fills its store: a dry week leaves it low and shut to its seams, a wet one full. The store is the work''s own invention, not a measurement.'
-encounter: 'With its store full it lets a drop of itself out through a seam to whatever is short of moisture. In a dry week it has nothing to spare, and keeps shut.'
+encounter: 'With its store full it lets a drop of itself out through a seam to a neighbour. In a dry week it has nothing to spare, and keeps shut.'
 carries: water
 needs: [food, charge]
 harmed: [spores]

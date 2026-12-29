@@ -1,8 +1,11 @@
 ---
-// The dashboard's first page: every body the makers have saved, and every specimen on the site.
+// The dashboard's first page: every body the makers have kept, and every specimen on the site. First the grown ones (src/server/grown.ts),
+// and under them those of the Creator before this one (src/server/animals.ts), which are still made with that.
 import { getCollection } from 'astro:content';
 import Dash from '../../layouts/Dash.astro';
 import { cards, type Card } from '../../server/animals';
+import { cards as grownCards, type Card as Grown } from '../../server/grown';
+import { FIVE, nameOf } from '../../grown/places';
 import { store } from '../../server/store';
 import { road } from '../../server/publish';
 import world from '../../data/places.json';
@@ -10,8 +13,8 @@ import world from '../../data/places.json';
 export const prerender = false;
 
 const s = store();
-let saved: Card[] = [], trouble = '';
-try { if (s) saved = await cards(await s); } catch { trouble = 'The saved bodies could not be read just now. Try again in a moment.'; }
+let saved: Card[] = [], born: Grown[] = [], trouble = '';
+try { if (s) [saved, born] = await Promise.all([cards(await s), grownCards(await s)]); } catch { trouble = 'The saved bodies could not be read just now. Try again in a moment.'; }
 const specimens = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
 const placeOf = (id: string) => world.places.find((p) => p.id === id)?.name ?? id;
 const when = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -23,35 +26,98 @@ const published = [
     const mine = saved.find((c) => c.specimen === e.id);
     // (taken off from here, and still in the site as it was last built)
     const leaving = !mine && saved.some((c) => c.leaving === e.id);
-    return { slug: e.id, name: mine?.name ?? e.data.name, line: e.data.signal, picture: `/stills/${e.id}.jpg`, id: mine?.id ?? null, changed: !!mine && !!mine.publishedAt && mine.updated > mine.publishedAt, coming: false, leaving, maker: e.data.maker ?? null };
+    return { slug: e.id, name: mine?.name ?? e.data.name, line: e.data.signal, picture: `/stills/${e.id}.jpg`, id: mine?.id ?? null, changed: !!mine && !!mine.publishedAt && mine.updated > mine.publishedAt, coming: false, leaving, hidden: e.data.hidden, maker: e.data.maker ?? null };
   }),
   // (published from here, and not yet in the site as it was last built)
-  ...saved.filter((c) => c.specimen && !specimens.some((e) => e.id === c.specimen)).map((c) => ({ slug: c.specimen!, name: c.name, line: placeOf(c.place), picture: `/api/dashboard/animals/${c.id}/still`, id: c.id, changed: false, coming: true, leaving: false, maker: c.by })),
+  ...saved.filter((c) => c.specimen && !specimens.some((e) => e.id === c.specimen)).map((c) => ({ slug: c.specimen!, name: c.name, line: placeOf(c.place), picture: `/api/dashboard/animals/${c.id}/still`, id: c.id, changed: false, coming: true, leaving: false, hidden: false, maker: c.by })),
 ];
 const by = road();
+
+// the same for the grown ones: those that are being made, and those that are on the site, or will be in a minute
+const site = (await getCollection('grown')).sort((a, b) => a.data.order - b.data.order), many = (n: number) => n.toLocaleString('en-GB'), counted = (d: { points: number; pores: number }) => `${d.points} point${d.points === 1 ? '' : 's'} · ${many(d.pores)} pores`;
+const growing = born.filter((c) => !c.specimen), out = [
+  ...site.map((e) => { const mine = born.find((c) => c.specimen === e.id), leaving = !mine && born.some((c) => c.leaving === e.id); return { slug: e.id, id: mine?.id ?? '', name: mine?.name ?? e.data.name, line: nameOf(e.data.place), what: counted(e.data), picture: `/stills/grown/${e.id}.jpg`, coming: false, leaving, hidden: e.data.hidden, /* (one that was opened from the site and kept here has not been published since) */ changed: !!mine && (!mine.publishedAt || mine.updated > mine.publishedAt), maker: e.data.maker ?? null, first: FIVE.includes(e.id) }; }),
+  ...born.filter((c) => c.specimen && !site.some((e) => e.id === c.specimen)).map((c) => ({ slug: c.specimen!, id: c.id, name: c.name, line: nameOf(c.place), what: counted(c), picture: `/api/dashboard/grown/${c.id}/still`, coming: true, leaving: false, hidden: false, changed: false, maker: c.by as string | null, first: false })),
+];
 ---
 
-<Dash title="Animals" here="animals">
+<Dash title="Organisms" here="organisms">
   <main>
     <header>
       <div>
-        <p class="meta">Animals</p>
+        <p class="meta">Organisms</p>
         <h1>The bodies of the work</h1>
-        <p class="lede">Make a body in the Creator, keep it here while you work on it, and publish it when it is ready. A published body is a specimen: it is shown on the site and can be met in the Exhibition.</p>
+        <p class="lede">Grow a body in the Creator, keep it here while you work on it, and publish it when it is ready. A published body is a specimen: it has a page of its own on the site, and meets another in the Exhibition.</p>
       </div>
-      <a class="btn solid new" href="/dashboard/creator">New animal</a>
+      <a class="btn solid new" href="/dashboard/creator">New organism</a>
     </header>
 
     {!s && <p class="notice">There is nowhere to keep bodies yet: a Blob store has not been joined to this site. The Creator can be used, but nothing can be saved.</p>}
     {s && !by && <p class="notice">Bodies can be saved, but not yet published: the site has not been given the key to its own repository.</p>}
     {trouble && <p class="notice">{trouble}</p>}
 
+    <section aria-labelledby="h-growing">
+      <h2 id="h-growing">In the making <span class="meta quiet">{growing.length}</span></h2>
+      {growing.length === 0 ? (
+        <div class="empty">
+          <p class="soft">Nothing is being made just now.</p>
+          <a class="btn" href="/dashboard/creator">Begin a body</a>
+        </div>
+      ) : (
+        <div class="grid">
+          {growing.map((c) => (
+            <article data-id={c.id} data-grown>
+              <a class="shot dark" href={`/dashboard/creator?id=${c.id}`}><img src={`/api/dashboard/grown/${c.id}/still`} alt="" loading="lazy" /></a>
+              <h3><a href={`/dashboard/creator?id=${c.id}`}>{c.name}</a></h3>
+              <p class="meta quiet">{nameOf(c.place)} · {counted(c)}</p>
+              <p class="meta quiet">{c.by} · changed {when(c.updated)}</p>
+              <div class="acts">
+                <a class="btn" href={`/dashboard/creator?id=${c.id}`}>Open</a>
+                <button class="btn quiet" data-do="copy">Duplicate</button>
+                <button class="btn quiet warn" data-do="drop">Delete</button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+
+    <section aria-labelledby="h-out">
+      <h2 id="h-out">On the site <span class="meta quiet">{out.filter((p) => !p.hidden && !p.leaving).length}</span></h2>
+      <div class="grid">
+        {out.map((p) => (
+          <article data-id={p.id} data-slug={p.slug} data-grown>
+            <a class="shot dark" href={p.coming ? `/dashboard/creator?id=${p.id}` : `/specimens/${p.slug}`}><img src={p.picture} alt="" loading="lazy" /></a>
+            <h3>{p.name}</h3>
+            <p class="meta quiet">{p.name === p.line ? '' : `${p.line} · `}{p.what}</p>
+            <p class="meta state">
+              {p.leaving ? <span class="coming">Taken off · gone from the site in a minute or two</span> : p.coming ? <span class="coming">Published · on the site in a minute or two</span> : p.changed ? <span class="coming">Changed here since it was published</span> : <span class="quiet">{p.hidden ? 'Hidden from the site' : p.first ? 'One of the first five' : 'On the site'}{p.maker ? ` · ${p.maker}` : ''}</span>}
+            </p>
+            {!p.leaving && (
+              <div class="acts">
+                <a class="btn" href={p.id ? `/dashboard/creator?id=${p.id}` : `/dashboard/creator?specimen=${p.slug}`}>Edit</a>
+                <a class="btn quiet" href={p.coming ? `/dashboard/creator?id=${p.id}` : `/dashboard/creator?like=${p.slug}`}>{p.coming ? 'Open' : 'Duplicate'}</a>
+                {p.changed && <button class="btn quiet warn" data-do="drop" title="What was changed here is let go of, and it stays as it is on the site">Undo the change</button>}
+                {!p.coming && by && p.id && !p.first && <button class="btn quiet warn" data-do="withdraw">Take off the site</button>}
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <hr />
+    <section class="before">
+      <h2>The bodies before these</h2>
+      <p class="soft">They were made with the Creator before this one, and still are: opening one leads there.</p>
+    </section>
+
     <section aria-labelledby="h-making">
       <h2 id="h-making">In the making <span class="meta quiet">{making.length}</span></h2>
       {making.length === 0 ? (
         <div class="empty">
           <p class="soft">Nothing is being made just now.</p>
-          <a class="btn" href="/dashboard/creator">Begin a body</a>
+          <a class="btn" href="/dashboard/creator-before">Begin one of these</a>
         </div>
       ) : (
         <div class="grid">
@@ -75,7 +141,7 @@ const by = road();
     </section>
 
     <section aria-labelledby="h-published">
-      <h2 id="h-published">Specimens on the site <span class="meta quiet">{published.length}</span></h2>
+      <h2 id="h-published">Specimens on the site <span class="meta quiet">{published.filter((p) => !p.hidden).length}</span></h2>
       <div class="grid">
         {published.map((p) => (
           <article data-id={p.id ?? ''} data-slug={p.slug}>
@@ -83,7 +149,7 @@ const by = road();
             <h3>{p.name}</h3>
             <p class="meta quiet">{p.line}</p>
             <p class="meta state">
-              {p.leaving ? <span class="coming">Taken off · gone from the site in a minute or two</span> : p.coming ? <span class="coming">Published · on the site in a minute or two</span> : p.changed ? <span class="coming">Changed here since it was published</span> : <span class="quiet">On the site{p.maker ? ` · ${p.maker}` : ''}</span>}
+              {p.leaving ? <span class="coming">Taken off · gone from the site in a minute or two</span> : p.coming ? <span class="coming">Published · on the site in a minute or two</span> : p.changed ? <span class="coming">Changed here since it was published</span> : <span class="quiet">{p.hidden ? 'Hidden from the site' : 'On the site'}{p.maker ? ` · ${p.maker}` : ''}</span>}
             </p>
             {!p.leaving && (
               <div class="acts">
@@ -115,6 +181,10 @@ const by = road();
   .shot:hover { border-color: #ffffff40; }
   .shot img { width: 100%; height: 100%; object-fit: cover; transition: scale 0.6s; }
   .shot:hover img { scale: 1.04; }
+  .shot.dark { background: #000; aspect-ratio: 1; }
+  hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); }
+  .before { margin-bottom: -2.4rem; }
+  .before h2 { margin-bottom: 0.7rem; }
   h3 { font-size: 1.7rem; }
   article .meta { font-size: 0.66rem; }
   .coming { color: var(--peach); }
@@ -136,23 +206,26 @@ const by = road();
   };
 
   document.querySelectorAll<HTMLElement>('[data-do]').forEach((b) => b.addEventListener('click', async () => {
-    const card = b.closest('article')!, id = card.dataset.id, slug = card.dataset.slug, what = b.dataset.do;
+    const card = b.closest('article')!, id = card.dataset.id, slug = card.dataset.slug, what = b.dataset.do, grown = card.hasAttribute('data-grown'), at = grown ? '/api/dashboard/grown' : '/api/dashboard/animals';
+    /** asked twice: whether it was the second time */
+    const sure = (question: string) => { if (b.dataset.sure === '1') return true; const was = b.textContent; b.dataset.sure = '1'; b.textContent = question; setTimeout(() => { b.dataset.sure = ''; b.textContent = was; }, 4000); return false; };
     try {
       if (what === 'drop') {
-        // (asked twice: a body taken out of the dashboard is gone)
-        if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Really delete?'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Delete'; }, 4000); return; }
-        await ask(`/api/dashboard/animals/${id}`, 'DELETE');
+        // (a body taken out of the dashboard is gone. One that is on the site as well stays there as it is)
+        if (!sure(slug ? 'Really undo it?' : 'Really delete?')) return;
+        await ask(`${at}/${id}`, 'DELETE');
+        if (slug) return location.reload();
         card.remove();
         tell('Deleted.');
       } else if (what === 'withdraw') {
-        // (asked twice: it leaves the public site. The body itself stays here, in the making)
-        if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Really take it off?'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Take off the site'; }, 4000); return; }
+        // (it leaves the public site. The body itself stays here, in the making)
+        if (!sure('Really take it off?')) return;
         b.setAttribute('disabled', '');
-        await ask(`/api/dashboard/withdraw/${slug}`, 'POST');
+        await ask(grown ? `${at}/withdraw/${slug}` : `/api/dashboard/withdraw/${slug}`, 'POST');
         location.reload();
       } else if (what === 'copy') {
-        const got = await ask(`/api/dashboard/animals/${id}/copy`, 'POST');
-        location.href = `/dashboard/creator?id=${got.animal.id}`;
+        const got = await ask(`${at}/${id}/copy`, 'POST');
+        location.href = `/dashboard/creator?id=${(got.grown ?? got.animal).id}`;
       } else if (what === 'edit' || what === 'again') {
         // a specimen is brought into the dashboard as a body: to be changed where it stands, or as a second one begun from it
         const got = what === 'again' && id ? await ask(`/api/dashboard/animals/${id}/copy`, 'POST') : await ask(`/api/dashboard/adopt/${slug}`, 'POST', { copy: what === 'again' });

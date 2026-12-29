@@ -89,3 +89,11 @@ export function drained(h: Hour, fwd: boolean, back: boolean): 0 | 1 {
 export const haul = (h: Hour) => Math.max(1, Math.round(5 * h.p * (0.4 + 0.6 * h.c)));
 
 export const fitOf = (fwd: boolean, back: boolean): Fit => (fwd && back ? 'both' : fwd || back ? 'one' : 'none');
+
+/**
+ * The three ways a meeting ends for whoever is watching, from Mot's brief of 28 December 2026: they attract, hesitate
+ * or repel. What makes two bodies compatible is still to be said, so for now these are names for what the rule above
+ * already does, and not a new rule. (A taking and a draining are of the hunt, which is hidden: see src/shown.ts.)
+ */
+export type Ending = 'attract' | 'hesitate' | 'repel';
+export const endingOf = (o: Outcome): Ending => (o === 'refusal' ? 'repel' : o === 'withdrawal' || o === 'circling' ? 'hesitate' : 'attract');

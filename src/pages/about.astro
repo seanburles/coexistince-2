@@ -1,18 +1,26 @@
 ---
-// About: what the work is, how a reading becomes a movement, and whose it is.
-import { getCollection, getEntry, render } from 'astro:content';
+// About: what the work is, what each reading of a day does to a body, and whose it is. What is said of the bodies before the grown ones,
+// and how a reading of this hour becomes a movement of theirs, comes after that.
+import { getEntry, render } from 'astro:content';
 import Site from '../layouts/Site.astro';
+import { listed } from '../model/listed';
 import world from '../data/places.json';
+import { nameOf, PLACES } from '../grown/places';
 
-const page = (await getEntry('pages', 'about'))!;
-const { Content } = await render(page);
-const all = (await getCollection('specimens')).sort((a, b) => a.data.order - b.data.order);
-const rows = [
-  ...all.map((e) => ({ id: e.data.reading as string, who: e.data.name, href: `/specimens/${e.id}` })),
-  { id: 'quake', who: 'Éntara · to come', href: '' },
+const page = (await getEntry('pages', 'about'))!, before = (await getEntry('pages', 'before'))!;
+const { Content } = await render(page), { Content: Before } = await render(before);
+/** what each reading of a day changes, in any body that is grown (src/grown/words.ts says the same of each of them, with its own days) */
+const does = [
+  ['Wind', 'Its points', 'Points begin each time the wind has run far enough, and the harder it blows the more come at once. They grow longest down the wind.'],
+  ['Water, or light', 'Its pace', 'A river sets how fast a body grows where one runs, the waves by the sea, and the sunlight where there is neither.'],
+  ['Rain and snow', 'Its pores', 'What falls on its youngest walls melts some of them, and two pores become one.'],
+  ['Warmth', 'Its living tissue', 'The warmer the water or the ground, the further living tissue reaches up into its points.'],
+  ['Cold', 'Its bone', 'Bone that sets below 4 °C comes out thicker.'],
+  ['An earthquake', 'A seam', 'Whatever sets on that day comes out thicker: a seam, that stays.'],
 ];
+const rows = (await listed()).map((e) => ({ id: e.data.reading as string, who: e.data.name, href: `/specimens/${e.id}` }));
 // the places the work reads, north to south
-const places = [...world.places].sort((a, b) => b.lat - a.lat);
+const places = [...PLACES].sort((a, b) => b.lat - a.lat);
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 ---
 
@@ -26,9 +34,19 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
 
     <article class="prose"><Content /></article>
 
+    <section class="path" aria-labelledby="does-h">
+      <p class="meta">From a day to a body</p>
+      <h2 id="does-h">Each reading does one thing</h2>
+      <ol class="does">
+        {does.map(([reading, of, says]) => <li><p class="big">{reading}</p><p class="big">{of}</p><p class="soft">{says}</p></li>)}
+      </ol>
+      <p class="see"><a class="second" href="/specimens">See the bodies, and their days</a></p>
+    </section>
+
     <section class="path" aria-labelledby="path-h">
-      <p class="meta">From signal to response, now</p>
-      <h2 id="path-h">One reading, one bounded value, one movement</h2>
+      <p class="meta">{before.data.title}</p>
+      <h2 id="path-h">{before.data.lede}</h2>
+      <div class="told soft"><Before /></div>
       <ol>
         {rows.map((r) => (
           <li data-reading={r.id} data-drive={r.id}>
@@ -43,7 +61,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
             </div>
             <div>
               <p class="soft" data-r="drive-says"></p>
-              {r.href ? <a class="meta" href={r.href}>{r.who}</a> : <p class="meta quiet">{r.who}</p>}
+              <a class="meta" href={r.href}>{r.who}</a>
             </div>
           </li>
         ))}
@@ -54,12 +72,12 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
       <p class="meta">Credits</p>
       <dl>
         <div><dt class="meta quiet">Artist</dt><dd>Mot Lopez</dd></div>
-        <div><dt class="meta quiet">Places</dt><dd>{places.length} places are read, from {places[0].name} at {places[0].lat.toFixed(0)}° N to {places.at(-1)!.name} at {Math.abs(places.at(-1)!.lat).toFixed(0)}° S: {places.map((p) => p.name).join(', ')}. Every body of the work begins from one of them.</dd></div>
-        <div><dt class="meta quiet">Weather, this hour and month</dt><dd><a href="https://open-meteo.com/">Open-Meteo</a>, a forecast model's values for each of the {places.length} places: rain, soil water, temperature, humidity, wind, cloud, visibility and the length of the day, for this hour and the thirty days before it</dd></div>
+        <div><dt class="meta quiet">Places</dt><dd>{places.length} places are read, from {nameOf(places[0].id)} at {places[0].lat.toFixed(0)}° N to {nameOf(places.at(-1)!.id)} at {Math.abs(places.at(-1)!.lat).toFixed(0)}° S: {places.map((p) => nameOf(p.id)).join(', ')}. Every body of the work begins from one of them.</dd></div>
+        <div><dt class="meta quiet">Weather, this hour and month</dt><dd><a href="https://open-meteo.com/">Open-Meteo</a>, a forecast model's values for each place: rain, snow, temperature, wind, sunlight and the warmth of the ground on each day of the month that grows a body, and humidity, soil water, cloud and visibility for this hour</dd></div>
         <div><dt class="meta quiet">Weather, the year</dt><dd><a href={world.link}>{world.source}</a>, for each place, {day(world.from)} to {day(world.to)}</dd></div>
         <div><dt class="meta quiet">Sea</dt><dd><a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo Marine</a>, a wave and ocean model's values for the open sea off each place that has one: wave height, sea temperature and sea level</dd></div>
         <div><dt class="meta quiet">Air</dt><dd><a href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo Air Quality</a>, from the Copernicus atmosphere service: dust, fine particles and UV over each place</dd></div>
-        <div><dt class="meta quiet">Rivers</dt><dd><a href="https://open-meteo.com/en/docs/flood-api">Open-Meteo Flood</a>, from the Global Flood Awareness System: the flow of the river nearest each place, day by day</dd></div>
+        <div><dt class="meta quiet">Rivers</dt><dd><a href="https://open-meteo.com/en/docs/flood-api">Open-Meteo Flood</a>, from the Global Flood Awareness System: the flow of the river nearest each place, day by day. The water beside Grand Prismatic is measured: <a href="https://waterdata.usgs.gov/monitoring-location/06036905/">USGS gauge 06036905</a>, Firehole River near West Yellowstone</dd></div>
         <div><dt class="meta quiet">Ground</dt><dd><a href={world.land.link}>NASA MODIS</a> by way of the ORNL DAAC, for the tree cover (MOD44B) and greenness (MOD13Q1) of the two kilometres about each place; the <a href="https://open-meteo.com/en/docs/elevation-api">Copernicus height model</a> for the rise and fall of the thirteen kilometres about it</dd></div>
         <div><dt class="meta quiet">Tide</dt><dd><a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=9435380">NOAA CO-OPS station 9435380</a>, South Beach, Oregon: a gauge's own readings, for the exhibition</dd></div>
         <div><dt class="meta quiet">Earthquakes</dt><dd><a href="https://earthquake.usgs.gov/earthquakes/feed/">USGS earthquake feed</a> for the world, and its <a href="https://earthquake.usgs.gov/fdsnws/event/1/">catalogue</a> for the 300 km about each place</dd></div>
@@ -83,6 +101,11 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
   .path ol { list-style: none; margin: 3rem 0 0; padding: 0; }
   .path li { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 1rem 3.3vw; padding: 1.6rem 0; border-top: 1px solid var(--edge); align-items: start; }
   .path li > div { display: grid; gap: 0.4rem; position: relative; }
+  .path .does li { align-items: baseline; }
+  .path .does li > * { position: relative; margin: 0; }
+  .path .does li > .big + .big { color: var(--soft); }
+  .see { margin-top: 1.8rem; }
+  .told { margin-top: 1.6rem; max-width: 40rem; display: grid; gap: 1rem; font-size: 1.02rem; }
   .path li > div + div::before { content: '→'; position: absolute; left: -2.2vw; top: 1.5rem; color: var(--dim); font-family: var(--mono); }
   .path .big { font: 400 clamp(1.6rem, 2.2vw, 2.4rem)/1.1 var(--display); letter-spacing: -0.03em; display: flex; align-items: center; gap: 1rem; }
   .rail { flex: 1; max-width: 9rem; height: 2px; background: var(--edge); }

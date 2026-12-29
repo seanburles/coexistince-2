@@ -26,7 +26,7 @@ export interface Store {
 }
 
 /** only ever these: lower-case names in folders, with one of the endings the dashboard writes */
-const PATH = /^[a-z0-9-]+(\/[a-z0-9-]+)*\.(json|jpg)$/;
+const PATH = /^[a-z0-9-]+(\/[a-z0-9-]+)*\.(json|jpg|body)$/;
 const sound = (path: string) => { if (!PATH.test(path) || path.length > 120) throw new Error('Not a path of the store.'); return path; };
 
 /** @param token a key to the store, or nothing where the deployment's own identity opens it */
