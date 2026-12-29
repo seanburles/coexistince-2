@@ -1,36 +1,39 @@
 ---
-// The Exhibition: two bodies in a dark room, through the days of one month.
+// The Exhibition: two bodies in a dark room, through the days of a whole season.
 //
-// Each is grown from the real days of a place of its own. First one of them is alone; on the seventh day the other comes in, half grown
-// itself; and they go on growing, change, and are drawn together, or hesitate, or keep apart, as their days have it. When the month
-// is over they stay for a while, and then two others come (see src/grown/room.ts, and scripts/pairs.ts, which grows them).
+// Each is grown from three months of real days at a place of its own. Both are there from the first day, side by side, and grow, and change,
+// and are drawn together, or hesitate, or keep apart, as their days have it. Their bone keeps all that has been; what lives in it goes by
+// the day itself. That takes about four minutes. When the season is over they stay for a while, and then two others come (see src/grown/room.ts, and scripts/pairs.ts, which grows them).
 //
-// After Mot's five pairs come the bodies that were published from the Creator, each with one of the five; ?with=its-address asks for one of
-// them, and ?pair=dallol,axial for one of the pairs.
+// After the pairs of the six places come the bodies that were published from the Creator, each with one of the six and through its own
+// month; ?with=its-address asks for one of them, and ?pair=dallol,axial for one of the pairs.
 //
 // The bodies come first. There are five controls and no more, as Mot's brief of 28 December 2026 asks, and a row of days, which can be
-// taken hold of. Conditions lays the data over the picture and holds the day; Museum mode plays the month with the data, which fades at the end.
+// taken hold of. Conditions lays the data over the picture and holds the day; Museum mode plays the season with the data, which fades at the end.
 // What stood here before is kept: from the 28th at /lab/exhibition-calm, and from before that at /lab/exhibition.
 import Site from '../layouts/Site.astro';
 import { grownListed } from '../model/listed';
-import { FIVE } from '../grown/places';
+import { SIX } from '../grown/places';
 
 // (a body that is hidden is met by nobody)
-const listed = await grownListed(), guests = listed.filter((e) => e.data.beside).map((e) => e.id), hidden = FIVE.filter((id) => !listed.some((e) => e.id === id));
-const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src: '/stills/exhibition-grown.jpg', width: 1600, height: 900, alt: 'Two grown bodies side by side in the dark, each a pale lattice with living tissue inside it: one amber, one pink.' };
+const listed = await grownListed(), guests = listed.filter((e) => e.data.beside).map((e) => e.id), hidden = SIX.filter((id) => !listed.some((e) => e.id === id));
+const two = [0, 1], days = Array.from({ length: 92 }, (_, i) => i), card = { src: '/stills/exhibition-grown.jpg', width: 1600, height: 900, alt: 'Two grown bodies side by side in the dark, each a pale lattice with living tissue inside it: one orange, with a folded mantle at both its sides, and one green, with long arms. Clear sacs swell out of their pores, and fine threads cross from one to the other.' };
 ---
 
-<Site title="Exhibition" description="Two organisms, each grown day by day from a month of real weather at one place. First one is alone, then the other comes, and rain, wind, water and warmth decide whether they attract, hesitate or repel." image={card} bare>
+<Site title="Exhibition" description="Two organisms side by side, each grown day by day from three months of real weather and water at one place. What changes there decides whether they attract, hesitate or repel." image={card} bare>
   <main class="stage" id="room" data-guests={guests.join(' ')} data-hidden={hidden.join(' ') || undefined}>
     <h1 class="sr">Exhibition</h1>
     <img class="still" hidden data-src={card.src} alt={card.alt} />
-    <canvas id="view" aria-label="Two bodies in a dark room. Drag to turn them, scroll to come closer."></canvas>
+    <canvas id="view" aria-label="Two bodies in a dark room. Drag to turn them, scroll to come closer, click a place to focus on it."></canvas>
 
-    {/* The data, for whoever asks: a frame that grows with each body, and what the wind was where each day grew */}
+    {/* The data, for whoever asks: a frame that grows with each body, and how broad its water has made it on that day (or, on one that stands on a point, what the wind was where each day grew) */}
     <div class="data" id="data" aria-hidden="true">
-      {two.map((i) => <div class="frame" id={`frame-${i}`}><i></i><i></i><i></i><i></i><span class="fell"></span><span class="nth"></span></div>)}
+      {two.map((i) => <div class="frame" id={`frame-${i}`}><i></i><i></i><i></i><i></i><p><span class="fell"></span><span class="nth"></span></p></div>)}
+      {two.map((i) => <><i class="across" id={`across-${i}`}></i><i class="lead" id={`lead-${i}`}></i></>)}
       {two.map((i) => days.slice(0, 5).map((k) => <span class:list={['tag', { now: k === 0 }]} id={`tag-${i}-${k}`}></span>))}
     </div>
+    {/* and for everybody, now and then: what a day has just done to one of them, at the place where it did that */}
+    {two.map((i) => [0, 1, 2].map(() => <span class="sign" data-of={i} aria-hidden="true"><i></i><b></b></span>))}
 
     <div class="band" id="band">
       <section class="caption">
@@ -47,7 +50,8 @@ const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src
         <div class="month">
           <div class="bars" aria-hidden="true">{days.map(() => <span><i></i><i></i></span>)}</div>
           <i class="at" id="at" aria-hidden="true"></i>
-          <input id="day" type="range" min="0" max="31" step="0.01" value="0.6" aria-label="Day of the month" />
+          <div class="names" id="months" aria-hidden="true"></div>
+          <input id="day" type="range" min="0" max="31" step="0.01" value="0.6" aria-label="Day" />
         </div>
       </div>
 
@@ -56,7 +60,7 @@ const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src
         <button id="conditions" aria-pressed="false" title="The readings of this day, and what each of them changes">Conditions</button>
         <button data-light="black" aria-pressed="false" title="Black light: what is alive today glows">Black light</button>
         <button data-light="xray" aria-pressed="false" title="X-ray: how they stood on earlier days, one inside the other">X-ray</button>
-        <button id="museum" title="The month plays with its data, and nothing else. Escape brings the rest back">Museum mode</button>
+        <button id="museum" title="The season plays with its data, and nothing else. Escape brings the rest back">Museum mode</button>
       </div>
     </div>
     <button class="leave" id="leave" hidden>Leave museum mode</button>
@@ -67,7 +71,7 @@ const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src
   :global(:root) { --bar: 82px; }
   /* (what the corner of the bar says on other pages is of other places, and of this hour) */
   :global(.bar .now) { display: none; }
-  #room { height: 100dvh; min-height: 560px; background: #000; --one: #f0a24a; --other: #e86bb0; }
+  #room { height: 100dvh; min-height: 560px; }
   #room canvas { cursor: grab; }
   #room canvas:active { cursor: grabbing; }
   #room.failed .still { opacity: 1; object-fit: cover; }
@@ -75,76 +79,95 @@ const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src
   .band { position: absolute; left: var(--side); right: var(--side); bottom: 1.3rem; z-index: 5; display: grid; grid-template: 'caption controls' auto 'days days' auto / minmax(0, 1fr) auto; align-items: end; gap: 1rem 2rem; pointer-events: none; }
   .band :is(button, input, a) { pointer-events: auto; }
   .caption { grid-area: caption; display: grid; gap: 0.4rem; transition: opacity 0.9s; }
-  .caption h2 { font-size: clamp(2.3rem, 3.5vw, 3.9rem); font-variant-numeric: lining-nums; }
-  .caption .meta { color: var(--soft); }
-  .line { color: var(--dim); font-size: 0.95rem; min-height: 1.55em; }
-  .line b { font-weight: 500; color: var(--paper); margin-right: 0.35em; }
-  /* (which colour in the row of days is whose) */
-  .band :global(.dot) { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 0.7em; vertical-align: 1px; background: var(--one); }
-  .band :global(.dot.b) { background: var(--other); }
+  .caption h2 { font-size: clamp(1.6rem, 2.5vw, 2.9rem); }
+  .line { color: var(--soft); font-size: 0.95rem; min-height: 1.5em; }
+  .line b { font-weight: 600; color: var(--paper); margin-right: 0.35em; }
   .caption .meta :global(a), .caption .meta :global(span) { white-space: nowrap; margin-right: 1.3em; border: 0; }
-  .caption .meta :global(a:hover) { color: var(--paper); }
+  .caption .meta :global(span) { font-weight: 400; color: var(--soft); }
+  .caption .meta :global(a:hover) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.3em; }
 
   .controls { grid-area: controls; }
-  .controls button[aria-disabled='true'] { opacity: 0.42; cursor: default; background: none; }
-  .leave { position: absolute; right: var(--side); top: 1.6rem; z-index: 6; height: 44px; padding: 0 1.1rem; font-size: 0.86rem; color: var(--paper); background: #101114ce; border: 1px solid #ffffff29; border-radius: 40px; transition: opacity 0.6s; }
+  .controls button[aria-disabled='true'] { color: var(--edge); cursor: default; }
+  .leave { position: absolute; right: var(--side); top: 1.6rem; z-index: 6; height: 44px; padding: 0 1.1rem; font-size: 0.88rem; color: var(--paper); border: 1px solid var(--edge); border-radius: 40px; transition: opacity 0.6s; }
   :global(body.idle) .leave:not(:focus-visible) { opacity: 0; }
   :global(body.idle) #room canvas { cursor: none !important; }
 
-  /* The days: how open the one body is on each, upward, and the other, downward. Those to come are flat, and nobody knows them yet */
+  /* The days: how high the water stood at the one place on each, upward, and at the other, downward. So the row has the outline of both bodies. Those to come are flat, and nobody knows them yet */
   .days { grid-area: days; display: flex; align-items: center; gap: 0.6rem; transition: opacity 0.9s; }
   .play { flex: none; width: 44px; height: 44px; margin-left: -14px; display: grid; place-items: center; }
   .play svg { width: 16px; height: 16px; fill: none; stroke: var(--soft); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .play:hover svg { stroke: var(--paper); }
   .play .off, .play[aria-pressed='true'] .on { display: none; }
   .play[aria-pressed='true'] .off { display: block; }
-  .month { position: relative; flex: 1; height: 44px; }
-  .bars { position: absolute; inset: 3px 0; display: grid; grid-template-columns: repeat(31, 1fr); }
+  .month { position: relative; flex: 1; height: 44px; margin-bottom: 1.15rem; }
+  .names { position: absolute; left: 0; right: 0; top: calc(100% + 0.15rem); height: 1rem; font: 400 0.78rem/1rem var(--type); color: var(--soft); container-type: inline-size; }
+  .names :global(span) { position: absolute; top: 0; padding-left: 0.4rem; border-left: 1px solid var(--edge); white-space: nowrap; }
+  /* (where there is no room for their whole names they have the short ones) */
+  .names :global(:is(b, i)) { font: inherit; }
+  .names :global(i) { display: none; }
+  @container (max-width: 250px) { .names :global(b) { display: none; } .names :global(i) { display: inline; } }
+  .bars { position: absolute; inset: 3px 0; display: grid; grid-template-columns: repeat(var(--days, 92), 1fr); }
   .bars span { display: grid; grid-template-rows: 1fr 1fr; justify-items: center; row-gap: 1px; }
-  .bars i { width: 3px; border-radius: 2px; background: #ffffff; opacity: 0.22; transform: scaleY(0.12); transform-origin: 50% 100%; transition: transform 1.1s cubic-bezier(0.2, 0.7, 0.2, 1), background 0.6s, opacity 0.6s; }
-  .bars i + i { transform-origin: 50% 0; }
-  .bars .past i { opacity: 0.95; background: var(--one); transform: scaleY(var(--a)); }
-  .bars .past i + i { background: var(--other); transform: scaleY(var(--b)); }
-  .at { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: #ffffff8c; pointer-events: none; }
+  /* (its height is laid on and not drawn out, so that the dots of the second stay round) */
+  .bars i { width: min(3px, 62%); height: 12%; align-self: end; background: var(--edge); transition: height 1.1s cubic-bezier(0.2, 0.7, 0.2, 1), background 0.6s; }
+  .bars i + i { align-self: start; }
+  .bars .past i { background: var(--paper); height: calc(100% * var(--a)); }
+  .bars .past i + i { background: radial-gradient(circle at 50% 50%, var(--paper) 1.25px, #0000 1.6px) 50% 0 / 3px 5px repeat-y; height: calc(100% * var(--b)); }
+  .at { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--paper); pointer-events: none; }
   .month input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; appearance: none; -webkit-appearance: none; }
   .month input::-webkit-slider-thumb { -webkit-appearance: none; width: 2px; height: 44px; }
   .month input::-moz-range-thumb { width: 2px; height: 44px; border: 0; }
-  .month:has(input:focus-visible) { outline: 1.5px solid var(--peach); outline-offset: 4px; border-radius: 4px; }
+  .month:has(input:focus-visible) { outline: 1.5px solid var(--paper); outline-offset: 4px; border-radius: 4px; }
+
+  .sign { position: absolute; left: 0; top: 0; z-index: 3; opacity: 0; pointer-events: none; white-space: nowrap; font: 500 0.82rem/22px var(--type); color: var(--paper); text-shadow: 0 0 4px var(--ground), 0 0 9px var(--ground); }
+  .sign b { font-weight: 500; }
+  .sign i { position: absolute; left: 0; top: 0; width: 0; height: 1px; background: var(--soft); transform-origin: 0 50%; }
+  .sign i::before { content: ''; position: absolute; left: -2.5px; top: -2px; width: 5px; height: 5px; border-radius: 50%; background: var(--paper); }
 
   /* the data */
-  .data { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 0.7s; font: 0.76rem/1.4 var(--mono); letter-spacing: 0.02em; overflow: hidden; }
+  .data { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 0.7s; font: 400 0.86rem/1.4 var(--type); text-shadow: 0 0 4px var(--ground), 0 0 9px var(--ground); overflow: hidden; }
   #room[data-conditions] .data { opacity: 1; }
-  .frame { position: absolute; left: 0; top: 0; border: 1px solid #ffffffa8; opacity: 0; transition: opacity 0.7s; }
+  .frame { position: absolute; left: 0; top: 0; border: 1px solid var(--edge); opacity: 0; transition: opacity 0.7s; }
   .frame.on { opacity: 1; }
-  .frame i { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+  .frame i { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--soft); }
   .frame i:nth-child(1) { left: -3.5px; top: -3.5px; }
   .frame i:nth-child(2) { right: -3.5px; top: -3.5px; }
   .frame i:nth-child(3) { left: -3.5px; bottom: -3.5px; }
   .frame i:nth-child(4) { right: -3.5px; bottom: -3.5px; }
-  .fell { position: absolute; left: 0; bottom: calc(100% + 9px); white-space: nowrap; }
-  .nth { position: absolute; right: 0; top: calc(100% + 9px); white-space: nowrap; }
-  .tag { position: absolute; left: 0; top: 0; padding: 0.12rem 0.42rem; white-space: nowrap; color: var(--soft); background: #000000a6; border: 1px solid #ffffff38; opacity: 0; transition: opacity 0.45s; }
-  .tag.now { color: #0b0b0c; background: #fff; border-color: #fff; padding: 0.2rem 0.5rem; }
-  .tag.on { opacity: 0.85; }
+  .frame p { position: absolute; left: 0; top: calc(100% + 9px); display: flex; gap: 1rem; margin: 0; white-space: nowrap; }
+  #frame-1 p { left: auto; right: 0; }
+  /* (of two that lie one over the other the upper one has its words over it) */
+  .frame p:global(.over) { top: auto; bottom: calc(100% + 9px); }
+  .across, .lead { position: absolute; left: 0; top: 0; width: 1px; height: 0; margin-left: -0.5px; background: var(--paper); transform-origin: 50% 0; opacity: 0; transition: opacity 0.45s; }
+  .lead { background: var(--soft); }
+  .across::before, .across::after { content: ''; position: absolute; left: -5px; width: 11px; height: 1px; background: var(--paper); }
+  .across::before { top: 0; }
+  .across::after { bottom: 0; }
+  :is(.across, .lead).on { opacity: 1; }
+  .tag { position: absolute; left: 0; top: 0; white-space: nowrap; color: var(--soft); opacity: 0; transition: opacity 0.45s; }
+  .tag.now { color: var(--paper); font-weight: 600; }
+  .tag :global(b) { display: block; font: 550 expanded 1.15rem/1.2 var(--type); letter-spacing: -0.02em; }
+  .tag :global(em) { display: block; font: 400 0.75rem/1.3 var(--type); color: var(--soft); }
+  .tag.on { opacity: 1; }
   .tag.now.on { opacity: 1; }
 
   .reads { position: fixed; top: calc(var(--bar) + 0.6rem); left: var(--side); width: 11.5rem; opacity: 0; visibility: hidden; transition: opacity 0.7s, visibility 0.7s; }
   #reads-1 { left: auto; right: var(--side); text-align: right; }
   #room[data-conditions] .reads.on { opacity: 1; visibility: visible; }
-  .reads :global(.whose) { font: 0.7rem/1.5 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--soft); margin-bottom: 1rem; }
+  .reads :global(.whose) { font-size: 0.95rem; font-weight: 600; line-height: 1.35; margin-bottom: 1rem; }
   .reads :global(dl) { margin: 0; display: grid; gap: 0.95rem; }
-  .reads :global(dt) { font-size: 0.8rem; line-height: 1.3; color: var(--dim); }
+  .reads :global(dt) { font-size: 0.86rem; font-weight: 600; line-height: 1.3; }
   .reads :global(dd) { margin: 0; }
-  .reads :global(.value) { font: 400 1.75rem/1.1 var(--display); letter-spacing: -0.02em; font-variant-numeric: lining-nums; color: var(--paper); }
-  .reads :global(.value small) { font: 0.72rem var(--mono); letter-spacing: 0.02em; color: var(--soft); margin-left: 0.3rem; }
-  .reads :global(.does) { font-size: 0.8rem; line-height: 1.35; color: var(--peach); }
+  .reads :global(.value) { font: 550 expanded 1.22rem/1.2 var(--type); letter-spacing: -0.02em; }
+  .reads :global(.value small) { font: 400 0.84rem var(--type); letter-spacing: 0; color: var(--soft); margin-left: 0.3rem; }
+  .reads :global(.does) { font-size: 0.84rem; line-height: 1.35; color: var(--soft); }
 
   /* Between one two and the next the words go with the light. In museum mode only the data is left, and that fades when the month is over */
-  #room.turning :is(.caption, .days, .data, .reads) { opacity: 0 !important; }
+  #room.turning :is(.caption, .days, .data, .reads, .sign) { opacity: 0 !important; }
   :global(body.museum .bar), :global(body.museum) .controls, :global(body.museum) .play { display: none; }
   :global(body.museum) .band { grid-template: 'caption' auto 'days' auto / minmax(0, 1fr); }
-  :global(body.museum) #room.over :is(.caption, .days, .data, .reads) { opacity: 0 !important; transition-duration: 3.2s; }
-  :global(body.still astro-dev-toolbar), :global(body.still .bar), :global(body.still) :is(.band, .data) { display: none; }
+  :global(body.museum) #room.over :is(.caption, .days, .data, .reads, .sign) { opacity: 0 !important; transition-duration: 3.2s; }
+  :global(body.still astro-dev-toolbar), :global(body.still .bar), :global(body.still) :is(.band, .data, .sign) { display: none; }
 
   @media (max-width: 1180px) {
     .band { grid-template: 'caption' auto 'days' auto 'controls' auto / minmax(0, 1fr); gap: 0.7rem; }
@@ -152,9 +175,8 @@ const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src
   }
   @media (max-width: 880px) {
     .band { bottom: 1rem; }
-    .controls { justify-self: stretch; flex-wrap: wrap; justify-content: center; border-radius: 26px; }
-    .controls button { height: 44px; flex: 1 1 28%; padding: 0 0.4rem; white-space: nowrap; }
-    .bars i { width: 2px; }
+    .controls { justify-self: stretch; flex-wrap: wrap; justify-content: space-between; gap: 0 1.1rem; }
+    .controls button { white-space: nowrap; font-size: 0.84rem; }
     /* on a narrow screen the readings stand in the band, two by two, and what each changes is left out */
     #room[data-conditions] :is(.line, .caption .meta) { display: none; }
     .band, :global(body.museum) .band { grid-template: 'caption caption' auto 'r0 r1' auto 'days days' auto 'controls controls' auto / minmax(0, 1fr) minmax(0, 1fr); }
@@ -164,7 +186,8 @@ const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src
     .reads :global(.whose) { margin-bottom: 0.4rem; }
     .reads :global(dl) { gap: 0.15rem; }
     .reads :global(dl div) { display: flex; justify-content: space-between; gap: 0.6rem; }
-    .reads :global(.value) { font: 0.8rem/1.5 var(--mono); letter-spacing: 0; }
+    .reads :global(.value) { font: 550 0.84rem/1.5 var(--type); letter-spacing: 0; }
+    .reads :global(dt) { font-size: 0.8rem; font-weight: 400; color: var(--soft); }
     .reads :global(.does) { display: none; }
     .tag:not(.now) { display: none; }
   }
@@ -174,31 +197,30 @@ const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src
     .band, :global(body.museum) .band { grid-template: 'caption .' auto 'days controls' auto / minmax(0, 1fr) auto; gap: 0.5rem 1rem; bottom: 0.7rem; }
     :global(body.museum) .band { grid-template: 'caption' auto 'days' auto / minmax(0, 1fr); }
     .caption { max-width: 15.5rem; gap: 0.25rem; }
-    .caption h2 { font-size: 1.9rem; }
-    .caption .meta { font-size: 0.6rem; }
+    .caption h2 { font-size: 1.52rem; }
+    .caption .meta { font-size: 0.76rem; }
     .caption .meta :global(a) { display: block; }
     .caption .meta :global(span) { display: none; }
     .line { font-size: 0.8rem; line-height: 1.4; }
     .month { height: 38px; }
     .play { height: 38px; }
-    .controls { flex-wrap: nowrap; justify-self: end; border-radius: 40px; }
-    .controls button { flex: none; height: 36px; padding: 0 0.6rem; font-size: 0.72rem; }
+    .controls { flex-wrap: nowrap; justify-self: end; }
+    .controls button { flex: none; height: 38px; font-size: 0.78rem; }
     .reads { display: block; position: fixed; width: clamp(7.7rem, 18vw, 9.6rem); top: 4.2rem; }
     #reads-1 { text-align: left; }
-    .reads :global(.whose) { font-size: 0.62rem; letter-spacing: 0.06em; white-space: nowrap; }
+    .reads :global(.whose) { font-size: 0.8rem; white-space: nowrap; }
     .leave { top: 0.8rem; height: 38px; }
   }
 </style>
 
 <script>
-  import { besideFive, PAIRS, type Pair, type Published } from '../grown/pairs';
-  import { css } from '../grown/palette';
+  import { besideSix, PAIRS, type Pair, type Published } from '../grown/pairs';
   import { Room, type Light, type State } from '../grown/room';
-  import { BEING, between, dated, fallen, number, readingsOf } from '../grown/words';
-  import { COMES } from '../grown/course';
+  import { drawn, lately, layTags } from '../grown/tags';
+  import { BEING, between, dated, fallen, monthsOf, readingsOf } from '../grown/words';
 
   const root = document.getElementById('room')!, $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T, asked = new URLSearchParams(location.search);
-  const slider = $<HTMLInputElement>('day'), bars = [...root.querySelectorAll<HTMLElement>('.bars span')], canvas = $<HTMLCanvasElement>('view'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, small = matchMedia('(max-width: 880px)'), low = matchMedia('(max-height: 520px) and (min-width: 600px)');
+  const slider = $<HTMLInputElement>('day'), row = root.querySelector<HTMLElement>('.bars')!, canvas = $<HTMLCanvasElement>('view'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, small = matchMedia('(max-width: 880px)'), low = matchMedia('(max-height: 520px) and (min-width: 600px)'); let bars = [...row.children] as HTMLElement[];
   if (asked.has('still')) document.body.classList.add('still');
 
   // Which two. They stand in a ring, and whoever comes back finds the two after those that were here last. (One pair, or one body, can be asked for by name)
@@ -208,33 +230,35 @@ const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src
   if (nth < 0) nth = 0;
   /** what is known of two of them. (One that was published is looked up when its turn has come; and if that cannot be done, the next two come instead) */
   const known = new Map<string, Pair>(PAIRS.map((p) => [p.key, p])), two = async (i: number): Promise<[Pair, number]> => {
-    for (let k = i; ; k = mod(k + 1)) { const key = ring[k], had = known.get(key); if (had) return [had, k]; try { const r = await fetch(`/bodies/${key}.json`); if (!r.ok) throw new Error(`${key} could not be read (${r.status}).`); const p = besideFive((await r.json()) as Published); known.set(key, p); return [p, k]; } catch (e) { console.warn(e); } }
+    for (let k = i; ; k = mod(k + 1)) { const key = ring[k], had = known.get(key); if (had) return [had, k]; try { const r = await fetch(`/bodies/${key}.json`); if (!r.ok) throw new Error(`${key} could not be read (${r.status}).`); const p = besideSix((await r.json()) as Published); known.set(key, p); return [p, k]; } catch (e) { console.warn(e); } }
   };
-  let pair: Pair, open: [number, number][] = []; [pair, nth] = await two(nth); let staged = pair.staged(), after: { pair: Pair; nth: number; staged: ReturnType<Pair['staged']> } | null = null;
+  let pair: Pair; [pair, nth] = await two(nth); let staged = pair.staged(), after: { pair: Pair; nth: number; staged: ReturnType<Pair['staged']> } | null = null;
 
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...inside: (string | Node)[]) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...inside); return e; };
 
   // --- the page, for these two ---
-  const dayOf = (t: number) => Math.min(pair.rows[0].length - 1, Math.floor(Math.max(0, t - 1e-6)));
+  /** which of its dates a time is in: a season goes on by some days at a time (`each`) */
+  const many = () => pair.rows[0].length, dayOf = (t: number) => Math.min(many() - 1, Math.floor(Math.max(0, t * pair.each - 1e-6)));
   const names = () => {
-    open = staged.course.map((t) => t.open); try { localStorage.setItem(KEY, pair.key); } catch { /* it is only a preference */ }
-    root.style.setProperty('--one', css(pair.colours[0].uHigh)); root.style.setProperty('--other', css(pair.colours[1].uHigh));
-    const year = pair.rows[0].at(-1)!.date.slice(0, 4); $('names').replaceChildren(...pair.names.flatMap((name, i) => { const a = make('a', '', make('i', i ? 'dot b' : 'dot'), name); a.href = `/specimens/${pair.pages[i]}`; return [a, ' ']; }), make('span', '', year));
-    const high = (v = 0) => (0.10 + 0.45 * (Math.tanh(2.2 * v) + 1)).toFixed(3); bars.forEach((b, i) => { b.style.setProperty('--a', high(open[i]?.[0])); b.style.setProperty('--b', high(open[i]?.[1])); });
-    canvas.setAttribute('aria-label', `${pair.names[0]} and ${pair.names[1]}, two grown bodies in a dark room. Drag to turn them, scroll to come closer.`); told = ''; shownDay = -1;
+    try { localStorage.setItem(KEY, pair.key); } catch { /* it is only a preference */ } const n = many(); while (row.children.length > n) row.lastElementChild!.remove(); while (row.children.length < n) row.append(row.firstElementChild!.cloneNode(true)); bars = [...row.children] as HTMLElement[]; root.style.setProperty('--days', String(n)); slider.max = String(staged.course.length);
+    $('names').replaceChildren(...pair.names.flatMap((name, i) => { const a = make('a', '', make('i', i ? 'dot b' : 'dot'), name); a.href = `/specimens/${pair.pages[i]}`; return [a, ' ']; }), make('span', '', monthsOf(pair.rows[0])));
+    const [a, b] = pair.levels(), high = (v = 0.5) => (0.10 + 0.90 * v).toFixed(3); bars.forEach((e, i) => { e.style.setProperty('--a', high(a[i])); e.style.setProperty('--b', high(b[i])); });
+    // (and where each month begins)
+    $('months').replaceChildren(...pair.rows[0].flatMap((r, i) => { if (i && !r.date.endsWith('-01')) return []; const e = make('span', '', make('b', '', dated(r.date, { month: 'long' })), make('i', '', dated(r.date, { month: 'short' }))); e.style.left = `${(100 * i / n).toFixed(2)}%`; return [e]; }));
+    canvas.setAttribute('aria-label', `${pair.names[0]} and ${pair.names[1]}, two grown bodies in a dark room. Drag to turn them, scroll to come closer, click a place to focus on it.`); told = ''; shownDay = -1;
   };
   let told = '', shownDay = -1, bothShown = false;
   /** what is happening, in a few words */
   const say = (S: State) => {
-    const i = dayOf(S.day), key = `${i} ${S.both} ${S.be} ${S.forced} ${S.touching}`; slider.value = String(S.day); $('at').style.transform = `translateX(${(S.day / 31 * barsWide).toFixed(1)}px)`;
+    const i = dayOf(S.day), key = `${i} ${S.both} ${S.be} ${S.forced} ${S.touching}`; slider.value = String(S.day); $('at').style.transform = `translateX(${(Math.min(1, S.day * pair.each / many()) * barsWide).toFixed(1)}px)`;
     if (key === told) return; told = key; const rows: [typeof pair.rows[0][0], typeof pair.rows[0][0]] = [pair.rows[0][i], pair.rows[1][i]], [a, b] = pair.names;
-    const [phase, why] = !S.both ? ['Growing', `${a} is alone. ${b} comes on ${dated(pair.rows[0][COMES].date)}.`] : S.forced ? ['Attracting', S.touching ? 'They touch, and each takes some of the other’s colour.' : 'They have been called together.'] : [BEING[S.be], between(S.tie, pair.places, rows, pair.names)];
+    const [phase, why] = !S.both ? ['Growing', `${a} is here. ${b} is on its way.`] : S.forced ? ['Attracting', S.touching ? 'They touch, and each takes some of the other’s colour.' : 'They have been called together.'] : i === 0 ? ['Growing', 'It is the first day for both.'] : [BEING[S.be], between(S.tie, pair.made, rows, pair.names)];
     if ($('phase').textContent !== phase) $('phase').textContent = phase; if ($('why').textContent !== why) $('why').textContent = why;
     $('meet').setAttribute('aria-disabled', String(S.forced));
     if (i !== shownDay || S.both !== bothShown) {
       shownDay = i; bothShown = S.both; $('date').textContent = dated(rows[0].date); slider.setAttribute('aria-valuetext', `${dated(rows[0].date)}, day ${i + 1} of ${pair.rows[0].length}`); bars.forEach((el, k) => el.classList.toggle('past', k <= i));
-      pair.places.forEach((p, k) => {
-        const all = readingsOf(p, rows[k]), box = $(`reads-${k}`), list = make('dl'); box.classList.toggle('on', k === 0 || S.both);
+      pair.made.forEach((m, k) => {
+        const all = readingsOf(m, i), box = $(`reads-${k}`), list = make('dl'); box.classList.toggle('on', k === 0 || S.both);
         for (const r of all) list.append(make('div', '', make('dt', '', r.name), make('dd', 'value', r.value, ...(r.unit ? [make('small', '', r.unit)] : [])), make('dd', 'does', r.does))); box.replaceChildren(make('p', 'whose', make('i', k ? 'dot b' : 'dot'), pair.names[k]), list);
         const frame = $(`frame-${k}`); frame.querySelector('.fell')!.textContent = fallen(pair.rows[k], i + 1); frame.querySelector('.nth')!.textContent = `${i + 1}/${pair.rows[k].length}`;
       });
@@ -242,23 +266,43 @@ const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src
   };
   names();
 
-  /** the frames, and what the wind was where each day grew, laid over the picture */
+  /** what of the page the words on the picture have: they stand under the menu, and between the readings where those stand at both sides */
+  const under = () => (document.body.classList.contains('museum') ? 14 : low.matches ? 58 : 70), sidesOf = (S: State): [number, number] => (root.hasAttribute('data-conditions') && (!small.matches || low.matches) ? [$('reads-0').getBoundingClientRect().right + 10, S.both ? $('reads-1').getBoundingClientRect().left - 10 : root.clientWidth - 12] : [0, root.clientWidth]);
+  /** What a day has just done to one of them, at the place on it where it did that: one thing at a time, and with the data on the picture up to three. While nothing moves on, nothing is said */
+  const told2 = [0, 1].map((k) => [...root.querySelectorAll<HTMLElement>(`.sign[data-of="${k}"]`)]); let says = 0;
+  const signs = (S: State, placed: number[][]) => {
+    const data = root.hasAttribute('data-conditions'), on = (S.playing || data) && !S.over; says += ((on ? 1 : 0) - says) * 0.06; const [l, r] = sidesOf(S), foot = $(low.matches ? 'days' : 'band').getBoundingClientRect().top - root.getBoundingClientRect().top; room.boxes().forEach((b, k) => layTags(told2[k], b && (k === 0 || S.both) ? lately(pair.made[k], room.signs(k === 1), S.day, data && !low.matches ? 3 : 1, data) : [], S.day, says, (s) => { const p = room.signAt(k === 1, s); return [p.x, p.y]; }, b ? (b.t + b.b) / 2 : 0, { l, t: under(), r, b: foot - 12 }, placed, room.covers(k === 1)));
+  };
+  /** the frames, and what was read where each day grew (its wind; or, on one that lies on its side, what its water did), laid over the picture */
   const tags = [0, 1].map((k) => [0, 1, 2, 3, 4].map((j) => $(`tag-${k}-${j}`))), on = new Map<HTMLElement, boolean>(), side = [0, 0];
   const lay = (S: State) => {
-    if (!root.hasAttribute('data-conditions')) return; const i = dayOf(S.day), placed: number[][] = [];
+    const i = dayOf(S.day), placed: number[][] = []; if (!root.hasAttribute('data-conditions')) { signs(S, placed); return; }
     room.boxes().forEach((b, k) => {
-      const frame = $(`frame-${k}`); frame.classList.toggle('on', !!b); if (b) { const m = 14; frame.style.transform = `translate(${(b.l - m).toFixed(1)}px, ${(b.t - m).toFixed(1)}px)`; frame.style.width = `${(b.r - b.l + 2 * m).toFixed(1)}px`; frame.style.height = `${(b.b - b.t + 2 * m).toFixed(1)}px`; }
-      if (b) for (const e of frame.querySelectorAll<HTMLElement>('.fell, .nth')) { const over = e.className === 'fell', l = over ? b.l - 14 : b.r + 14 - e.offsetWidth, t = over ? b.t - 23 - e.offsetHeight : b.b + 23; placed.push([l, t, l + e.offsetWidth, t + e.offsetHeight]); }
+      const frame = $(`frame-${k}`); frame.classList.toggle('on', !!b); if (!b) return; const m = 14, words = frame.querySelector('p')!, l = k ? b.r + m - words.offsetWidth : b.l - m, over = k > 0 && small.matches && !low.matches, t = over ? b.t - m - 9 - words.offsetHeight : b.b + m + 9; words.classList.toggle('over', over);
+      frame.style.transform = `translate(${(b.l - m).toFixed(1)}px, ${(b.t - m).toFixed(1)}px)`; frame.style.width = `${(b.r - b.l + 2 * m).toFixed(1)}px`; frame.style.height = `${(b.b - b.t + 2 * m).toFixed(1)}px`; placed.push([l, t, l + words.offsetWidth, t + words.offsetHeight]);
     });
-    room.boxes().forEach((b, k) => tags[k].forEach((tag, j) => {
-      const day = j ? i + 0.5 - j : S.day, at = b && day > 0.4 && !(j && small.matches) ? room.grew(k === 1, day) : null; let show = !!at;
+    room.boxes().forEach((b, k) => {
+      const flat = !!pair.made[k].kind, two = b && flat && S.day > 0.4 && (k === 0 || S.both) ? room.measure(k === 1, S.day) : null, [first, ...rest] = tags[k], lines = [$(`across-${k}`), $(`lead-${k}`)], seen = (e: HTMLElement, yes: boolean) => { if (on.get(e) !== yes) { on.set(e, yes); e.classList.toggle('on', yes); } };
+      if (!flat) { for (const e of lines) seen(e, false); return; } for (const e of rest) seen(e, false);
+      // (on one that lies on its side the slice of that day is measured from end to end, and what made it so broad stands beyond the one end, clear of the body: on the outer side if there is room)
+      let to: number[] | null = null; if (two) {
+        const q = readingsOf(pair.made[k], i)[0], text = `${q.value} ${q.unit}`.trim(); if (first.dataset.text !== text + q.name) { first.dataset.text = text + q.name; first.replaceChildren(make('b', '', text), make('em', '', q.name)); } const w = first.offsetWidth, h = first.offsetHeight, bodies = room.covers(k === 1), [l0, r0] = sidesOf(S), wide = [Math.max(10, l0), Math.min(root.clientWidth - 10, r0)], top = under();
+        const seats = (S.both && !k ? [-1, 1] : [1, -1]).map((way) => { const end = two[0][0] * way > two[1][0] * way ? two[0] : two[1], edge = bodies[0].side(end[1] - h / 2 - 3, end[1] + h / 2 + 3, way as 1 | -1), x = Math.max(isFinite(edge) ? edge * way : -Infinity, end[0] * way) * way + (way > 0 ? 16 : -16 - w); return { x, y: end[1] - h / 2, end, foot: [way > 0 ? x - 5 : x + w + 5, end[1]] }; });
+        { const end = two[0][1] < two[1][1] ? two[0] : two[1], x = Math.min(wide[1] - w, Math.max(wide[0], end[0] - w / 2)), y = bodies[0].edge(x - 6, x + w + 6, -1) - h - 14; seats.push({ x, y, end, foot: [Math.min(x + w, Math.max(x, end[0])), y + h + 2] }); }
+        const fits = (s: (typeof seats)[0]) => isFinite(s.x) && isFinite(s.y) && s.x >= wide[0] && s.x + w <= wide[1] && s.y > top && !placed.some(([l, t, r, u]) => s.x - 6 < r && s.x + w + 6 > l && s.y - 4 < u && s.y + h + 4 > t) && !bodies.some((o) => o.under(s.x - 4, s.y + 2, s.x + w + 4, s.y + h - 2)), seat = fits(seats[side[k]]) ? side[k] : seats.findIndex(fits);
+        if (seat >= 0) { side[k] = seat; const s = seats[seat]; to = s.foot; first.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`; placed.push([s.x, s.y, s.x + w, s.y + h]); drawn(lines[1], s.end, s.foot); } drawn(lines[0], two[0], two[1]);
+      }
+      seen(lines[0], !!two); seen(lines[1], !!to); seen(first, !!to);
+    });
+    room.boxes().forEach((b, k) => pair.made[k].kind || tags[k].forEach((tag, j) => {
+      const each = pair.each, day = j ? S.day - j : S.day, at = b && day > 0.4 && !(j && small.matches) ? room.grew(k === 1, day) : null; let show = !!at;
       if (at) {
-        const text = `${number(pair.rows[k][Math.max(0, i - j)].wind, 0)}${j ? '' : ' km/h'}`; if (tag.textContent !== text) tag.textContent = text; const w = tag.offsetWidth, h = tag.offsetHeight, gap = on.get(tag) ? 2 : 9, free = ([x, y]: number[]) => !placed.some(([l, t, r, u]) => x - gap < r && x + w + gap > l && y - gap < u && y + h + gap > t);
+        const q = readingsOf(pair.made[k], Math.max(0, i - j * each)).find((r) => (pair.made[k].kind ? true : r.name === 'Wind'))!, text = `${q.value}${j ? '' : ` ${q.unit}`}`; if (tag.textContent !== text) tag.textContent = text; const w = tag.offsetWidth, h = tag.offsetHeight, gap = on.get(tag) ? 2 : 9, free = ([x, y]: number[]) => !placed.some(([l, t, r, u]) => x - gap < r && x + w + gap > l && y - gap < u && y + h + gap > t);
         // (that of today is always there: beside the place where it stands, on the first side of it that has room, and on the side where it was for as long as it can)
         const sides = j ? [[at.x - w / 2, at.y - h / 2]] : [[12, -h - 8], [12, 10], [-w - 12, -h - 8], [-w - 12, 10]].map(([x, y]) => [at.x + x, at.y + y]), was = j ? 0 : side[k], to = free(sides[was]) ? was : sides.findIndex(free); show = !j || to >= 0; if (!j && to >= 0) side[k] = to; const [x, y] = sides[j ? 0 : side[k]]; if (show) placed.push([x, y, x + w, y + h]); tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       }
       if (on.get(tag) !== show) { on.set(tag, show); tag.classList.toggle('on', show); }
-    }));
+    })); signs(S, placed);
   };
 
   // --- the room ---
@@ -267,7 +311,7 @@ const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src
   const clear = () => {
     const data = root.hasAttribute('data-conditions'), h = root.clientHeight, top = root.getBoundingClientRect().top, beside = data && (!small.matches || low.matches); barsWide = root.querySelector<HTMLElement>('.month')!.clientWidth; const side = beside ? $('reads-0').offsetWidth + 0.05 * innerWidth + (low.matches ? 36 : 40) : 0.05 * innerWidth;
     room?.leaves(document.body.classList.contains('still') ? { top: 30, bottom: 30, left: 30, right: 30 } : {
-      top: (document.body.classList.contains('museum') ? 30 : low.matches ? 26 : 84) + (data ? (low.matches ? 42 : 34) : 0), bottom: h - ($(low.matches ? 'days' : 'band').getBoundingClientRect().top - top) + (low.matches ? (data ? 46 : 12) : data ? 34 : 22),
+      top: (document.body.classList.contains('museum') ? 30 : low.matches ? 48 : 84) + (data ? (low.matches ? 42 : 34) : 0), bottom: h - ($(low.matches ? 'days' : 'band').getBoundingClientRect().top - top) + (low.matches ? (data ? 46 : 12) : data ? 48 : 22),
       left: low.matches && !data ? root.querySelector('.caption')!.getBoundingClientRect().right + 8 : side, right: side,
     });
   };
@@ -275,7 +319,7 @@ const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src
   const light = (to: Light) => { room.light = room.light === to ? 'day' : to; for (const b of root.querySelectorAll<HTMLElement>('[data-light]')) b.setAttribute('aria-pressed', String(b.dataset.light === room.light)); };
   const play = (on: boolean) => { room.playing = on; $('play').setAttribute('aria-pressed', String(!on)); $('play').setAttribute('aria-label', on ? 'Pause the room' : 'Let it go on'); };
 
-  // Museum mode: the month plays with its data, and at the end that fades and the bodies are alone. The way out shows when the pointer moves, and goes again.
+  // Museum mode: the season plays with its data, and at the end that fades and the bodies are alone. The way out shows when the pointer moves, and goes again.
   let resting = 0; const isMuseum = () => document.body.classList.contains('museum');
   const stirred = () => { if (!isMuseum()) return; document.body.classList.remove('idle'); clearTimeout(resting); resting = window.setTimeout(() => document.body.classList.add('idle'), 2600); };
   const museum = (on: boolean) => {
@@ -283,17 +327,18 @@ const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src
     conditions(on, false); if (on) play(true); if (kept) $(on ? 'leave' : 'museum').focus(); stirred();
   };
 
-  /** when the month is over the two stay for a while, and then the next two come. They are made ready before that, behind the scenes */
-  const STAY = 34, READY = 23; let stays = 0, was = performance.now(), readying = false, turning = false;
+  /** when the season is over the two stay for a while, and then the next two come. They are made ready before that, behind the scenes */
+  const STAY = 34, READY = 0.74; let stays = 0, was = performance.now(), readying = false, turning = false;
   const onward = (S: State) => {
     const now = performance.now(), dt = Math.min(0.1, (now - was) / 1000); was = now; root.classList.toggle('over', S.over);
-    if (!readying && !calm && (small.matches ? S.over : S.day > READY)) { readying = true; void two(mod(nth + 1)).then(([next, at]) => { after = { pair: next, nth: at, staged: next.staged() }; return room.next(after.staged); }).catch((e) => console.warn(e)); }
+    if (!readying && !calm && (small.matches ? S.over : S.day > READY * S.last)) { readying = true; void two(mod(nth + 1)).then(([next, at]) => { after = { pair: next, nth: at, staged: next.staged() }; return room.next(after.staged); }).catch((e) => console.warn(e)); }
     stays = S.over && S.playing && !room.holds ? stays + dt : 0; if (stays < STAY || turning || !after || !room.nextIsReady) return;
     turning = true; root.classList.add('turning'); void room.turn().then(() => { ({ pair, nth, staged } = after!); after = null; names(); stays = 0; setTimeout(() => { root.classList.remove('turning'); turning = readying = false; }, 500); });
   };
 
   try {
-    const first = Math.max(0.6, Math.min(31, Number(asked.get('day')) || (calm ? 26 : 0.6))); room = new Room(canvas, staged, { calm, day: first }); clear();
+    // (?day= is a date of theirs, counted from the first)
+    const last = staged.course.length, first = Math.max(0.6, Math.min(last, Number(asked.get('day')) / pair.each || (calm ? last : 0.6))); room = new Room(canvas, staged, { calm, day: first }); clear();
     room.drawnTo = (S) => { say(S); lay(S); if (!asked.has('still')) onward(S); };
     await room.done; root.classList.add('grown'); if (calm || asked.has('still')) play(false); clear();
 
@@ -305,7 +350,7 @@ const two = [0, 1], days = Array.from({ length: 31 }, (_, i) => i), card = { src
     let held = false; const hold = (on: boolean) => { held = on; room.holds = on || (root.hasAttribute('data-conditions') && !isMuseum()); };
     slider.addEventListener('pointerdown', () => hold(true)); for (const e of ['pointerup', 'pointercancel', 'blur'] as const) slider.addEventListener(e, () => { if (held) hold(false); });
     slider.addEventListener('input', () => room.seek(Number(slider.value)));
-    slider.addEventListener('keydown', (e) => { const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -7, PageUp: 7 }[e.key]; if (by) { e.preventDefault(); room.seek(Math.floor(room.state.day - 1e-6) + 0.5 + by); } });
+    slider.addEventListener('keydown', (e) => { const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -7, PageUp: 7 }[e.key]; if (by) { e.preventDefault(); room.seek((dayOf(room.state.day) + 0.5 + by) / pair.each); } });
     for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, stirred);
     addEventListener('keydown', (e) => { if (e.key === 'Escape') museum(false); if (e.key === ' ' && !(e.target as HTMLElement).closest('a, button')) { e.preventDefault(); play(!room.playing); } });
     addEventListener('resize', clear); new ResizeObserver(clear).observe($('band'));

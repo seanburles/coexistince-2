@@ -72,41 +72,41 @@ const tries = [
 
 <style>
   :global(:root) { --bar: 82px; }
-  #room { position: relative; height: 100dvh; min-height: 560px; overflow: hidden; background: #000; }
+  #room { position: relative; height: 100dvh; min-height: 560px; overflow: hidden; background: var(--ground); }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .growing { position: absolute; left: 50%; top: 50%; translate: -50% -50%; margin: 0; pointer-events: none; }
   .who { position: absolute; left: var(--side); top: calc(var(--bar) + 0.6rem); display: grid; gap: 0.35rem; max-width: 26rem; pointer-events: none; }
-  .who h1 { font-size: clamp(2rem, 3.4vw, 3.2rem); margin: 0; }
+  .who h1 { font-size: clamp(1.6rem, 2.5vw, 2.6rem); margin: 0; }
   .who .soft { margin: 0; max-width: 24em; }
   .panel { position: absolute; left: var(--side); bottom: clamp(1.2rem, 3vw, 2.2rem); display: grid; gap: 1rem; max-width: min(34rem, calc(100vw - 2 * var(--side))); }
-  .seen { width: 168px; aspect-ratio: 4 / 3; border: 1px solid var(--edge); border-radius: 10px; overflow: hidden; background: #0b0b0c; }
+  .seen { width: 168px; aspect-ratio: 4 / 3; border: 1px solid var(--edge); border-radius: 10px; overflow: hidden; background: var(--ground); }
   .seen { position: relative; flex: none; }
   .seen video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
   /* beside the picture, the microphone: which it is, how loud it hears the room, and why where it hears nothing */
   .sees { display: flex; align-items: flex-end; gap: 0.9rem; }
   .sees[hidden] { display: none; }
   .mic { display: grid; gap: 0.4rem; flex: 1 1 10rem; min-width: 0; max-width: 21rem; }
-  .mic select { font: inherit; font-size: 0.8rem; color: var(--paper); background: #0d0e10; border: 1px solid var(--edge); border-radius: 8px; padding: 0.45rem 0.6rem; width: 100%; min-width: 0; }
+  .mic select { font: inherit; font-size: 0.8rem; color: var(--paper); background: var(--ground); border: 1px solid var(--edge); border-radius: 8px; padding: 0.45rem 0.6rem; width: 100%; min-width: 0; }
   .mic .meter { position: relative; display: block; height: 5px; border-radius: 3px; background: var(--edge); overflow: hidden; }
   .mic .meter[hidden] { display: none; }
-  .mic .meter b { position: absolute; inset: 0; background: var(--peach); transform-origin: left; transform: scaleX(0); }
+  .mic .meter b { position: absolute; inset: 0; background: var(--paper); transform-origin: left; transform: scaleX(0); }
   .mic .meter u { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--paper); opacity: 0.7; }
   .mic p { margin: 0; font-size: 0.8rem; line-height: 1.4; }
   .mic p:empty { display: none; }
   /* what to try: each lights as it is seen to be done */
   .try { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.45rem; }
-  .try li { font: 0.72rem/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; padding: 0.6rem 0.8rem; border: 1px solid var(--edge); border-radius: 999px; color: var(--soft); background: #0d0e10b8; transition: color 0.25s, border-color 0.25s, background 0.25s, opacity 0.25s; }
-  .try li.on { color: #1a1714; background: var(--peach); border-color: var(--peach); }
+  .try li { font: 400 0.84rem/1 var(--type); padding: 0.6rem 0.8rem; border: 1px solid var(--edge); border-radius: 999px; color: var(--soft); transition: color 0.25s, border-color 0.25s, background 0.25s, opacity 0.25s; }
+  .try li.on { color: var(--paper); border-color: var(--paper); font-weight: 600; }
   .try.blind li[data-face], .try.deaf li[data-ear] { opacity: 0.38; }
   /* what the sound it hears is doing to it, and its own note */
   .tuned { margin: 0; font-size: 0.82rem; line-height: 1.45; max-width: 34rem; }
   .air { display: grid; gap: 0.3rem; flex: none; }
-  .air select { font: inherit; font-size: 0.86rem; color: var(--paper); background: #0d0e10; border: 1px solid var(--edge); border-radius: 8px; padding: 0.55rem 0.7rem; max-width: min(19rem, 72vw); }
+  .air select { font: inherit; font-size: 0.86rem; color: var(--paper); background: var(--ground); border: 1px solid var(--edge); border-radius: 8px; padding: 0.55rem 0.7rem; max-width: min(19rem, 72vw); }
   #hears a { color: inherit; }
   .act { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; }
-  .act .primary { border: 0; cursor: pointer; font: inherit; font-weight: 600; padding: 0.95rem 1.6rem; flex: none; }
+  .act .primary { cursor: pointer; font: inherit; font-weight: 600; padding: 0.95rem 1.6rem; flex: none; }
   .act .primary:disabled { opacity: 0.6; cursor: progress; }
-  .act .primary[aria-pressed='true'] { background: none; color: var(--paper); box-shadow: inset 0 0 0 1px var(--edge); }
+  .act .primary[aria-pressed='true'] { background: none; color: var(--paper); border-color: var(--edge); }
   .act .soft { margin: 0; flex: 1 1 15rem; font-size: 0.86rem; line-height: 1.45; }
   .links { position: absolute; right: var(--side); bottom: clamp(1.2rem, 3vw, 2.2rem); margin: 0; display: flex; gap: 1.6rem; }
   .links .second { padding: 0.7rem 0; }

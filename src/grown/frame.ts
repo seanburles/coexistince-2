@@ -17,5 +17,19 @@ export function framed(all: ArrayLike<number>, centre: V, side: V, upward: V, fo
   }
   return { at, far, wide };
 }
+/** from which side a body is seen, and how it is held there: so many degrees round, so many up, and leaning by so many */
+export interface Stance { turn: number; rise: number; lean: number }
 /** how it is first seen, wherever it is seen alone */
 export const FIRST = { turn: 290, rise: -8, lean: 0, fov: 19, fill: 0.86 };
+/** A month that lies on its side is seen lying: its tail to the left and its front to the right, a little from above. So each of its days is over the same day of the chart below it */
+export const LYING: Stance = { turn: -22, rise: 4, lean: 90 };
+/** and how it is held where two of them meet, or on its own in a high window: its front up, seen from its back */
+export const UPRIGHT: Stance = { turn: 0, rise: 18, lean: 0 };
+/** the line that whoever drags it turns it about: the one of the body's three that stands upright in the picture */
+export const axisOf = (lean: number): V => { const c = lean * Math.PI / 180; return [-Math.sin(c), Math.cos(c), 0]; };
+/** How one that lies on its side lies in its picture, which is a square: how wide it is to its height there, and where its first day is and where its last, from the left edge to the right. (`trunk` has six numbers to a place along it, and begins each with where that is) */
+export function lying(outline: ArrayLike<number>, centre: V, trunk: ArrayLike<number>): { wide: number; span: [number, number] } {
+  const { side } = sideOf(LYING.turn, LYING.rise, LYING.lean), up = axisOf(LYING.lean), right = unit(cross(up, side)), { at, far, wide } = framed(outline, centre, side, up, FIRST.fov, FIRST.fill), t = Math.tan(FIRST.fov * Math.PI / 360);
+  const across = (o: number) => { const v: V = [trunk[o] - at[0], trunk[o + 1] - at[1], trunk[o + 2] - at[2]]; return Number((0.5 + dot(v, right) / (far - dot(v, side)) / t / 2).toFixed(4)); };
+  return { wide: Number(wide.toFixed(3)), span: [across(0), across(trunk.length - 6)] };
+}

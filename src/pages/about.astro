@@ -1,23 +1,32 @@
 ---
-// About: what the work is, what each reading of a day does to a body, and whose it is. What is said of the bodies before the grown ones,
-// and how a reading of this hour becomes a movement of theirs, comes after that.
+// About: what the work is, the seven things that water does and the body that each of them makes, what each reading of a day does to any
+// body, and whose it is. What is said of the bodies before the grown ones, and how a reading of this hour becomes a movement of theirs,
+// comes after that.
 import { getEntry, render } from 'astro:content';
 import Site from '../layouts/Site.astro';
-import { listed } from '../model/listed';
 import world from '../data/places.json';
-import { nameOf, PLACES } from '../grown/places';
+import { CALLED } from '../grown/kinds';
+import { nameOf, PLACES, SIX } from '../grown/places';
+import { MEASURED } from '../grown/water';
+import water from '../data/water.json';
+import { grownListed, listed } from '../model/listed';
 
 const page = (await getEntry('pages', 'about'))!, before = (await getEntry('pages', 'before'))!;
 const { Content } = await render(page), { Content: Before } = await render(before);
+/** what the water does at the six places where that is measured, and what it does as rain, which falls nearly everywhere; and the kind of body that each makes (src/grown/kinds.ts), with the specimen that shows it, if it is on the site */
+const all = await grownListed(), born = new Set(all.map((e) => e.id)), wet = all.find((e) => e.data.kind === 'basket'), seven = [...SIX.map((id) => ({ ...CALLED[MEASURED[id].kind], href: born.has(id) ? `/specimens/${id}` : null })), { ...CALLED.basket, href: wet ? `/specimens/${wet.id}` : null }];
 /** what each reading of a day changes, in any body that is grown (src/grown/words.ts says the same of each of them, with its own days) */
 const does = [
-  ['Wind', 'Its points', 'Points begin each time the wind has run far enough, and the harder it blows the more come at once. They grow longest down the wind.'],
-  ['Water, or light', 'Its pace', 'A river sets how fast a body grows where one runs, the waves by the sea, and the sunlight where there is neither.'],
-  ['Rain and snow', 'Its pores', 'What falls on its youngest walls melts some of them, and two pores become one.'],
-  ['Warmth', 'Its living tissue', 'The warmer the water or the ground, the further living tissue reaches up into its points.'],
-  ['Cold', 'Its bone', 'Bone that sets below 4 °C comes out thicker.'],
-  ['An earthquake', 'A seam', 'Whatever sets on that day comes out thicker: a seam, that stays.'],
+  ['Water', 'Its outline', 'How far the water rose, dried, froze or warmed that day sets how broad the body is there. So a body and the line of its reading have one shape.'],
+  ['Wind', 'Its curve', 'The body bends the way the wind blows.'],
+  ['Rain and snow', 'Its pores', 'The wetter the month, the wider its pores, and a hard rain opens windows in its sides. Where nothing falls for long the wall closes to a shell.'],
+  ['Cold and warmth', 'Its wall and its arms', 'The colder a day is for its month, the thicker the wall that is laid on it. Where it is cold its arms are short and stout, and where it is warm long and thin.'],
+  ['Sour water, or limy', 'Its ribs', 'Sour water thins its ribs and lets more pores run together. Water full of lime makes its ribs stouter.'],
+  ['The place and its light', 'Its colour', 'The one colour inside is that of the water there: of what grows in it, of what it is frozen to, or of what it leaves behind when it dries. So it can change with the season: a cold sea is dark blue in winter, and greener once there is light for plankton to grow.'],
+  ['An earthquake', 'A seam', 'Whatever sets on that day comes out thicker: a seam that stays.'],
 ];
+/** who says how sour the water is, each of them once */
+const acids = [...new Map((Object.values(water.places) as { by: string; link: string }[]).map((a) => { const by = a.by.replace(/^GEMStat .*$/, 'GEMStat').replace(/, as told .*$/, ''); return [by, { by, link: a.link }]; })).values()].sort((a, b) => a.by.localeCompare(b.by));
 const rows = (await listed()).map((e) => ({ id: e.data.reading as string, who: e.data.name, href: `/specimens/${e.id}` }));
 // the places the work reads, north to south
 const places = [...PLACES].sort((a, b) => b.lat - a.lat);
@@ -33,6 +42,15 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
     </header>
 
     <article class="prose"><Content /></article>
+
+    <section class="path" aria-labelledby="six-h">
+      <p class="meta">From a place to a body</p>
+      <h2 id="six-h">Water does seven things, and each makes its own kind of body</h2>
+      <ol class="does">
+        {seven.map((k) => <li><p class="big">{k.water}</p><p class="big">{k.href ? <a href={k.href}>{k.name}</a> : k.name}</p><p class="soft">{k.looks}</p></li>)}
+      </ol>
+      <p class="told soft">The first six are measured, each at its own place. Anywhere else all seven are weighed by what the month was like there: how much fell, how much the air took, how cold it was, how far the sea came up, how high the river stood, how sour the water is. The heaviest makes the first body. So two places can come to share a shape, for as long as the season gives them the same weather.</p>
+    </section>
 
     <section class="path" aria-labelledby="does-h">
       <p class="meta">From a day to a body</p>
@@ -73,13 +91,15 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
       <dl>
         <div><dt class="meta quiet">Artist</dt><dd>Mot Lopez</dd></div>
         <div><dt class="meta quiet">Places</dt><dd>{places.length} places are read, from {nameOf(places[0].id)} at {places[0].lat.toFixed(0)}° N to {nameOf(places.at(-1)!.id)} at {Math.abs(places.at(-1)!.lat).toFixed(0)}° S: {places.map((p) => nameOf(p.id)).join(', ')}. Every body of the work begins from one of them.</dd></div>
-        <div><dt class="meta quiet">Weather, this hour and month</dt><dd><a href="https://open-meteo.com/">Open-Meteo</a>, a forecast model's values for each place: rain, snow, temperature, wind, sunlight and the warmth of the ground on each day of the month that grows a body, and humidity, soil water, cloud and visibility for this hour</dd></div>
+        <div><dt class="meta quiet">Weather, this hour and month</dt><dd><a href="https://open-meteo.com/">Open-Meteo</a>, a weather model's values for each place: rain, snow, temperature, wind, sunlight and the warmth of the ground on each day that grows a body, the same month in ten other years, to know what is usual there, and humidity, soil water, cloud and visibility for this hour</dd></div>
+        <div><dt class="meta quiet">Water, measured</dt><dd>At six places somebody measures what the water does. <a href={MEASURED.axial.link}>Axial Seamount</a>: pressure on the seafloor, Ocean Observatories Initiative, funded by the US National Science Foundation. <a href={MEASURED['grand-prismatic'].link}>Grand Prismatic</a>: the Firehole River, USGS gauge 06036905. <a href={MEASURED.manaus.link}>Central Amazon</a>: the Rio Negro at Manaus, Agência Nacional de Águas, station 14990000. <a href={MEASURED['great-salt-lake'].link}>Great Salt Lake</a>: its level at Saltair, USGS gauge 10010000. <a href={MEASURED.dallol.link}>Dallol and Blood Falls</a> have no sensor: their pools and their stain are measured by colour in pictures from Copernicus Sentinel-2</dd></div>
+        <div><dt class="meta quiet">Water, how sour</dt><dd>One figure for each place, where somebody has measured it or a map or a model of the world has it; a body's page says which. {acids.map((a, i) => <>{i ? ', ' : ''}<a href={a.link}>{a.by[0].toUpperCase() + a.by.slice(1)}</a></>)}</dd></div>
         <div><dt class="meta quiet">Weather, the year</dt><dd><a href={world.link}>{world.source}</a>, for each place, {day(world.from)} to {day(world.to)}</dd></div>
         <div><dt class="meta quiet">Sea</dt><dd><a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo Marine</a>, a wave and ocean model's values for the open sea off each place that has one: wave height, sea temperature and sea level</dd></div>
         <div><dt class="meta quiet">Air</dt><dd><a href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo Air Quality</a>, from the Copernicus atmosphere service: dust, fine particles and UV over each place</dd></div>
-        <div><dt class="meta quiet">Rivers</dt><dd><a href="https://open-meteo.com/en/docs/flood-api">Open-Meteo Flood</a>, from the Global Flood Awareness System: the flow of the river nearest each place, day by day. The water beside Grand Prismatic is measured: <a href="https://waterdata.usgs.gov/monitoring-location/06036905/">USGS gauge 06036905</a>, Firehole River near West Yellowstone</dd></div>
+        <div><dt class="meta quiet">Rivers</dt><dd><a href="https://open-meteo.com/en/docs/flood-api">Open-Meteo Flood</a>, from the Global Flood Awareness System: the flow of the river nearest each other place, day by day</dd></div>
         <div><dt class="meta quiet">Ground</dt><dd><a href={world.land.link}>NASA MODIS</a> by way of the ORNL DAAC, for the tree cover (MOD44B) and greenness (MOD13Q1) of the two kilometres about each place; the <a href="https://open-meteo.com/en/docs/elevation-api">Copernicus height model</a> for the rise and fall of the thirteen kilometres about it</dd></div>
-        <div><dt class="meta quiet">Tide</dt><dd><a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=9435380">NOAA CO-OPS station 9435380</a>, South Beach, Oregon: a gauge's own readings, for the exhibition</dd></div>
+        <div><dt class="meta quiet">Tide</dt><dd><a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=9435380">NOAA CO-OPS station 9435380</a>, South Beach, Oregon: a gauge's own readings, for the bodies before these</dd></div>
         <div><dt class="meta quiet">Earthquakes</dt><dd><a href="https://earthquake.usgs.gov/earthquakes/feed/">USGS earthquake feed</a> for the world, and its <a href="https://earthquake.usgs.gov/fdsnws/event/1/">catalogue</a> for the 300 km about each place</dd></div>
         <div><dt class="meta quiet">Moon</dt><dd>Calculated from the date and the mean length of a lunar month</dd></div>
         <div><dt class="meta quiet">Kinds of truth</dt><dd>A gauge's reading is marked observed, a model's value modelled, the moon calculated, and a kept reading archived. Whatever the work makes from them is marked simulated.</dd></div>
@@ -91,9 +111,9 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
 <style>
   main { padding-top: calc(var(--bar) + clamp(2rem, 6vw, 6rem)); }
   header { display: grid; gap: 1.4rem; max-width: 66rem; }
-  header h1 { font-size: clamp(3rem, 6vw, 7.4rem); }
+  header h1 { font-size: clamp(2rem, 4vw, 5rem); }
   .prose { margin-top: clamp(3rem, 6vw, 6rem); display: grid; grid-template-columns: minmax(0, 18rem) minmax(0, 40rem); gap: 1.2rem 3.3vw; color: var(--soft); font-size: 1.08rem; }
-  .prose :global(h2) { grid-column: 1; font-size: clamp(1.6rem, 2vw, 2.3rem); letter-spacing: -0.03em; line-height: 1.05; color: var(--paper); padding-top: 1.6rem; border-top: 1px solid var(--edge); }
+  .prose :global(h2) { grid-column: 1; font-size: clamp(1.1rem, 1.3vw, 1.5rem); letter-spacing: -0.018em; line-height: 1.15; color: var(--paper); padding-top: 1.6rem; border-top: 1px solid var(--edge); }
   .prose :global(p) { grid-column: 2; }
   .prose :global(h2 + p) { padding-top: 1.6rem; border-top: 1px solid var(--edge); }
   .path, .credits { margin-top: clamp(5rem, 9vw, 9rem); }
@@ -105,16 +125,19 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
   .path .does li > * { position: relative; margin: 0; }
   .path .does li > .big + .big { color: var(--soft); }
   .see { margin-top: 1.8rem; }
+  .does a { border-bottom: 1px solid var(--edge); }
+  .does a:hover { border-color: var(--paper); }
+  .path .told { margin-top: 1.8rem; }
   .told { margin-top: 1.6rem; max-width: 40rem; display: grid; gap: 1rem; font-size: 1.02rem; }
-  .path li > div + div::before { content: '→'; position: absolute; left: -2.2vw; top: 1.5rem; color: var(--dim); font-family: var(--mono); }
-  .path .big { font: 400 clamp(1.6rem, 2.2vw, 2.4rem)/1.1 var(--display); letter-spacing: -0.03em; display: flex; align-items: center; gap: 1rem; }
+  .path li > div + div::before { content: '→'; position: absolute; left: -2.2vw; top: 1.5rem; color: var(--soft); font-family: var(--type); }
+  .path .big { font: 550 expanded clamp(1.1rem, 1.4vw, 1.6rem)/1.15 var(--type); letter-spacing: -0.018em; display: flex; align-items: center; gap: 1rem; }
   .rail { flex: 1; max-width: 9rem; height: 2px; background: var(--edge); }
-  .rail i { display: block; height: 100%; width: 0; background: var(--peach); transition: width 1.2s; }
+  .rail i { display: block; height: 100%; width: 0; background: var(--paper); transition: width 1.2s; }
   .credits dl { margin: 1.6rem 0 0; display: grid; gap: 0; }
   .credits dl div { display: grid; grid-template-columns: minmax(0, 18rem) 1fr; gap: 3.3vw; padding: 1rem 0; border-top: 1px solid var(--edge); }
   .credits dd { margin: 0; color: var(--soft); }
   .credits a { border-bottom: 1px solid var(--edge); }
-  .credits a:hover { border-color: var(--peach); color: var(--paper); }
+  .credits a:hover { border-color: var(--paper); color: var(--paper); }
   @media (max-width: 880px) {
     .prose { grid-template-columns: 1fr; }
     .prose :global(h2), .prose :global(p) { grid-column: 1; }

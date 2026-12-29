@@ -5,7 +5,10 @@ import { getCollection } from 'astro:content';
 import Dash from '../../layouts/Dash.astro';
 import { cards, type Card } from '../../server/animals';
 import { cards as grownCards, type Card as Grown } from '../../server/grown';
-import { FIVE, nameOf } from '../../grown/places';
+import { CALLED } from '../../grown/kinds';
+import type { Laid } from '../../grown/laid';
+import { nameOf, SIX } from '../../grown/places';
+import { dated } from '../../grown/words';
 import { store } from '../../server/store';
 import { road } from '../../server/publish';
 import world from '../../data/places.json';
@@ -34,10 +37,12 @@ const published = [
 const by = road();
 
 // the same for the grown ones: those that are being made, and those that are on the site, or will be in a minute
-const site = (await getCollection('grown')).sort((a, b) => a.data.order - b.data.order), many = (n: number) => n.toLocaleString('en-GB'), counted = (d: { points: number; pores: number }) => `${d.points} point${d.points === 1 ? '' : 's'} · ${many(d.pores)} pores`;
+const site = (await getCollection('grown')).sort((a, b) => a.data.order - b.data.order), many = (n: number) => n.toLocaleString('en-GB'), counted = (d: { points: number; pores: number; kind?: Laid }) => { const a = d.kind ? CALLED[d.kind].limb[0] : 'point'; return `${d.points || !d.kind ? `${d.points} ${a}${d.points === 1 ? '' : 's'} · ` : ''}${many(d.pores)} pores`; };
+/** its place, and the month it was grown from; and how its picture, which is a square, goes into its frame: one that is wide to its height fills that from side to side */
+const from = (place: string, first: string) => `${nameOf(place)} · ${dated(first, { month: 'long', year: 'numeric' })}`, fits = (wide: number) => (wide > 1.2 ? undefined : 'object-fit: contain');
 const growing = born.filter((c) => !c.specimen), out = [
-  ...site.map((e) => { const mine = born.find((c) => c.specimen === e.id), leaving = !mine && born.some((c) => c.leaving === e.id); return { slug: e.id, id: mine?.id ?? '', name: mine?.name ?? e.data.name, line: nameOf(e.data.place), what: counted(e.data), picture: `/stills/grown/${e.id}.jpg`, coming: false, leaving, hidden: e.data.hidden, /* (one that was opened from the site and kept here has not been published since) */ changed: !!mine && (!mine.publishedAt || mine.updated > mine.publishedAt), maker: e.data.maker ?? null, first: FIVE.includes(e.id) }; }),
-  ...born.filter((c) => c.specimen && !site.some((e) => e.id === c.specimen)).map((c) => ({ slug: c.specimen!, id: c.id, name: c.name, line: nameOf(c.place), what: counted(c), picture: `/api/dashboard/grown/${c.id}/still`, coming: true, leaving: false, hidden: false, changed: false, maker: c.by as string | null, first: false })),
+  ...site.map((e) => { const mine = born.find((c) => c.specimen === e.id), leaving = !mine && born.some((c) => c.leaving === e.id); return { slug: e.id, id: mine?.id ?? '', name: mine?.name ?? e.data.name, line: from(e.data.place, e.data.days[0].date), what: counted(e.data), fit: fits(e.data.wide), picture: `/stills/grown/${e.id}.jpg`, coming: false, leaving, hidden: e.data.hidden, /* (one that was opened from the site and kept here has not been published since) */ changed: !!mine && (!mine.publishedAt || mine.updated > mine.publishedAt), maker: e.data.maker ?? null, first: SIX.includes(e.id) }; }),
+  ...born.filter((c) => c.specimen && !site.some((e) => e.id === c.specimen)).map((c) => ({ slug: c.specimen!, id: c.id, name: c.name, line: from(c.place, c.days[0]), what: counted(c), fit: fits(c.wide), picture: `/api/dashboard/grown/${c.id}/still`, coming: true, leaving: false, hidden: false, changed: false, maker: c.by as string | null, first: false })),
 ];
 ---
 
@@ -67,9 +72,10 @@ const growing = born.filter((c) => !c.specimen), out = [
         <div class="grid">
           {growing.map((c) => (
             <article data-id={c.id} data-grown>
-              <a class="shot dark" href={`/dashboard/creator?id=${c.id}`}><img src={`/api/dashboard/grown/${c.id}/still`} alt="" loading="lazy" /></a>
+              <a class="shot dark" href={`/dashboard/creator?id=${c.id}`}><img src={`/api/dashboard/grown/${c.id}/still`} alt="" loading="lazy" style={fits(c.wide)} /></a>
               <h3><a href={`/dashboard/creator?id=${c.id}`}>{c.name}</a></h3>
-              <p class="meta quiet">{nameOf(c.place)} · {counted(c)}</p>
+              <p class="meta quiet">{from(c.place, c.days[0])}</p>
+              <p class="meta quiet">{counted(c)}</p>
               <p class="meta quiet">{c.by} · changed {when(c.updated)}</p>
               <div class="acts">
                 <a class="btn" href={`/dashboard/creator?id=${c.id}`}>Open</a>
@@ -87,11 +93,12 @@ const growing = born.filter((c) => !c.specimen), out = [
       <div class="grid">
         {out.map((p) => (
           <article data-id={p.id} data-slug={p.slug} data-grown>
-            <a class="shot dark" href={p.coming ? `/dashboard/creator?id=${p.id}` : `/specimens/${p.slug}`}><img src={p.picture} alt="" loading="lazy" /></a>
+            <a class="shot dark" href={p.coming ? `/dashboard/creator?id=${p.id}` : `/specimens/${p.slug}`}><img src={p.picture} alt="" loading="lazy" style={p.fit} /></a>
             <h3>{p.name}</h3>
-            <p class="meta quiet">{p.name === p.line ? '' : `${p.line} · `}{p.what}</p>
+            <p class="meta quiet">{p.line.startsWith(`${p.name} · `) ? p.line.slice(p.name.length + 3) : p.line}</p>
+            <p class="meta quiet">{p.what}</p>
             <p class="meta state">
-              {p.leaving ? <span class="coming">Taken off · gone from the site in a minute or two</span> : p.coming ? <span class="coming">Published · on the site in a minute or two</span> : p.changed ? <span class="coming">Changed here since it was published</span> : <span class="quiet">{p.hidden ? 'Hidden from the site' : p.first ? 'One of the first five' : 'On the site'}{p.maker ? ` · ${p.maker}` : ''}</span>}
+              {p.leaving ? <span class="coming">Taken off · gone from the site in a minute or two</span> : p.coming ? <span class="coming">Published · on the site in a minute or two</span> : p.changed ? <span class="coming">Changed here since it was published</span> : <span class="quiet">{p.hidden ? 'Hidden from the site' : p.first ? 'One of the six' : 'On the site'}{p.maker ? ` · ${p.maker}` : ''}</span>}
             </p>
             {!p.leaving && (
               <div class="acts">
@@ -171,27 +178,26 @@ const growing = born.filter((c) => !c.specimen), out = [
   main { width: min(92%, 1480px); margin-inline: auto; padding: calc(var(--dbar) + clamp(2rem, 4vw, 4rem)) 0 6rem; display: grid; gap: clamp(2.6rem, 5vw, 4.5rem); }
   header { display: flex; justify-content: space-between; align-items: end; gap: 2rem; flex-wrap: wrap; }
   header div { display: grid; gap: 1rem; }
-  h1 { font-size: clamp(2.6rem, 5vw, 5rem); }
+  h1 { font-size: clamp(1.8rem, 3.2vw, 3.2rem); }
   .lede { max-width: 38em; font-size: 1.05rem; }
   .new { height: 48px; padding-inline: 1.6rem; }
-  h2 { font-size: clamp(1.7rem, 2.2vw, 2.4rem); display: flex; align-items: baseline; gap: 0.8rem; margin-bottom: 1.6rem; }
+  h2 { font-size: clamp(1.16rem, 1.4vw, 1.6rem); display: flex; align-items: baseline; gap: 0.8rem; margin-bottom: 1.6rem; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2.4rem 1.6rem; }
   article { display: grid; gap: 0.45rem; align-content: start; }
-  .shot { aspect-ratio: 1.22; display: grid; place-items: center; overflow: hidden; border-radius: 14px; background: radial-gradient(#1c1c1f, #0b0c0f 80%); border: 1px solid var(--line); margin-bottom: 0.5rem; transition: border-color 0.2s; }
-  .shot:hover { border-color: #ffffff40; }
+  .shot { aspect-ratio: 1.22; display: grid; place-items: center; overflow: hidden; border-radius: 14px; background: var(--ground); border: 1px solid var(--edge); margin-bottom: 0.5rem; transition: border-color 0.2s; }
+  .shot:hover { border-color: var(--soft); }
   .shot img { width: 100%; height: 100%; object-fit: cover; transition: scale 0.6s; }
   .shot:hover img { scale: 1.04; }
-  .shot.dark { background: #000; aspect-ratio: 1; }
-  hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); }
+  hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--edge); }
   .before { margin-bottom: -2.4rem; }
   .before h2 { margin-bottom: 0.7rem; }
-  h3 { font-size: 1.7rem; }
-  article .meta { font-size: 0.66rem; }
-  .coming { color: var(--peach); }
+  h3 { font-size: 1.08rem; }
+  article .meta { font-size: 0.82rem; }
+  .coming { color: var(--paper); }
   .acts { display: flex; gap: 0.3rem; flex-wrap: wrap; margin-top: 0.5rem; align-items: center; }
   .acts .btn { height: 34px; font-size: 0.84rem; }
-  .empty { display: flex; align-items: center; gap: 1.4rem; padding: 2rem; border: 1px dashed var(--line); border-radius: 14px; }
-  .notice { padding: 1rem 1.2rem; border: 1px solid #e8c26855; border-radius: 12px; color: #f0deb0; background: #e8c2680d; max-width: 52em; }
+  .empty { display: flex; align-items: center; gap: 1.4rem; padding: 2rem; border: 1px dashed var(--edge); border-radius: 14px; }
+  .notice { padding: 1rem 1.2rem; border: 1px solid var(--paper); border-radius: 12px; max-width: 52em; }
 </style>
 
 <script>

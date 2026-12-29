@@ -19,7 +19,7 @@ export function printOf(net: Net, mm: number, least: number): Print {
   const size = Math.max(...hi.map((v, c) => v - lo[c])), half = least / 2 * size / mm, to = half / 0.9, thick: Net = { ...net, wide: net.wide.map((v) => Math.max(v, to)), deep: net.deep.map((v) => Math.max(v, half)), tidy: true, least: half, shut: net.shut.slice(), fill: net.fill.slice(), pin: new Uint8Array(net.junctions), inner: { ...net.inner, way: net.inner.way.map((w) => (w === 1 ? 1 : 0)) } };
   let open = 0, were = 0, stouter = 0, threads = 0; for (let e = 0; e < net.threads; e++) if (!net.gone[e]) { threads++; if (net.wide[e] < to) stouter++; }
   for (let i = 0; i < net.cells.length; i++) {
-    if (net.shut[i]) continue; were++;
+    if (net.shut[i]) continue; if (net.fill[i] > 0.9) { thick.shut[i] = 1; thick.fill[i] = 0; continue; } were++;
     // (the widest round hole that is left of it once its walls are that stout: under half a millimetre across it would only fill up with powder or resin)
     if (!net.walls[i].some((s) => net.gone[s < 0 ? -s - 1 : s]) && clear(thick, i) * (1 - 0.7 * net.fill[i]) * mm / size < 0.25) thick.shut[i] = 1; else open++;
   }

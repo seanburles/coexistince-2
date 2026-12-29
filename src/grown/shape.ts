@@ -19,7 +19,7 @@ const RINGS = 14;
 
 /** The shape of a net. One that is `growing` is made to be drawn on any day: the walls that are to melt still stand in it, and what is not there yet comes last in its index. */
 export function shapeOf(net: Net, growing = false): Shape {
-  const { junctions: nj, threads: nk, between, ends, loop, walls, shut, gone, since, bore, round, pin, inner: I } = net, nc = net.cells.length;
+  const { junctions: nj, threads: nk, between, ends, loop, walls, shut, gone, since, bore, round, pin, inner: I, coat } = net, nc = net.cells.length;
   // --- which corners there are ---
   // at each junction one to each of its three cells, and at each thread's middle one to each side: each of them above and below
   const first = new Int32Array(nc + 1); for (let i = 0; i < nc; i++) first[i + 1] = first[i] + loop[i].length;
@@ -69,12 +69,13 @@ export function shapeOf(net: Net, growing = false): Shape {
   };
   if (!growing) inner((_, ...v) => face(...v));
   // a pore that is shut has a skin above and below; one that is solid through has only the one; and the cell a point ends in is drawn out along its strand
-  const lids: { cell: number; top: number }[] = [], needles: { cell: number; rim: Int32Array; from: number; press: number[] }[] = [];
+  const lids: { cell: number; top: number }[] = [], needles: { cell: number; rim: Int32Array; from: number; press: number[]; /** the corners next behind those */ behind: number[] }[] = [];
   for (let i = 0; i < nc; i++) {
     if (!shut[i]) continue; const js = loop[i], ws = walls[i], rim: number[] = []; now = net.begun.get(i) ?? 0; if (!net.needles.has(i)) for (const w of ws) now = Math.max(now, since[w < 0 ? -w - 1 : w]); if (shut[i] === 2) now = Math.min(now, net.solid[i]); for (let k = 0; k < js.length; k++) { const w = ws[k]; rim.push(w < 0 ? mid(-w - 1, 1) : mid(w, 0), (first[i] + k) * 2); } const m = rim.length;
     if (net.needles.has(i)) {
       const press = new Set<number>(); for (const j of js) for (const c of at3[j]) press.add(corner(j, c)); for (const w of ws) { const e = w < 0 ? -w - 1 : w; press.add(mid(e, 0)); press.add(mid(e, 1)); }
-      needles.push({ cell: i, rim: Int32Array.from(rim), from: n, press: [...press] }); let was = rim;
+      const behind = new Set<number>(); for (const w of ws) { const e = w < 0 ? -w - 1 : w, o = net.between[e * 2] === i ? net.between[e * 2 + 1] : net.between[e * 2]; if (o >= 0) for (const j of loop[o]) if (!js.includes(j)) for (const c of at3[j]) behind.add(corner(j, c)); }
+      needles.push({ cell: i, rim: Int32Array.from(rim), from: n, press: [...press], behind: [...behind] }); let was = rim;
       for (let r = 0; r < RINGS; r++) { const now = rim.map((_, q) => n + r * m + q); for (let q = 0; q < m; q++) face(was[q], was[(q + 1) % m], now[(q + 1) % m], now[q]); was = now; }
       n += RINGS * m; for (let q = 0; q < m; q++) face(was[q], was[(q + 1) % m], n); n++;
     } else { lids.push({ cell: i, top: n }); for (let k = 0; k < m; k++) { const p = rim[k], q = rim[(k + 1) % m]; face(p, q, n); if (shut[i] === 1) face(q + 1, p + 1, n + 1); } n += 2; }
@@ -98,7 +99,7 @@ export function shapeOf(net: Net, growing = false): Shape {
   const F = Int32Array.from(whole, (f) => to[f]), A = Int32Array.from(wat), keep = Int32Array.from(kept);
 
   // --- and where they are ---
-  const X = new Float32Array(n * 3), T = new Float32Array(n * 4), W = new Float32Array(nk * 6), B = new Float32Array(6), cold = new Float32Array(nj), mid3 = new Float32Array(nc * 3), whose = new Int32Array(n3); for (let i = 0; i < nc; i++) whose.fill(i, first[i], first[i + 1]);
+  const X = new Float32Array(n * 3), T = new Float32Array(n * 4).map((_, k) => (k % 4 < 3 ? 0 : coat ? 0.5 : 1)), W = new Float32Array(nk * 6), B = new Float32Array(6), cold = new Float32Array(nj), mid3 = new Float32Array(nc * 3), whose = new Int32Array(n3); for (let i = 0; i < nc; i++) whose.fill(i, first[i], first[i + 1]);
   const place = (p: Pose, pos: Float32Array, kind: Float32Array) => {
     const { J, Jn, M, Mn, wide, deep, tender, old, left, up, warm = cold, fill } = p;
     // (the middle of each pore that silica is filling in, on the curve of the skin)
@@ -118,8 +119,8 @@ export function shapeOf(net: Net, growing = false): Shape {
       const cell = whose[c], f = fill[cell]; if (p.tidy && shut[cell]) { B[0] *= 0.3; B[1] *= 0.3; B[2] *= 0.3; }
       // (silica gathers in the corners, and more of it below than above: so a pore is rounder within than without, and its walls slope)
       let gx = 0, gy = 0, gz = 0; if (!shut[cell]) { const m = Math.sqrt(B[0] * B[0] + B[1] * B[1] + B[2] * B[2]) || 1, R = Math.min(bore[cell], 0.045), r = round[cj[c]] * smooth(0, 0.8, B[5]) * R, most = Math.max(0, 0.85 * R - m), up = Math.min(most, 0.02 * R + 0.10 * r) / m, low = Math.min(most, 0.05 * R + 0.36 * r) / m - up; gx = B[0] * low; gy = B[1] * low; gz = B[2] * low; B[0] *= 1 + up; B[1] *= 1 + up; B[2] *= 1 + up; }
-      let x = J[o] + B[0], y = J[o + 1] + B[1], z = J[o + 2] + B[2]; if (f > 0) { x += (mid3[cell * 3] - x) * f; y += (mid3[cell * 3 + 1] - y) * f; z += (mid3[cell * 3 + 2] - z) * f; } const nx = Jn[o] * B[3], ny = Jn[o + 1] * B[3], nz = Jn[o + 2] * B[3];
-      X[i] = x + nx; X[i + 1] = y + ny; X[i + 2] = z + nz; X[i + 3] = x + gx - nx; X[i + 4] = y + gy - ny; X[i + 5] = z + gz - nz; const t = c * 8; T[t] = T[t + 4] = B[4]; T[t + 1] = T[t + 5] = B[5]; T[t + 2] = T[t + 6] = warm[cj[c]];
+      let x = J[o] + B[0], y = J[o + 1] + B[1], z = J[o + 2] + B[2]; if (f > 0) { let dx = x - mid3[cell * 3], dy = y - mid3[cell * 3 + 1], dz = z - mid3[cell * 3 + 2]; const k = (1 - f) * (coat ? mix(1, bore[cell] / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1), smooth(0.1, 0.6, f)) : 1); x = mid3[cell * 3] + dx * k; y = mid3[cell * 3 + 1] + dy * k; z = mid3[cell * 3 + 2] + dz * k; } const nx = Jn[o] * B[3], ny = Jn[o + 1] * B[3], nz = Jn[o + 2] * B[3];
+      X[i] = x + nx; X[i + 1] = y + ny; X[i + 2] = z + nz; X[i + 3] = x + gx - nx; X[i + 4] = y + gy - ny; X[i + 5] = z + gz - nz; const t = c * 8; T[t] = T[t + 4] = B[4]; T[t + 1] = T[t + 5] = B[5]; T[t + 2] = T[t + 6] = warm[cj[c]]; if (coat) T[t + 3] = T[t + 7] = coat[cell];
     }
     for (let e = 0; e < nk; e++) {
       const m = e * 3, a = ends[e * 2] * 3, b = ends[e * 2 + 1] * 3, nx = Mn[m], ny = Mn[m + 1], nz = Mn[m + 2]; let ux = J[a] - J[b], uy = J[a + 1] - J[b + 1], uz = J[a + 2] - J[b + 2]; const l = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1; ux /= l; uy /= l; uz /= l;
@@ -127,17 +128,17 @@ export function shapeOf(net: Net, growing = false): Shape {
       if (stump) { const o = gone[e] === 2 ? b : a, f = 0.1 + 0.4 * wander(e * 0.7, 0.5, 0.5, 9); x = mix(x, J[o], f); y = mix(y, J[o + 1], f); z = mix(z, J[o + 2], f); }
       X[i] = x + lx + nx * d; X[i + 1] = y + ly + ny * d; X[i + 2] = z + lz + nz * d; X[i + 3] = x + lx * f1 - nx * d; X[i + 4] = y + ly * f1 - ny * d; X[i + 5] = z + lz * f1 - nz * d;
       X[i + 6] = x - lx + nx * d; X[i + 7] = y - ly + ny * d; X[i + 8] = z - lz + nz * d; X[i + 9] = x - lx * f1 - nx * d; X[i + 10] = y - ly * f1 - ny * d; X[i + 11] = z - lz * f1 - nz * d;
-      if (!gone[e]) for (let s = 0; s < 2; s++) { const c = between[e * 2 + s], f = fill[c]; if (!(f > 0)) continue; const v = i + s * 6, dx = (mid3[c * 3] - (X[v] + X[v + 3]) / 2) * f, dy = (mid3[c * 3 + 1] - (X[v + 1] + X[v + 4]) / 2) * f, dz = (mid3[c * 3 + 2] - (X[v + 2] + X[v + 5]) / 2) * f; for (let k = v; k < v + 6; k += 3) { X[k] += dx; X[k + 1] += dy; X[k + 2] += dz; } }
-      for (let k = 0; k < 4; k++) { const t = (mids + e * 4 + k) * 4; T[t] = tender[e]; T[t + 1] = old[e]; T[t + 2] = (warm[a / 3] + warm[b / 3]) / 2; }
+      if (!gone[e]) for (let s = 0; s < 2; s++) { const c = between[e * 2 + s], f = fill[c]; if (!(f > 0)) continue; const v = i + s * 6; let dx = mid3[c * 3] - (X[v] + X[v + 3]) / 2, dy = mid3[c * 3 + 1] - (X[v + 1] + X[v + 4]) / 2, dz = mid3[c * 3 + 2] - (X[v + 2] + X[v + 5]) / 2; const g = 1 - (1 - f) * (coat ? mix(1, bore[c] / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1), smooth(0.1, 0.6, f)) : 1); dx *= g; dy *= g; dz *= g; for (let k = v; k < v + 6; k += 3) { X[k] += dx; X[k + 1] += dy; X[k + 2] += dz; } }
+      for (let k = 0; k < 4; k++) { const t = (mids + e * 4 + k) * 4; T[t] = tender[e]; T[t + 1] = old[e]; T[t + 2] = (warm[a / 3] + warm[b / 3]) / 2; if (coat) T[t + 3] = (coat[between[e * 2]] + coat[between[e * 2 + 1]]) / 2; }
     }
     if (p.tidy) tidy(J);
     for (const j of drilled) { const o = j * 3, h = 0.44 * smooth(0.25, 0.85, T[sides3[o] * 8 + 1]); for (let q = 0; q < 3; q++) { const c = sides3[o + q] * 6, v = (pins + j * 6 + q * 2) * 3, t = v / 3 * 4; for (let k = 0; k < 3; k++) { const mt = (X[sides3[o] * 6 + k] + X[sides3[o + 1] * 6 + k] + X[sides3[o + 2] * 6 + k]) / 3, ml = (X[sides3[o] * 6 + 3 + k] + X[sides3[o + 1] * 6 + 3 + k] + X[sides3[o + 2] * 6 + 3 + k]) / 3; X[v + k] = mix(mt, X[c + k], h); X[v + 3 + k] = mix(ml, X[c + 3 + k], h); } for (let k = 0; k < 4; k++) T[t + k] = T[t + 4 + k] = T[sides3[o] * 8 + k]; } }
     if (plates.length) second(p);
     // the middle of a cell, the way out there, and what it is made of on the average
     const mean = (i: number) => { const js = loop[i], ws = walls[i], k = js.length, v = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; for (let q = 0; q < k; q++) { const o = js[q] * 3, e = ws[q] < 0 ? -ws[q] - 1 : ws[q]; v[0] += J[o] / k; v[1] += J[o + 1] / k; v[2] += J[o + 2] / k; v[3] += Jn[o]; v[4] += Jn[o + 1]; v[5] += Jn[o + 2]; v[6] += deep[e] / k; v[7] += tender[e] / k; v[8] += old[e] / k; v[9] += warm[js[q]] / k; } const l = Math.hypot(v[3], v[4], v[5]) || 1; v[3] /= l; v[4] /= l; v[5] /= l; return v; };
-    for (const { cell, top } of lids) { const v = mean(cell); for (let c = 0; c < 3; c++) { X[top * 3 + c] = v[c] + v[3 + c] * v[6]; X[top * 3 + 3 + c] = v[c] - v[3 + c] * v[6]; } for (let c = 0; c < 3; c++) T[top * 4 + c] = T[top * 4 + 4 + c] = v[7 + c]; }
+    for (const { cell, top } of lids) { const v = mean(cell); for (let c = 0; c < 3; c++) { X[top * 3 + c] = v[c] + v[3 + c] * v[6]; X[top * 3 + 3 + c] = v[c] - v[3 + c] * v[6]; } for (let c = 0; c < 3; c++) T[top * 4 + c] = T[top * 4 + 4 + c] = v[7 + c]; if (coat) T[top * 4 + 3] = T[top * 4 + 7] = coat[cell]; }
     for (const q of needles) needle(q, p.needles.get(q.cell) ?? [], mean(q.cell));
-    for (const { run, to: c } of fans) { let x = 0, y = 0, z = 0; for (const v of run) { x += X[v * 3]; y += X[v * 3 + 1]; z += X[v * 3 + 2]; } const k = run.length; X[c * 3] = x / k; X[c * 3 + 1] = y / k; X[c * 3 + 2] = z / k; for (let q = 0; q < 3; q++) T[c * 4 + q] = T[run[0] * 4 + q]; }
+    for (const { run, to: c } of fans) { let x = 0, y = 0, z = 0; for (const v of run) { x += X[v * 3]; y += X[v * 3 + 1]; z += X[v * 3 + 2]; } const k = run.length; X[c * 3] = x / k; X[c * 3 + 1] = y / k; X[c * 3 + 2] = z / k; for (let q = 0; q < 4; q++) T[c * 4 + q] = T[run[0] * 4 + q]; }
     bars.forEach((e, h) => {
       const f = left ? left[e] : 0, m = e * 3, i = (bar0 + h * 12) * 3;
       for (let s = 0; s < 3; s++) { // (its second end, its middle, its first end)
@@ -185,18 +186,19 @@ export function shapeOf(net: Net, growing = false): Shape {
         if (!any) break; } }
   };
   // The last of a point: rings along the strand, finer and finer. Each corner of the cell keeps its own side of the strand all the way
-  const needle = ({ rim, from, press }: { rim: Int32Array; from: number; press: number[] }, way: number[], v: number[]) => {
+  const needle = ({ rim, from, press, behind }: { rim: Int32Array; from: number; press: number[]; behind: number[] }, way: number[], v: number[]) => {
     const m = rim.length, tip = from + RINGS * m; for (let k = from; k <= tip; k++) for (let c = 0; c < 3; c++) T[k * 4 + c] = v[7 + c];
     const nodes: number[][] = []; for (let k = 0; k < way.length; k += 3) { const l = nodes[nodes.length - 1]; if (!l || Math.hypot(way[k] - l[0], way[k + 1] - l[1], way[k + 2] - l[2]) > 0.005) nodes.push([way[k], way[k + 1], way[k + 2]]); }
     if (nodes.length < 2) { for (let r = 0; r <= RINGS; r++) for (let q = 0; q < (r < RINGS ? m : 1); q++) { const f = (r + 1) / (RINGS + 1), k = from + r * m + q; for (let c = 0; c < 3; c++) X[k * 3 + c] = mix(X[rim[q] * 3 + c], v[c] + v[3 + c] * v[6], r < RINGS ? f : 1); } return; }
     const run = [0]; for (let k = 1; k < nodes.length; k++) run.push(run[k - 1] + Math.hypot(nodes[k][0] - nodes[k - 1][0], nodes[k][1] - nodes[k - 1][1], nodes[k][2] - nodes[k - 1][2])); const long = run[run.length - 1];
     const on = (s: number) => { let k = 1; while (k < run.length - 1 && run[k] < s) k++; const f = (s - run[k - 1]) / (run[k] - run[k - 1]), a = nodes[k - 1], b = nodes[k]; return [mix(a[0], b[0], f), mix(a[1], b[1], f), mix(a[2], b[2], f)]; }, dir = (s: number) => { const p = on(Math.max(0, s - 0.012)), q = on(Math.min(long, s + 0.012)), l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l, (q[2] - p[2]) / l]; };
-    // (nothing of its last cell stands nearer the strand than the needle does: so the skin of a point runs smoothly into its needle)
-    let t = dir(0); const o = nodes[0], firm = Math.min(1, long / 0.05); for (const k of press) { const i = k * 3, ex = X[i] - o[0], ey = X[i + 1] - o[1], ez = X[i + 2] - o[2], u = ex * t[0] + ey * t[1] + ez * t[2], rx = ex - t[0] * u, ry = ey - t[1] * u, rz = ez - t[2] * u, f = Math.max(0, 0.0106 / (Math.hypot(rx, ry, rz) || 1) - 1) * firm; X[i] += rx * f; X[i + 1] += ry * f; X[i + 2] += rz * f; }
+    // (nothing of its last cell stands nearer the strand than the needle does: so the skin of a point runs smoothly into its needle. And that is no wider than the skin next behind it, or it would sit on a fine arm as a cap does)
+    let t = dir(0); const o = nodes[0], firm = Math.min(1, long / 0.05); let least = 0.0106; if (behind.length) { let sum = 0; for (const k of behind) { const ex = X[k * 3] - o[0], ey = X[k * 3 + 1] - o[1], ez = X[k * 3 + 2] - o[2], u = ex * t[0] + ey * t[1] + ez * t[2]; sum += Math.sqrt(Math.max(0, ex * ex + ey * ey + ez * ez - u * u)); } least = Math.min(least, Math.max(0.0030, 0.92 * sum / behind.length)); }
+    for (const k of press) { const i = k * 3, ex = X[i] - o[0], ey = X[i + 1] - o[1], ez = X[i + 2] - o[2], u = ex * t[0] + ey * t[1] + ez * t[2], rx = ex - t[0] * u, ry = ey - t[1] * u, rz = ez - t[2] * u, d = Math.hypot(rx, ry, rz) || 1, f = d < least ? (least / d - 1) * firm : d > 1.5 * least && least < 0.0105 ? (1.5 * least / d - 1) * firm : 0; X[i] += rx * f; X[i + 1] += ry * f; X[i + 2] += rz * f; }
     const E = new Float64Array(m * 3), len = new Float64Array(m); let r0 = 0;
     for (let q = 0; q < m; q++) { const i = rim[q] * 3, ex = X[i] - o[0], ey = X[i + 1] - o[1], ez = X[i + 2] - o[2], u = ex * t[0] + ey * t[1] + ez * t[2], x = ex - t[0] * u, y = ey - t[1] * u, z = ez - t[2] * u, l = Math.hypot(x, y, z) || 1; E[q * 3] = x / l; E[q * 3 + 1] = y / l; E[q * 3 + 2] = z / l; len[q] = l; r0 += l / m; }
     for (let r = 1; r <= RINGS; r++) {
-      const u = r / RINGS, s = u * long, p = on(s), R = mix(r0, 0.0052, Math.pow(u, 0.8)) * (r === RINGS ? 0.62 : 1), even = Math.min(1, u * 5); t = dir(s);
+      const u = r / RINGS, s = u * long, p = on(s), R = mix(r0, Math.min(0.0052, 0.8 * r0), Math.pow(u, 0.8)) * (r === RINGS ? 0.62 : 1), even = Math.min(1, u * 5); t = dir(s);
       for (let q = 0; q < m; q++) { const i = q * 3, d = E[i] * t[0] + E[i + 1] * t[1] + E[i + 2] * t[2], x = E[i] - t[0] * d, y = E[i + 1] - t[1] * d, z = E[i + 2] - t[2] * d, l = Math.hypot(x, y, z) || 1, w = R * mix(len[q] / r0, 1, even), k = (from + (r - 1) * m + q) * 3; E[i] = x / l; E[i + 1] = y / l; E[i + 2] = z / l; X[k] = p[0] + E[i] * w; X[k + 1] = p[1] + E[i + 1] * w; X[k + 2] = p[2] + E[i + 2] * w; }
     }
     const e = nodes[nodes.length - 1]; for (let c = 0; c < 3; c++) X[tip * 3 + c] = e[c] + t[c] * 0.0022;

@@ -8,7 +8,7 @@ import type { Day, Grown, Moment, Strand } from './sim.ts';
 
 /** how finely a place is written down: fifty times finer than the finest thread is wide */
 const FINE = 16384;
-interface Head { count: number; kept: number[]; ends: Moment['ends'][]; strands: Strand[]; mass: Grown['mass']; days: Day[]; quakes: Grown['quakes']; /** which habit and which readings it was grown from */ from: string; bone?: number }
+interface Head { count: number; kept: number[]; ends: Moment['ends'][]; strands: Strand[]; mass: Grown['mass']; days: Day[]; quakes: Grown['quakes']; /** which habit and which readings it was grown from */ from: string; bone?: number; build?: Grown['build']; mouths?: Grown['mouths']; trunk?: number[] }
 
 /** one browser reckons the last figure of a number a little otherwise than another, and what is not there may be said or left out: that makes no difference here, nor in what order things are said */
 const plain = (v: unknown): unknown => (typeof v === 'number' ? Number(v.toPrecision(10)) : Array.isArray(v) ? v.map(plain) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, plain(x)])) : v);
@@ -30,7 +30,7 @@ export function keep(g: Grown, from: string): Uint8Array {
     last = now; rings = m.ring; lastSet = set;
   }
   for (let v = 0; v < n; v++) { many[all + v] = s.ring[v].length; beside.push(...s.ring[v]); }
-  const head: Head = { count: n, kept: M.flatMap((m) => [m.day, m.count]), ends: M.map((m) => m.ends), strands: g.strands, mass: g.mass, days: g.days, quakes: g.quakes, from, ...(g.bone ? { bone: g.bone } : {}) };
+  const head: Head = { count: n, kept: M.flatMap((m) => [m.day, m.count]), ends: M.map((m) => m.ends), strands: g.strands, mass: g.mass, days: g.days, quakes: g.quakes, from, ...(g.bone ? { bone: g.bone } : {}), ...(g.build ? { build: g.build, mouths: g.mouths } : {}), ...(g.trunk ? { trunk: g.trunk } : {}) };
   const text = new TextEncoder().encode(JSON.stringify(head, (_, v) => (typeof v === 'number' ? near(v) : v)));
   // (numbers of two bytes are written as all their upper bytes and then all their lower ones: the upper ones are nearly all the same)
   const halves = (a: Int16Array | Uint16Array) => { const b = new Uint8Array(a.length * 2); a.forEach((v, i) => { b[i] = (v >> 8) & 255; b[a.length + i] = v & 255; }); return b; }, raw = (a: ArrayBufferView) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
@@ -41,7 +41,7 @@ export function keep(g: Grown, from: string): Uint8Array {
 
 export function recall(b: Uint8Array): Grown & { from: string } {
   const view = new DataView(b.buffer, b.byteOffset, b.byteLength), k = view.getUint32(0, true), parts: Uint8Array[] = []; let at = 4 * (k + 1); for (let i = 0; i < k; i++) { const l = view.getUint32(4 * (i + 1), true); parts.push(b.subarray(at, at + l)); at += l; }
-  const [text, p, sets, many, near] = parts, { count: n, kept, ends, strands, mass, days, quakes, from, bone } = JSON.parse(new TextDecoder().decode(text)) as Head, h = p.length / 2, q = near.length / 2, floats = (i: number) => new Float32Array(parts[i].slice().buffer), parent = new Int32Array(parts[7].slice().buffer);
+  const [text, p, sets, many, near] = parts, { count: n, kept, ends, strands, mass, days, quakes, from, bone, build, mouths, trunk } = JSON.parse(new TextDecoder().decode(text)) as Head, h = p.length / 2, q = near.length / 2, floats = (i: number) => new Float32Array(parts[i].slice().buffer), parent = new Int32Array(parts[7].slice().buffer);
   const moments: Moment[] = []; let o = 0, r = 0, last = new Int32Array(0), rings: number[][] = [], lastSet = new Uint8Array(0);
   const take = (l: number) => { const a = new Array<number>(l); for (let j = 0; j < l; j++, r++) a[j] = (near[r] << 8) | near[q + r]; return a; };
   for (let w = 0; w < kept.length / 2; w++) {
@@ -52,5 +52,5 @@ export function recall(b: Uint8Array): Grown & { from: string } {
     moments.push({ day: kept[w * 2], count, x: Float32Array.from(now, (v) => v / FINE), set: Float32Array.from(set, (v) => v / 255), ring, ends: ends[w] }); last = now; rings = ring; lastSet = set;
   }
   const ring: number[][] = []; for (let v = 0; v < n; v++) ring.push(take(many[o + v]));
-  return { skin: { x: Float64Array.from(floats(5)), born: floats(6), parent, set: floats(8), tformed: floats(9), want: floats(10), dead: parts[11].slice(), ring, count: n }, strands, mass, days, moments, quakes, from, ...(bone ? { bone } : {}) };
+  return { skin: { x: Float64Array.from(floats(5)), born: floats(6), parent, set: floats(8), tformed: floats(9), want: floats(10), dead: parts[11].slice(), ring, count: n }, strands, mass, days, moments, quakes, from, ...(bone ? { bone } : {}), ...(build ? { build, mouths } : {}), ...(trunk ? { trunk } : {}) };
 }

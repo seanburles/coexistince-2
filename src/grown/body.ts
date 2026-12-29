@@ -7,10 +7,13 @@ import { closer, roundOf, type Closer, type Faces, type View } from './closer.ts
 import { films, tissueOf, type Fresh } from './flesh.ts';
 import { dayOf, lifeOf, poser } from './life.ts';
 import { netOf } from './net.ts';
+import { holesOf, outOf, type Out } from './out.ts';
 import { printOf, type Print } from './print.ts';
 import { runsOf, widen, type Runs } from './runs.ts';
+import { withinOf } from './within.ts';
 import { normals, rounded, shapeOf, soften, split, type Meets, type Shape } from './shape.ts';
 import type { Grown } from './sim.ts';
+import { meant, opened, SLICE, spot } from './trunk.ts';
 
 /** a surface to be drawn: where it is, which way it faces, and four numbers to each corner that say what it is made of there */
 export type Matter = Fresh;
@@ -26,9 +29,11 @@ export interface Moment { day: number; bone: Turned & { raw: Float32Array; many:
 export interface Body {
   /** the days on which its points were begun and its pores came, in order */ came: { points: Float32Array; pores: Float32Array };
   /** its last day, and the ball it fits in by then; and some places all over it, its ends among them, to see how large it looks from anywhere */ last: number; ball: { x: number; y: number; z: number; r: number }; outline: Float32Array; /** where it stands, by the day: x, y, z, how far round that, and the day from which on. It goes pore by pore, each through all the places that it came by, and then along its points; `tracks` says where each of them begins */ hull: Float32Array; tracks: Uint32Array;
+  /** where its days lie, if it is a month that lies on its side: x, y, z of the middle, half its breadth, half its height, and the day, slice by slice */ trunk: Float32Array | null; /** for each of these slices, from where to where what the water did that day can be measured on it: x, y, z of the one end, and of the other */ across: Float32Array | null; /** and what each did to it, and where: an arm that it began (where that leaves it), or a window that the rain opened */ signs: Sign[];
   /** what stays as it is of what lives in it */ mass: { index: Uint32Array };
   /** its skeleton for a time as it is drawn when it stands still; and what lives in it at that time */
   still(t: number): Still; soft(t: number): Pick<Moment, 'mass' | 'film'>;
+  /** what comes out of its bone */ out(): Out;
   /** what is in a picture of its skeleton as it was last made to stand still, as finely as it has to be there: see `closer` */ closer(v: View): Closer | null;
   /** what stays as it is of its skeleton while it grows: this is made only when it is first asked for */ grows(): { index: Uint32Array; round: Round };
   room(): Moment;
@@ -40,6 +45,21 @@ export interface Body {
   print(t: number, mm: number, least: number): Print;
 }
 
+export interface Sign { day: number; what: 'arm' | 'window'; at: [number, number, number]; /** where it lies on a slice that is still to open (see `there`) */ rides?: number[]; /** from when on there is something to be seen there, if that is not at once */ seen?: number; /** how many measured pools it is for */ pools?: number }
+/** where an arm comes out of the body, and when: it sets out from the middle of a slice, and is out once it has gone as far as that is broad */
+function leaves(T: number[], { path, laid }: Grown['strands'][number]): Pick<Sign, 'at' | 'seen'> { const out = spot(T, path[0], path[1], path[2]).w; let k = 0; while (k + 8 <= path.length && Math.hypot(path[k] - path[0], path[k + 1] - path[1], path[k + 2] - path[2]) < out) k += 4; return { at: [path[k], path[k + 1], path[k + 2]], seen: laid[k / 4] }; }
+/** the slice that something lies on, if that opens only after it was laid */
+function ridesOn(g: Grown, at: ArrayLike<number>): Pick<Sign, 'rides'> { if (g.build!.kind !== 'ledges') return {}; const T = g.trunk!, o = Math.round(spot(T, at[0], at[1], at[2]).at) * SLICE; return { rides: [T[o], T[o + 1], T[o + 2], T[o + 5], meant(T[o + 3], g.days.length - T[o + 5])] }; }
+/** What the water did is how broad the slice of a day is, with the mantle at its sides; or, on one that opens along its back, how wide that opening is */
+function acrossOf(g: Grown): Float32Array {
+  const T = g.trunk!, n = T.length / SLICE, to = new Float32Array(n * 6), slit = g.build!.kind === 'slit', line = slit ? g.mouths?.find((m) => m.line)?.line ?? [] : [];
+  for (let i = 0; i < n; i++) {
+    const o = i * SLICE, s = spot(T, T[o], T[o + 1], T[o + 2]); let mid = [T[o], T[o + 1], T[o + 2]], half = s.fin > 0.02 ? 0.88 * s.w + s.fin : s.w; /* (as broad as it was on its own day) */ if (g.build!.kind === 'ledges') half = opened(meant(s.w, g.days.length - T[o + 5]), 0);
+    if (slit) { let k = -1, near = 0.02; for (let q = 0; q < line.length; q += 4) { const d = Math.abs(line[q + 1] - T[o + 1]); if (d < near) { near = d; k = q; } } half = k < 0 ? 0 : line[k + 3]; mid = k < 0 ? mid.map((v, c) => v + s.n[c] * s.h) : line.slice(k, k + 3); }
+    for (let c = 0; c < 3; c++) { to[i * 6 + c] = mid[c] - s.e[c] * half; to[i * 6 + 3 + c] = mid[c] + s.e[c] * half; }
+  }
+  return to;
+}
 /** where all of it stood, from the first day to the last */
 function hullOf(g: Grown, net: ReturnType<typeof netOf>): Pick<Body, 'hull' | 'tracks'> {
   const all: number[] = [], tracks: number[] = [];
@@ -49,7 +69,7 @@ function hullOf(g: Grown, net: ReturnType<typeof netOf>): Pick<Body, 'hull' | 't
 }
 
 export function bodyOf(g: Grown): Body {
-  const net = netOf(g), life = lifeOf(g, net), pose = poser(g, net, life), mass = tissueOf(g, net), film = films(net), last = life.days[life.days.length - 1], f = (n: number) => new Float32Array(n);
+  const net = netOf(g), life = lifeOf(g, net), pose = poser(g, net, life), mass = g.trunk ? withinOf(g, net) : tissueOf(g, net), holes = holesOf(g, net), film = films(net, holes), last = life.days[life.days.length - 1], f = (n: number) => new Float32Array(n);
   let grown: { shape: Shape; soft: ReturnType<typeof soften> } | undefined; const growing = () => (grown ??= ((shape) => ({ shape, soft: soften(shape) }))(shapeOf(net, true)));
   // What lives in it is a good deal of work to place. So while it grows it is placed four times a day only, and goes over softly from each of these to the next: nothing in it starts or stops at once (it is a quadratic spline through three of them). The one after those is made ready meanwhile, a little with every moment
   const EVERY = 0.25, hold = { day: 0, J: f(net.J.length), Jn: f(net.J.length) }; let keys: Turned[] = [], amid = -1, made = 0, seen = -9;
@@ -71,6 +91,9 @@ export function bodyOf(g: Grown): Body {
   return {
     outline: Float32Array.from([...net.J.filter((_, o) => Math.floor(o / 3) % 9 === 0), ...g.strands.flatMap((s) => s.p)]),
     ...hullOf(g, net),
+    trunk: g.trunk ? Float32Array.from({ length: g.trunk.length / SLICE * 6 }, (_, i) => g.trunk![Math.floor(i / 6) * SLICE + (i % 6)]) : null,
+    across: g.trunk ? acrossOf(g) : null,
+    signs: g.trunk ? [...g.strands.map((s): Sign => ({ day: s.born, what: 'arm', ...leaves(g.trunk!, s), ...ridesOn(g, s.path) })), ...(g.mouths ?? []).filter((m) => !m.line && !m.lesser).map((m): Sign => ({ day: m.day, what: 'window', at: m.at as Sign['at'], ...ridesOn(g, m.at), ...(m.pools ? { pools: m.pools } : {}) }))].sort((a, b) => (a.seen ?? a.day) - (b.seen ?? b.day)) : [],
     came: { points: Float32Array.from(g.strands, (s) => s.born).sort(), pores: Float32Array.from(net.cells, (v) => g.skin.born[v]).sort() }, last, ball: { x: mid[0], y: mid[1], z: mid[2], r }, mass: { index: mass.index },
     grows() {
       const { shape } = growing(), { quads, meets } = split(shape), pos = f(shape.corners * 3), kind = f(shape.corners * 4), runs = runsOf(quads, (shape.place(pose(last), pos, kind), pos));
@@ -90,6 +113,7 @@ export function bodyOf(g: Grown): Body {
       s.place(day, raw, kind); r.place(raw, kind, out.pos, out.kind); normals(out.pos, r.quads, out.nor, 4); stands = { pos: out.pos.slice(), nor: out.nor.slice(), kind: out.kind.slice(), quads: r.quads, round: roundOf(r.quads, r.corners) };
       return { ...out, few: s.corners, plain: s.index, raw, round: { few: s.corners, ...r.meets(), quads: Uint32Array.from(r.quads), runs: runsOf(r.quads, raw) } };
     },
+    out() { const stand = pose(last), m = turned(mass.corners); made = 0; mass.place(stand, m); return outOf(g, net, pose, m.pos, holes); },
     films: () => film.index(),
     layers(days) {
       const nj = net.junctions, nc = net.cells.length, index: number[] = []; net.loop.forEach((l, i) => l.forEach((j, k) => index.push(nj + i, j, l[(k + 1) % l.length])));

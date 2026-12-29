@@ -1,0 +1,29 @@
+{
+  "about": "How sour the water is at each place, as pH, and where that was read. Where no river or sea there has been measured it is that of the ground; at places that are not here it is not known. iron: how much of it the water holds, in milligrams to the litre, where a study says so. gauge: a river gauge that measures the pH every day",
+  "places": {
+    "forest-park": {"ph": 7.3, "of": "Willamette River at Portland", "how": "measured every day", "by": "USGS gauge 14211720", "link": "https://waterdata.usgs.gov/monitoring-location/USGS-14211720/", "gauge": "14211720"},
+    "hoh": {"ph": 7.5, "of": "South Fork Hoh River", "how": "measured, 55 times from 2021 to 2026", "by": "Hoh Tribe, through the Water Quality Portal", "link": "https://www.waterqualitydata.us/"},
+    "manaus": {"ph": 4.7, "of": "Rio Negro at Manaus", "how": "measured, 9 times", "by": "Crémazy and others, 2026", "link": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13122570"},
+    "monteverde": {"ph": 5.9, "of": "The ground there", "how": "from a map of the world’s soils", "by": "SoilGrids", "link": "https://soilgrids.org"},
+    "cherrapunji": {"ph": 4.5, "of": "The river at Sohra", "how": "measured, 23 times from 2019 to 2021", "by": "GEMStat station IND01746", "link": "https://zenodo.org/records/18459694"},
+    "hilo": {"ph": 7.7, "of": "Wailuku River", "how": "measured, 9 times in 1992 and 1993", "by": "USGS station 16713000", "link": "https://waterdata.usgs.gov/monitoring-location/USGS-16713000/"},
+    "papeete": {"ph": 8.05, "of": "The sea there", "how": "from a model of the ocean", "by": "Copernicus Marine", "link": "https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_BGC_001_028/description"},
+    "male": {"ph": 8.02, "of": "The sea there", "how": "from a model of the ocean", "by": "Copernicus Marine", "link": "https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_BGC_001_028/description"},
+    "atacama": {"ph": 8.1, "of": "The ground there", "how": "from a map of the world’s soils", "by": "SoilGrids", "link": "https://soilgrids.org"},
+    "death-valley": {"ph": 8.1, "of": "Springs by Furnace Creek", "how": "measured, 9 times", "by": "USGS, through the Water Quality Portal", "link": "https://www.waterqualitydata.us/"},
+    "sossusvlei": {"ph": 8.5, "of": "The ground there", "how": "from a map of the world’s soils", "by": "SoilGrids", "link": "https://soilgrids.org"},
+    "alice-springs": {"ph": 7.3, "of": "The ground there", "how": "from a map of the world’s soils", "by": "SoilGrids", "link": "https://soilgrids.org"},
+    "ulaanbaatar": {"ph": 7.3, "of": "The ground there", "how": "from a map of the world’s soils", "by": "SoilGrids", "link": "https://soilgrids.org"},
+    "chamonix": {"ph": 8.2, "of": "River Arve at Les Houches", "how": "measured, 51 times from 2010 to 2015", "by": "GEMStat station FRA00709", "link": "https://zenodo.org/records/18459694"},
+    "tromso": {"ph": 6.9, "of": "Skavelva, a river there", "how": "measured, 44 times from 2017 to 2023", "by": "GEMStat station NOR00114", "link": "https://zenodo.org/records/18459694"},
+    "reykjavik": {"ph": 7.6, "of": "Lake Þingvallavatn", "how": "measured, 56 times", "by": "GEMStat station ISL00002", "link": "https://zenodo.org/records/18459694"},
+    "ushuaia": {"ph": 8.1, "of": "The sea south of it", "how": "from a model of the ocean", "by": "Copernicus Marine", "link": "https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_BGC_001_028/description"},
+    "el-rosario": {"ph": 7.7, "of": "Río La Compañía", "how": "measured, 41 times", "by": "GEMStat station MEX00736", "link": "https://zenodo.org/records/18459694"},
+    "jellyfish-lake": {"ph": 8.03, "of": "The sea about it", "how": "from a model of the ocean", "by": "Copernicus Marine", "link": "https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_BGC_001_028/description"},
+    "grand-prismatic": {"ph": 8.3, "of": "Firehole River at its gauge", "how": "measured, 20 times from 1984 to 2019", "by": "USGS gauge 06036905", "link": "https://waterdata.usgs.gov/monitoring-location/USGS-06036905/"},
+    "dallol": {"ph": 0, "of": "The brine of its pools", "how": "measured, from 0.1 down to −1.7", "by": "Kotopoulou and others, 2019", "link": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6380227", "iron": 150000},
+    "blood-falls": {"ph": 6.2, "of": "The brine under its glacier", "how": "measured", "by": "Mikucki and others, 2009, as told in a later review", "link": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13315950", "iron": 170},
+    "axial": {"ph": 7.75, "of": "The sea 200 m down", "how": "measured by an instrument moored there", "by": "Ocean Observatories Initiative", "link": "https://oceanobservatories.org/site/rs03axps/"},
+    "great-salt-lake": {"ph": 8.2, "of": "The lake, off its south shore", "how": "measured, 148 times from 2011 to 2023", "by": "USGS, through the Water Quality Portal", "link": "https://www.waterqualitydata.us/"}
+  }
+}

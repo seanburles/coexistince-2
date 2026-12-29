@@ -1,40 +1,55 @@
 ---
 // The readings of a body's days, one under another, each with what it does to a body and what it did to this one. All of them stand over the
 // same days, so one line goes through them all: where the body stands. What moves that is src/grown/reads.ts.
-import type { Row } from '../grown/nature';
-import type { Place } from '../grown/places';
-import { dated, monthOf, number, type Through } from '../grown/words';
+import water from '../data/water.json';
+import type { Made } from '../grown/made';
+import { sourness } from '../grown/nature';
+import { dated, many, number, through, valued, type Through } from '../grown/words';
 
-interface Props { place: Place; days: Row[] }
-const { place, days } = Astro.props, all = monthOf(place, days), last = days.length - 1, across = 31;
-const high = (r: Through, v: number) => (100 * (v - r.from)) / (r.to - r.from), tick = (v: number) => number(v, v % 1 ? 1 : 0);
+interface Props { made: Made }
+// (under a body from before, a month is as wide as the longest of them)
+const { made } = Astro.props, { days } = made, all = through(made), last = days.length - 1, across = made.kind ? days.length : 31, said = (v: number, digits: number) => (Math.abs(v) >= 1000 ? many(v, digits) : number(v, digits));
+const high = (r: Through, v: number) => (100 * (v - r.from)) / (r.to - r.from), tick = (v: number) => said(v, v % 1 ? (Math.round(v * 10) / 10 === v ? 1 : 2) : 0);
 /** its line, broken where nothing was read; and what lies under it, where its scale begins at nought */
 const line = (r: Through) => { let on = false; return r.values.map((v, i) => { if (v === null) { on = false; return ''; } const s = `${on ? 'L' : 'M'}${i + 0.5} ${(100 - high(r, v)).toFixed(2)}`; on = true; return s; }).join(''); };
+/** How sour the water is there, where that is known: one figure for all of its days, on a line from as sour as can be to full of lime */
+interface Water { ph: number; of: string; how: string; by: string; link: string }
+const known = (water.places as Record<string, Water>)[made.place], sour = made.kind && made.ph !== undefined && known ? { ...known, ph: made.ph } : null, SCALE = 9.4, by = sour ? sourness(sour.ph) : 0;
+const thins = by > 0.05 ? 'The sourer the water, the thinner its ribs, and the more of its pores run together.' : by < -0.05 ? 'The more lime there is in the water, the stouter its ribs.' : 'Neither sour nor limy, it leaves the ribs as they are.';
 const under = (r: Through) => { const at = r.values.flatMap((v, i) => (v === null ? [] : [i])); return r.from === 0 && at.length === r.values.length ? `${line(r)}L${at.at(-1)! + 0.5} 100L${at[0] + 0.5} 100Z` : ''; };
 ---
 
-<section class="reads" id="reads" aria-label="The readings of its days">
+<section class="reads" id="reads" aria-label="The readings of its days" style={`--days: ${across}`}>
   {all.map((r) => (
     <div class="read" data-key={r.key}>
-      <p class="now"><span class="name">{r.name}</span><span class="value"><b>{r.values[last] === null ? '—' : number(r.values[last]!, r.digits)}</b>{r.unit && <small>{r.unit}</small>}</span></p>
-      <div class="plot" data-from={r.from} data-to={r.to} role="img" aria-label={`${r.name}, day by day, on a scale from ${tick(r.from)} to ${tick(r.to)} ${r.unit}. ${r.said}`}>
-        <span class="tick" style="top: 0">{tick(r.to)}</span><span class="tick" style="top: 100%">{tick(r.from)}</span>
-        {r.at && <span class="mark" style={`top: ${(100 - high(r, r.at.v)).toFixed(1)}%`}><i>{r.at.says}</i></span>}
-        {r.as === 'columns' ? (
+      <p class="now"><span class="name">{r.name}</span><span class="value"><b>{valued(r, r.values[last])}</b>{r.unit && <small>{r.unit}</small>}</span></p>
+      <div class="plot" data-from={r.from} data-to={r.to} role="img" aria-label={r.blank ? `${r.name}: ${r.blank}. ${r.said}` : `${r.name}, day by day, on a scale from ${tick(r.from)} to ${tick(r.to)} ${r.unit}. ${r.said}`}>
+        {r.blank ? <span class="blank">{r.blank}</span> : r.pools ? <><span class="tick side" style="left: 0">South</span><span class="tick side" style="left: 100%">North</span></> : <><span class="tick" style="top: 0">{tick(r.to)}</span><span class="tick" style="top: 100%">{tick(r.from)}</span></>}
+        {r.at && <><span class="mark" style={`top: ${(100 - high(r, r.at.v)).toFixed(1)}%`}></span><span class="tick" style={`top: ${Math.min(76, Math.max(24, 100 - high(r, r.at.v))).toFixed(1)}%`}>{r.at.says}</span></>}
+        {r.as === 'pools' ? (
+          <div class="pools">{r.pools!.map(([day, side, size]) => <i data-day={day} style={`left: ${(100 * day / across).toFixed(1)}%; top: ${(50 + 38 * side).toFixed(1)}%; width: ${(6 + 48 * size).toFixed(1)}px`}></i>)}</div>
+        ) : r.as === 'columns' ? (
           <div class="columns">{Array.from({ length: across }, (_, i) => <i class:list={{ none: !r.values[i] }} style={`height: ${r.values[i] ? Math.max(3, high(r, r.values[i]!)).toFixed(1) : 0}%`}></i>)}</div>
         ) : [false, true].map((past) => (
           <svg class:list={{ past }} viewBox={`0 0 ${across} 100`} preserveAspectRatio="none" aria-hidden="true"><path class="under" d={under(r)} /><path class="line" d={line(r)} /></svg>
         ))}
         <i class="at"></i><i class="peek"></i>
       </div>
-      <p class="says soft">{r.does} {r.said}</p>
+      <p class="says soft">{r.does} {r.said}{r.by && <> <a href={r.by.link} rel="noopener" target="_blank">{r.by.who[0].toUpperCase() + r.by.who.slice(1)}</a>{r.by.live && <>. <a href={r.by.live.link} rel="noopener" target="_blank">{r.by.live.says}</a></>}</>}</p>
     </div>
   ))}
+  {sour && (
+    <div class="read">
+      <p class="now"><span class="name">Its water</span><span class="value"><b>{sour.ph}</b><small>pH</small></span></p>
+      <div class="scale" role="img" aria-label={`pH ${sour.ph}, on a line from sour to limy.`}><i style={`left: ${Math.min(100, Math.max(0, 100 * sour.ph / SCALE)).toFixed(1)}%`}></i><span>Sour</span><span>Limy</span></div>
+      <p class="says soft">{thins} {sour.of}: {sour.how.replace('measured, ', 'measured ')}. <a href={sour.link} rel="noopener" target="_blank">{sour.by[0].toUpperCase() + sour.by.slice(1)}</a></p>
+    </div>
+  )}
   <details class="table">
     <summary>All of its readings, day by day</summary>
     <div><table>
       <thead><tr><th scope="col">Day</th>{all.map((r) => <th scope="col">{r.name}{r.unit && <small> {r.unit}</small>}</th>)}</tr></thead>
-      <tbody>{days.map((d, i) => <tr><th scope="row">{dated(d.date, { day: 'numeric', month: 'short' })}</th>{all.map((r) => <td>{r.values[i] === null ? '—' : number(r.values[i]!, r.digits)}</td>)}</tr>)}</tbody>
+      <tbody>{days.map((d, i) => <tr><th scope="row">{dated(d.date, { day: 'numeric', month: 'short' })}</th>{all.map((r) => <td>{valued(r, r.values[i])}</td>)}</tr>)}</tbody>
     </table></div>
   </details>
 </section>
@@ -43,51 +58,62 @@ const under = (r: Through) => { const at = r.values.flatMap((v, i) => (v === nul
   .reads { --at: 1; --peek: 0; }
   .read { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: 0.7rem 0.9rem; padding: 1.15rem 0 1.25rem; border-top: 1px solid var(--edge); }
   .now { display: grid; align-content: start; gap: 0.2rem; }
-  .name { font-size: 0.86rem; line-height: 1.3; color: var(--soft); }
+  .name { font-size: 0.9rem; font-weight: 600; line-height: 1.3; }
   .value { white-space: nowrap; }
-  .value b { font: 400 1.85rem/1.1 var(--display); letter-spacing: -0.025em; font-variant-numeric: lining-nums; }
-  .value small { font: 0.68rem var(--mono); color: var(--soft); margin-left: 0.3rem; }
+  .value b { font: 550 expanded 1.28rem/1.1 var(--type); letter-spacing: -0.02em; }
+  .value small { font: 400 0.79rem var(--type); color: var(--soft); margin-left: 0.3rem; }
   .says { grid-column: 1 / -1; font-size: 0.9rem; line-height: 1.5; }
 
-  .plot { position: relative; height: 62px; margin: 0.4rem 1.7rem 0.4rem 0; border-block: 1px solid #ffffff1c; cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .plot { position: relative; height: 62px; margin: 0.4rem 2.5rem 0.4rem 0; border-block: 1px solid color-mix(in srgb, var(--edge) 60%, var(--ground)); cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
   /* (there is more to take hold of than what is drawn) */
   .plot::before { content: ''; position: absolute; inset: -0.9rem -0.5rem; }
-  .tick { position: absolute; left: calc(100% + 0.45rem); translate: 0 -50%; font: 0.6rem/1 var(--mono); color: var(--dim); }
+  .tick { position: absolute; left: calc(100% + 0.45rem); translate: 0 -50%; font: 400 0.7rem/1 var(--type); color: var(--soft); }
+  .blank { position: absolute; left: 0; right: 0; top: 50%; translate: 0 -50%; text-align: center; font: 400 0.86rem/1 var(--type); color: var(--soft); }
   svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   path { vector-effect: non-scaling-stroke; }
-  .line { fill: none; stroke: #ffffff57; stroke-width: 1.5px; stroke-linejoin: round; stroke-linecap: round; }
-  .under { fill: #ffffff08; }
-  /* what is behind it is in its own colour, as in the row of its days */
+  .line { fill: none; stroke: var(--edge); stroke-width: 1.5px; stroke-linejoin: round; stroke-linecap: round; }
+  .under { fill: color-mix(in srgb, var(--edge) 14%, var(--ground)); }
+  /* what is behind it is bright, as in the row of its days; what is still to come is dark */
   .past { clip-path: inset(-8px calc(100% * (1 - var(--at))) -8px -8px); }
-  .past .line { stroke: var(--own); stroke-width: 2px; }
-  .past .under { fill: color-mix(in srgb, var(--own) 12%, #0000); }
-  .columns { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(31, 1fr); align-items: end; justify-items: center; }
-  .columns i { width: min(6px, 62%); border-radius: 3px 3px 0 0; background: #ffffff57; transition: background 0.3s; }
-  .columns i:global(.is) { background: var(--own); }
-  .mark { position: absolute; inset-inline: 0; border-top: 1.5px dashed #c6c3bd80; }
-  .mark i { position: absolute; left: 0; bottom: 3px; font: 0.6rem/1 var(--mono); color: var(--soft); }
-  .at, .peek { position: absolute; top: -6px; bottom: -6px; left: calc(100% * var(--at)); width: 1px; background: #ffffff8c; pointer-events: none; }
-  .peek { left: calc(100% * var(--peek)); background: #fff; opacity: 0; }
+  .past .line { stroke: var(--paper); stroke-width: 1.75px; }
+  .past .under { fill: color-mix(in srgb, var(--edge) 34%, var(--ground)); }
+  .columns { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--days), 1fr); align-items: end; justify-items: center; }
+  .columns i { width: min(6px, 62%); border-radius: 1px 1px 0 0; background: var(--edge); transition: background 0.3s; }
+  .columns i:global(.is) { background: var(--paper); }
+  .side { top: 100%; translate: 0 0.35rem; }
+  .side + .side { translate: -100% 0.35rem; }
+  .pools i { position: absolute; aspect-ratio: 1; border: 1px solid var(--edge); border-radius: 50%; translate: -50% -50%; transition: border-color 0.4s, background 0.4s; }
+  .pools i:global(.is) { border-color: var(--paper); background: color-mix(in srgb, var(--paper) 16%, var(--ground)); }
+  .scale { position: relative; height: 2.6rem; margin: 0.4rem 2.5rem 0 0; }
+  .scale::before { content: ''; position: absolute; inset-inline: 0; top: 0.75rem; border-top: 1px solid var(--edge); }
+  .scale i { position: absolute; top: 0.75rem; width: 9px; height: 9px; border-radius: 50%; background: var(--paper); translate: -50% -50%; }
+  .scale span { position: absolute; left: 0; top: 1.6rem; font: 400 0.7rem/1 var(--type); color: var(--soft); }
+  .scale span:last-child { left: auto; right: 0; }
+  .says a { color: var(--soft); border-bottom: 1px solid var(--edge); }
+  .says a:hover { color: var(--paper); border-color: var(--paper); }
+  .mark { position: absolute; inset-inline: 0; border-top: 1.5px dotted var(--soft); }
+  .at, .peek { position: absolute; top: -6px; bottom: -6px; left: calc(100% * var(--at)); width: 1px; background: var(--paper); pointer-events: none; }
+  .peek { left: calc(100% * var(--peek)); opacity: 0; }
   .reads:global([data-peek]) .peek { opacity: 0.9; }
   .reads:global([data-peek]) .at { opacity: 0.4; }
   /* a day on which a point began */
-  .plot :global(.began) { position: absolute; width: 11px; height: 11px; translate: -50% -50%; border: 2px solid var(--under, #0e0e0f); border-radius: 50%; background: #fff; opacity: 0.35; transition: opacity 0.3s; pointer-events: none; }
+  .plot :global(.began) { position: absolute; width: 11px; height: 11px; translate: -50% -50%; border: 2px solid var(--ground); border-radius: 50%; background: var(--paper); opacity: 0.4; transition: opacity 0.3s; pointer-events: none; }
   .plot :global(.began.is) { opacity: 1; }
-  .name :global(.key) { display: inline-block; width: 7px; height: 7px; margin-right: 0.45rem; border-radius: 50%; background: #fff; }
-  .name :global(.means) { display: block; margin-top: 0.15rem; font-size: 0.74rem; color: var(--dim); }
+  .name :global(.key) { display: inline-block; width: 7px; height: 7px; margin-right: 0.45rem; border-radius: 50%; background: var(--paper); }
+  .name :global(.means) { display: block; margin-top: 0.15rem; font-size: 0.78rem; font-weight: 400; color: var(--soft); }
 
   .table { border-top: 1px solid var(--edge); padding: 1rem 0; }
   summary { cursor: pointer; color: var(--soft); font-size: 0.9rem; list-style: none; padding: 0.4rem 0; }
-  summary::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 0.7rem; border-right: 1.4px solid var(--peach); border-bottom: 1.4px solid var(--peach); rotate: -45deg; translate: 0 -1px; transition: rotate 0.2s; }
+  summary::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 0.7rem; border-right: 1.4px solid var(--paper); border-bottom: 1.4px solid var(--paper); rotate: -45deg; translate: 0 -1px; transition: rotate 0.2s; }
   summary::-webkit-details-marker { display: none; }
   details[open] summary::before { rotate: 45deg; }
   summary:hover { color: var(--paper); }
   .table div { overflow-x: auto; margin-top: 0.8rem; }
-  table { border-collapse: collapse; width: 100%; font: 0.7rem/1.4 var(--mono); font-variant-numeric: tabular-nums; }
+  table { border-collapse: collapse; width: 100%; font: 400 0.81rem/1.4 var(--type); font-variant-numeric: tabular-nums; }
   th, td { padding: 0.32rem 0.9rem 0.32rem 0; text-align: right; white-space: nowrap; font-weight: 400; }
   th:first-child { text-align: left; color: var(--soft); }
   thead th { color: var(--soft); vertical-align: bottom; }
-  thead small { display: block; color: var(--dim); font-size: 0.62rem; }
-  tbody tr { border-top: 1px solid #ffffff12; }
-  tbody tr:global(.is) { background: color-mix(in srgb, var(--own) 14%, #0000); }
+  thead small { display: block; color: var(--soft); font-size: 0.72rem; }
+  tbody tr { border-top: 1px solid color-mix(in srgb, var(--edge) 60%, var(--ground)); color: var(--soft); }
+  tbody tr:global(.is) { color: var(--paper); font-weight: 600; }
 </style>

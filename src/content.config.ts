@@ -77,7 +77,8 @@ const pages = defineCollection({
   schema: z.object({ title: z.string(), lede: z.string() }),
 });
 
-/** The grown bodies: each from the days of one real place (see src/grown/made.ts). Mot's five are written by `npm run pairs`, the others by the Creator. The body itself lies in public/bodies, and its picture in public/stills/grown */
+/** The grown bodies: each from the days of one real place (see src/grown/made.ts). Those of the six places are written by `npm run pairs`, the others by the Creator. The body itself lies in public/bodies, and its picture in public/stills/grown.
+ * A server that is running looks at their shape (model/grown.ts) again only when this file changes, so a change there is noted here: `tide` and `took` came to their days on 29 December 2026 */
 const grown = defineCollection({ loader: glob({ pattern: '*.json', base: './src/content/grown' }), schema: grownSpecimen });
 
 export const collections = { specimens, pages, grown };

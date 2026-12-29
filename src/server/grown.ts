@@ -2,12 +2,12 @@
 // site. What a grown body is: src/grown/made.ts. (The bodies of the Creator before this one have their own rules: animals.ts.)
 
 import type { z } from 'astro/zod';
-import pairs from '../grown/pairs/pairs.json';
-import type { Row } from '../grown/nature';
-import { FIVE, nameOf, placeOf, seedOf } from '../grown/places';
+import { gather, madeFrom } from '../grown/gather';
+import { OWN, ownOf } from '../grown/own';
+import { nameOf, placeOf, seedOf, SIX } from '../grown/places';
+import { MEASURED } from '../grown/water';
 import { written } from '../grown/written';
 import { grown as shape } from '../model/grown';
-import { readMonth } from '../signals/month';
 import { picture, Refused } from './animals';
 import type { Store } from './store';
 
@@ -19,7 +19,7 @@ export interface Draft extends Body {
   /** the specimen it was until it was taken off the site */ leaving?: string;
 }
 /** what the dashboard's own page needs of each */
-export type Card = Pick<Draft, 'id' | 'name' | 'by' | 'updated' | 'place' | 'points' | 'pores' | 'specimen' | 'publishedAt' | 'leaving'> & { days: [string, string] };
+export type Card = Pick<Draft, 'id' | 'name' | 'by' | 'updated' | 'place' | 'kind' | 'points' | 'pores' | 'wide' | 'specimen' | 'publishedAt' | 'leaving'> & { days: [string, string] };
 
 /** (by its first letters it is known from a body of the Creator before this one) */
 export const GROWN = /^g-[0-9a-f]{12}$/;
@@ -33,7 +33,7 @@ export async function keepBody(store: Store, id: string, bytes: Uint8Array) { if
 
 export async function cards(store: Store): Promise<Card[]> {
   const all = await Promise.all((await store.list('grown/')).filter((k) => k.path.endsWith('.json')).map((k) => read(store, k.path.slice(6, -5))));
-  return all.filter((d): d is Draft => !!d).map((d) => ({ id: d.id, name: d.name, by: d.by, updated: d.updated, place: d.place, points: d.points, pores: d.pores, specimen: d.specimen, publishedAt: d.publishedAt, leaving: d.leaving, days: [d.days[0].date, d.days.at(-1)!.date] as [string, string] })).sort((a, b) => b.updated.localeCompare(a.updated));
+  return all.filter((d): d is Draft => !!d).map((d) => ({ id: d.id, name: d.name, by: d.by, updated: d.updated, place: d.place, kind: d.kind, points: d.points, pores: d.pores, wide: d.wide, specimen: d.specimen, publishedAt: d.publishedAt, leaving: d.leaving, days: [d.days[0].date, d.days.at(-1)!.date] as [string, string] })).sort((a, b) => b.updated.localeCompare(a.updated));
 }
 
 /** Keep one: a new one, or over the one it already was (`into`). `as` is the specimen of the site that it is a change of, and where that stands */
@@ -55,12 +55,11 @@ export async function mark(store: Store, d: Draft, how: { specimen: string; orde
   const { specimen, publishedAt: _p, order: _o, leaving: _l, ...rest } = d, now = new Date().toISOString(), kept: Draft = how ? { ...rest, ...how, publishedAt: now } : { ...rest, updated: now, ...(specimen ? { leaving: specimen } : {}) }; await store.put(at(d.id), text(kept), 'application/json'); return kept;
 }
 
-/** Who it meets in the Exhibition: one of Mot's five, by its own number, so that nobody has picked; with that one's readings of the same days */
+/** Whom it meets in the Exhibition: one of the six that is of another kind than itself, by its own number, so that nobody has picked (or the next of them, where what the water did there was not measured in these days); with that one's own readings of them */
 export async function neighbour(b: Body): Promise<NonNullable<Body['beside']>> {
-  const four = FIVE.filter((id) => id !== b.place), place = four[seedOf(b.place, b.other) % four.length], from = b.days[0].date, to = b.days.at(-1)!.date, had = (pairs.days as unknown as Record<string, Row[]>)[place], same = had[0].date <= from && had.at(-1)!.date >= to;
-  const days = (same ? had : await readMonth(placeOf(place)!, { to, sure: true }).catch(() => { throw Object.assign(new Error(`The same days at ${nameOf(place)}, which it is to meet in the Exhibition, could not be read just now. Nothing was changed: try again in a moment.`), { status: 503 }); })).filter((r) => r.date >= from && r.date <= to);
-  // (where it is a day earlier there, that day is not over yet, and is left out)
-  if (days[0]?.date !== from || days.length < 20) throw new Refused(`Its days are too long ago for ${nameOf(place)} to be read for them, and it is to meet that one in the Exhibition. Grow it from its last month, and publish that.`); return { place, days };
+  const five = SIX.filter((id) => id !== b.place && MEASURED[id].kind !== b.kind), at = seedOf(b.place, b.other) % five.length, dates = b.days.map((r) => r.date), place = [...five.slice(at), ...five.slice(0, at)].find((id) => !OWN.includes(id) || ownOf(id, dates))!;
+  const got = await gather(place, dates[0], dates.at(-1)!, true).catch(() => { throw Object.assign(new Error(`The same days at ${nameOf(place)}, which it is to meet in the Exhibition, could not be read just now. Nothing was changed: try again in a moment.`), { status: 503 }); });
+  const { other: _o, ...it } = madeFrom(got); return it as NonNullable<Body['beside']>;
 }
 /** the file of the specimen that it is published as */
-export const specimenFile = (d: Draft, order: number, beside: Body['beside']): string => written({ name: d.name, order, line: d.line || undefined, maker: d.by, draft: d.id, place: d.place, other: d.other, hands: d.hands, tint: d.tint, from: d.from, points: d.points, pores: d.pores, wide: d.wide, beside, days: d.days });
+export const specimenFile = (d: Draft, order: number, beside: Body['beside']): string => written({ name: d.name, order, line: d.line || undefined, maker: d.by, draft: d.id, place: d.place, other: d.other, kind: d.kind, usual: d.usual, ph: d.ph, marks: d.marks, hands: d.hands, tint: d.tint, from: d.from, points: d.points, pores: d.pores, wide: d.wide, span: d.span, beside, days: d.days });

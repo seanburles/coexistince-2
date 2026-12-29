@@ -1,17 +1,20 @@
 ---
 // The Creator, behind the dashboard's door. Four steps, as Mot's brief of 28 December 2026 asks: choose a place, a body is born, try another
-// or keep it, publish. The body is grown before one's eyes from the last month of real days at that place (src/grown): the place and its data
-// make the form, and not a menu. Everything a maker can still move by hand is under Advanced, which is shut until it is opened.
+// or keep it, publish. The body is grown before one's eyes from a month of real days at that place (src/grown): what the water did there in
+// that month decides what kind of body it is, and its days grow it. So the place and its data make the form, and not a menu; and it is said
+// why (deal.ts). Everything a maker can still move by hand is under Advanced, which is shut until it is opened.
 //
 //   ?id=        a body that was kept here            ?specimen=  one that is on the site, to be changed where it stands
 //   ?place=     begin at this place                  ?like=      a second one, begun from one that is on the site
 //
 // The Creator before this one is kept, for the bodies that were made with it: creator-before.astro.
-import { getEntry } from 'astro:content';
+import { getCollection, getEntry } from 'astro:content';
 import Dash from '../../layouts/Dash.astro';
 import Body from '../../components/Body.astro';
-import { HANDS, TINTS } from '../../grown/hands';
-import { FIVE, nameOf, PLACES } from '../../grown/places';
+import { monthsAt } from '../../grown/gather';
+import { handsOf, OUTS, TINTS, type HANDS } from '../../grown/hands';
+import { daysMade, type Made } from '../../grown/made';
+import { nameOf, PLACES, SIX } from '../../grown/places';
 import { GROWN, read } from '../../server/grown';
 import { store } from '../../server/store';
 
@@ -21,36 +24,49 @@ const q = Astro.url.searchParams, id = q.get('id');
 if (id && !GROWN.test(id)) return Astro.redirect(`/dashboard/creator-before?id=${encodeURIComponent(id)}`);
 const s = store(), kept = id && s ? await read(await s, id) : null, slug = q.get('specimen') ?? q.get('like'), there = slug ? await getEntry('grown', slug) : undefined;
 // (what it is opened with: one that was kept; one of the site; or, with nothing asked for, Mot's first, so that there is a body to see at once)
-const first = await getEntry('grown', q.get('place') && FIVE.includes(q.get('place')!) ? q.get('place')! : FIVE[0]);
+const first = await getEntry('grown', q.get('place') && SIX.includes(q.get('place')!) ? q.get('place')! : SIX[0]);
 const begun = kept ? { body: kept, id: kept.id, specimen: kept.specimen, url: `/api/dashboard/grown/${kept.id}/body` }
   : there ? { body: q.has('like') ? { ...there.data, name: `${there.data.name} II`.slice(0, 40) } : there.data, specimen: q.has('like') ? undefined : there.id, url: `/bodies/${there.id}.body`, still: `/stills/grown/${there.id}.jpg` }
   : first ? { body: { ...first.data, name: '', line: undefined }, url: `/bodies/${first.id}.body`, /* (where another place is asked for, its body has to be grown first, and no other stands there meanwhile) */ still: q.get('place') && q.get('place') !== first.id ? undefined : `/stills/grown/${first.id}.jpg` } : null;
 const start = begun ? { ...begun, body: { ...begun.body, beside: undefined, order: undefined, hidden: undefined, maker: undefined, draft: undefined } } : null, missing = !!id && !kept;
-const places = [...FIVE.map((f) => PLACES.find((p) => p.id === f)!), ...PLACES.filter((p) => !FIVE.includes(p.id))];
+const six = SIX.map((id) => PLACES.find((p) => p.id === id)!), others = PLACES.filter((p) => !SIX.includes(p.id)).sort((a, b) => nameOf(a.id).localeCompare(nameOf(b.id))), kind = start?.body.kind;
+/** from which months a body can be grown at each place; and those bodies of the site that are the first of their month as it made them: they are there, and need not be grown again */
+const months = Object.fromEntries(PLACES.map((p) => [p.id, monthsAt(p.id)])), site = Object.fromEntries((await getCollection('grown')).filter((e) => e.data.kind && !e.data.other && !Object.keys(e.data.hands).length).map((e) => [`${e.data.place} ${e.data.days[0].date.slice(0, 7)}`, e.id]));
+const high = kind && start ? daysMade(start.body as Made).map((d) => d.own ?? 0.5) : undefined;
 ---
 
 <Dash title="Creator" here="creator">
   <main id="maker">
-    <Body label="The body being made. Drag to turn it, scroll to come closer." still={start && 'still' in start && start.still ? { src: start.still, wide: start.body.wide } : undefined}>
+    <Body label="The body being made. Drag to turn it, scroll to come closer, click a place to focus on it." still={start && 'still' in start && start.still ? { src: start.still, wide: start.body.wide } : undefined} days={kind ? start!.body.days.length : 31} span={start?.body.span} high={high}>
       <div class="over">
         <p class="meta quiet" id="where">&nbsp;</p>
         <p class="meta" id="phase" aria-live="polite">&nbsp;</p>
       </div>
-      <span class="meta quiet key" slot="beside">A bar: the pores of a day · a dot: a point begins</span>
     </Body>
 
     <aside id="panel">
       <ol class="steps begin" role="list">
         <li class="step">
-          <h2><span class="n">1</span>Choose a place</h2>
-          <p class="soft">Its year decides what kind of body is born there. Its last month grows it, day by day.</p>
+          <h2><span class="n">1</span>Choose a place and a month</h2>
+          <p class="soft">What the water did there in that month decides what kind of body is born. Its days grow it, one after another.</p>
           <div class="places" role="group" aria-label="Places">
-            {places.map((p, i) => <button type="button" data-place={p.id} aria-pressed="false" class:list={{ five: i < FIVE.length }} title={`${p.kind} · ${p.region} · ${Math.abs(p.lat).toFixed(1)}° ${p.lat < 0 ? 'S' : 'N'}`}>{nameOf(p.id)}</button>)}
+            {six.map((p) => <button type="button" data-place={p.id} aria-pressed="false" title={`${p.kind} · ${p.region} · ${Math.abs(p.lat).toFixed(1)}° ${p.lat < 0 ? 'S' : 'N'}`}>{nameOf(p.id)}</button>)}
+            <select id="others" aria-label="Other places"><option value="">{others.length} other places</option>{others.map((p) => <option value={p.id}>{nameOf(p.id)}, {p.region}</option>)}</select>
+          </div>
+          <div class="when">
+            <p><b id="month">&nbsp;</b></p>
+            <div class="months" id="months" role="group" aria-label="Its month"></div>
           </div>
         </li>
         <li class="step">
           <h2><span class="n">2</span>A body is born</h2>
+          <p class="kin" id="kin"></p>
           <p class="soft" id="born" aria-live="polite">{missing ? 'The body that was asked for is not here any more.' : ''}</p>
+          <div class="why" id="why" hidden>
+            <p class="meta quiet">What the water does there, and how much that weighs</p>
+            <ul id="weights" role="list"></ul>
+            <p class="soft" id="dealt"></p>
+          </div>
           <div class="read">
             <p class="meta quiet" id="date">&nbsp;</p>
             <dl id="reads"></dl>
@@ -61,7 +77,7 @@ const places = [...FIVE.map((f) => PLACES.find((p) => p.id === f)!), ...PLACES.f
       <button class="advance" id="advance" type="button" aria-expanded="false" aria-controls="advanced"><b>Advanced</b><span>Move it by hand, its colours, its words, its print</span></button>
       <div class="advanced" id="advanced" hidden>
         <p class="soft">Its place and its days made it. Each of these goes on from there, by degrees, and it stays the same body.</p>
-        {[['Its form', HANDS, 'hand'], ['Its colours', TINTS, 'tint']].map(([title, all, kind]) => (
+        {[['Its form', handsOf(kind), 'hand'], ['What comes out of it', OUTS, 'tint'], ['Its colours', TINTS, 'tint']].map(([title, all, kind]) => (
           <section>
             <h3>{title as string}</h3>
             {(all as typeof HANDS).map((h) => (
@@ -103,105 +119,128 @@ const places = [...FIVE.map((f) => PLACES.find((p) => p.id === f)!), ...PLACES.f
       </ol>
     </aside>
     <p class="say" id="say" role="status"></p>
-    <script type="application/json" id="start" set:html={JSON.stringify(start).replace(/</g, '\\u003c')} />
+    <script type="application/json" id="start" set:html={JSON.stringify({ start, months, site }).replace(/</g, '\\u003c')} />
   </main>
 </Dash>
 
 <style>
   #maker > :global(.one) { scroll-margin-top: var(--dbar); }
   #maker { display: grid; grid-template-columns: minmax(0, 1fr) clamp(390px, 33vw, 540px); height: 100dvh; min-height: 600px; padding-top: var(--dbar); }
-  .over { position: absolute; left: 1.6rem; right: 1.6rem; top: 1.2rem; display: grid; gap: 0.35rem; pointer-events: none; text-shadow: 0 0 3px #000, 0 0 8px #000; }
-  .key { font-size: 0.62rem; margin-inline: auto; }
-  @media (max-width: 1360px) { .key { display: none; } }
+  .over { position: absolute; left: 1.6rem; right: 1.6rem; top: 1.2rem; display: grid; gap: 0.35rem; pointer-events: none; text-shadow: 0 0 3px var(--ground), 0 0 8px var(--ground); }
 
   /* the panel: four steps one under another, and between them a line that opens the rest. Open, that takes the place of the first two */
-  aside { display: flex; flex-direction: column; border-left: 1px solid var(--line); min-height: 0; background: #0f1012; --in: clamp(1.1rem, 1.8vw, 1.8rem); }
+  aside { display: flex; flex-direction: column; border-left: 1px solid var(--edge); min-height: 0; background: var(--ground); --in: clamp(1.1rem, 1.8vw, 1.8rem); }
   .begin { flex: 1; overflow-y: auto; min-height: 0; }
   aside.open .begin { display: none; }
   .steps { list-style: none; margin: 0; padding: 0 var(--in); }
   .step { display: grid; gap: 0.6rem; padding: 0.95rem 0 1.1rem; }
-  .step + .step { border-top: 1px solid var(--line); }
+  .step + .step { border-top: 1px solid var(--edge); }
   .soft { font-size: 0.88rem; line-height: 1.45; }
-  .step h2 { font-size: 1.45rem; letter-spacing: -0.03em; }
-  .step .n { display: inline-block; min-width: 1.5rem; font: 0.76rem/1 var(--mono); letter-spacing: 0.05em; color: var(--peach); vertical-align: 0.22rem; }
-  .keep { border-top: 1px solid var(--line); background: #0e0e0f; }
-  .places { display: flex; flex-wrap: wrap; gap: 5px; }
-  .places button { padding: 0.27rem 0.62rem; border: 1px solid var(--line); border-radius: 40px; font-size: 0.8rem; line-height: 1.4; color: var(--soft); transition: border-color 0.15s, background 0.15s, color 0.15s; }
-  .places button.five { color: var(--paper); border-color: #ffffff40; }
-  .places button.five + button:not(.five) { margin-left: 0; }
-  .places button:hover { border-color: #ffffff70; color: var(--paper); }
-  .places button[aria-pressed='true'] { border-color: var(--peach); background: #ffc8a41f; color: var(--paper); }
+  .step h2 { font-size: 1.04rem; letter-spacing: -0.014em; }
+  .step .n { display: inline-block; min-width: 1.5rem; font: 400 0.88rem/1 var(--type); color: var(--soft); vertical-align: 0.05rem; }
+  .keep { border-top: 1px solid var(--edge); }
+  .places { display: flex; flex-wrap: wrap; gap: 6px; }
+  .places :is(button, select) { height: 32px; padding: 0 0.75rem; border: 1px solid var(--edge); border-radius: 40px; font-size: 0.84rem; color: var(--soft); transition: border-color 0.15s, color 0.15s; }
+  .places :is(button, select):hover { border-color: var(--soft); color: var(--paper); }
+  .places button[aria-pressed='true'], .places select.on { border-color: var(--paper); color: var(--paper); font-weight: 600; }
+  .places select { appearance: none; -webkit-appearance: none; max-width: 15rem; padding-right: 1.9rem; font: inherit; font-size: 0.84rem; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a39f96' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 0.75rem center / 9px; text-overflow: ellipsis; cursor: pointer; }
+  .places option { background: var(--ground); color: var(--paper); }
+  .when { display: grid; gap: 0.15rem; padding-top: 0.3rem; }
+  .when b { font: 600 0.92rem/1.4 var(--type); }
+  .months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); margin-inline: -0.3rem; }
+  /* (the year stands over the first month of it: they are the last ones that were measured there, and those need not follow each other) */
+  .months :global(button) { position: relative; height: 40px; padding-top: 11px; font-size: 0.8rem; color: var(--soft); border-bottom: 1px solid var(--edge); transition: color 0.15s, border-color 0.15s; }
+  .months :global(small) { position: absolute; left: 0; right: 0; top: 2px; font-size: 0.66rem; font-weight: 400; line-height: 1; color: var(--soft); }
+  .months :global(button:hover) { color: var(--paper); }
+  .months :global(button[aria-pressed='true']) { color: var(--paper); font-weight: 600; border-color: var(--paper); box-shadow: 0 1px 0 var(--paper); }
 
-  .read { display: grid; gap: 0.7rem; padding-top: 0.4rem; }
-  dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem 1rem; min-height: 8.4rem; align-content: start; }
-  dl :global(dt) { font: 0.62rem/1.4 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+  /* what kind it is, and why: what the water does there, each with a line as long as it weighs */
+  .kin { font: 600 expanded 1.12rem/1.25 var(--type); letter-spacing: -0.014em; color: var(--paper); min-height: 1.4rem; }
+  .why { display: grid; gap: 0.35rem; padding-top: 0.35rem; }
+  .why ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
+  .why :global(li) { display: grid; grid-template-columns: 13.4rem minmax(0, 1fr) 2.6rem; align-items: center; gap: 0.7rem; font-size: 0.84rem; line-height: 1.55; color: var(--soft); }
+  .why :global(li i) { height: 1px; width: calc(100% * var(--much)); min-width: 2px; background: var(--soft); transition: width 0.6s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .why :global(li b) { font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
+  .why :global(li.on) { color: var(--paper); font-weight: 600; }
+  .why :global(li.on i) { height: 3px; background: var(--paper); }
+  .why :global(li.on b) { font-weight: 600; }
+  #dealt { font-size: 0.82rem; }
+
+  .read { display: grid; gap: 0.55rem; padding-top: 0.5rem; }
+  dl { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem 1rem; min-height: 7.6rem; align-content: start; }
+  dl :global(dt) { font: 600 0.82rem/1.4 var(--type); }
   dl :global(dd) { margin: 0; }
-  dl :global(.value) { font: 400 1.3rem/1.15 var(--display); letter-spacing: -0.02em; font-variant-numeric: lining-nums; }
-  dl :global(.value small) { font: 0.68rem var(--mono); letter-spacing: 0; color: var(--soft); margin-left: 0.25rem; }
-  dl :global(.does) { font-size: 0.76rem; line-height: 1.3; color: var(--peach); }
+  dl :global(.value) { font: 550 expanded 1rem/1.25 var(--type); letter-spacing: -0.02em; }
+  dl :global(.value small) { font: 400 0.8rem var(--type); letter-spacing: 0; color: var(--soft); margin-left: 0.25rem; }
+  dl :global(.does) { font-size: 0.8rem; line-height: 1.3; color: var(--soft); }
 
-  .advance { flex: none; display: flex; align-items: baseline; gap: 0.9rem; width: 100%; padding: 0.85rem var(--in); border-top: 1px solid var(--line); text-align: left; color: var(--soft); font-size: 0.82rem; }
-  .advance b { font-weight: 500; font-size: 0.95rem; color: var(--paper); white-space: nowrap; }
-  .advance b::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 0.7rem; border-right: 1.4px solid var(--peach); border-bottom: 1.4px solid var(--peach); rotate: -45deg; translate: 0 -1px; transition: rotate 0.2s; }
+  .advance { flex: none; display: flex; align-items: baseline; gap: 0.9rem; width: 100%; padding: 0.85rem var(--in); border-top: 1px solid var(--edge); text-align: left; color: var(--soft); font-size: 0.82rem; }
+  .advance b { font-weight: 600; font-size: 0.95rem; color: var(--paper); white-space: nowrap; }
+  .advance b::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 0.7rem; border-right: 1.4px solid var(--paper); border-bottom: 1.4px solid var(--paper); rotate: -45deg; translate: 0 -1px; transition: rotate 0.2s; }
   .advance[aria-expanded='true'] b::before { rotate: 45deg; }
-  aside.open .advance { border-top: 0; border-bottom: 1px solid var(--line); }
+  aside.open .advance { border-top: 0; border-bottom: 1px solid var(--edge); }
   .advanced { flex: 1; min-height: 0; overflow-y: auto; padding: 1.2rem var(--in) 2rem; display: grid; gap: 1.6rem; align-content: start; }
   .advanced section { display: grid; gap: 0.95rem; }
-  .advanced h3 { font-size: 1.35rem; }
+  .advanced h3 { font-size: 1.08rem; }
   .slide { display: grid; gap: 0.1rem; }
   .slide .top { display: flex; justify-content: space-between; align-items: baseline; }
-  .slide b { font-weight: 500; font-size: 0.92rem; }
-  .slide output { font: 0.72rem var(--mono); color: var(--peach); }
-  .slide .ends { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.8rem; font: 0.62rem var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+  .slide b { font-weight: 600; font-size: 0.92rem; }
+  .slide output { font: 400 0.84rem var(--type); color: var(--paper); }
+  .slide .ends { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.8rem; font: 400 0.76rem var(--type); color: var(--soft); }
   .slide .ends span:last-child { text-align: right; }
   .slide .by { text-transform: none; letter-spacing: 0; opacity: 0.8; }
+  /* (what has nothing to act on, on a body without arms) */
+  .slide:has(input:disabled) { opacity: 0.38; }
+  .slide input:disabled { cursor: default; }
   input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; margin: 0; background: none; cursor: pointer; --lo: 50%; --hi: 50%; }
-  input[type='range']::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, #ffffff26 var(--lo), var(--peach) var(--lo), var(--peach) var(--hi), #ffffff26 var(--hi)); }
-  input[type='range']::-moz-range-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, #ffffff26 var(--lo), var(--peach) var(--lo), var(--peach) var(--hi), #ffffff26 var(--hi)); }
-  input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6.5px; border-radius: 50%; background: var(--paper); border: 2px solid #0f1012; box-shadow: 0 0 0 1px #ffffff55; }
-  input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--paper); border: 2px solid #0f1012; box-shadow: 0 0 0 1px #ffffff55; }
+  input[type='range']::-webkit-slider-runnable-track { height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--edge) var(--lo), var(--paper) var(--lo), var(--paper) var(--hi), var(--edge) var(--hi)); }
+  input[type='range']::-moz-range-track { height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--edge) var(--lo), var(--paper) var(--lo), var(--paper) var(--hi), var(--edge) var(--hi)); }
+  input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -7px; border-radius: 50%; background: var(--paper); border: 3px solid var(--ground); }
+  input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--paper); border: 3px solid var(--ground); }
   input[type='range']:focus-visible { outline: none; }
-  input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--peach); }
+  input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--paper); }
   #back { justify-self: start; }
   .print { display: grid; grid-template-columns: 8.5rem auto; gap: 0.6rem; justify-content: start; }
   .print .field { height: 38px; padding-block: 0; font-size: 0.88rem; }
 
   .trying { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; }
-  .before { margin-left: 0.7rem; font-size: 0.64rem; vertical-align: 0.2rem; border-bottom: 1px solid var(--edge); }
+  .before { margin-left: 0.7rem; font-size: 0.82rem; border-bottom: 1px solid var(--edge); }
   .before:hover { color: var(--paper); }
-  #name { font: 400 1.35rem/1.1 var(--display); letter-spacing: -0.02em; padding-block: 0.45rem; }
+  #name { font: 600 expanded 0.98rem/1.2 var(--type); letter-spacing: -0.012em; padding-block: 0.45rem; }
   .step.last { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.4rem 1rem; padding: 0.75rem 0 0.8rem; }
-  #status { text-align: right; font-size: 0.64rem; }
-  #status.on { color: var(--peach); }
+  #status { text-align: right; font-size: 0.82rem; }
+  #status.on { color: var(--paper); }
   #status :global(a) { border-bottom: 1px solid var(--edge); }
 
   @media (max-width: 880px) {
     #maker { grid-template-columns: minmax(0, 1fr); height: auto; }
     #maker > :global(.one) { height: 62dvh; min-height: 380px; }
-    aside { border-left: 0; border-top: 1px solid var(--line); }
-    .places button { padding: 0.55rem 0.85rem; font-size: 0.86rem; }
+    aside { border-left: 0; border-top: 1px solid var(--edge); }
+    .places :is(button, select) { height: 42px; padding-inline: 0.95rem; font-size: 0.88rem; }
+    .places select { padding-right: 2.1rem; }
+    .months { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .months :global(button) { height: 50px; font-size: 0.88rem; }
     .trying { grid-template-columns: 1fr 1fr; }
     .trying #name { grid-column: 1 / -1; grid-row: 1; }
-    .btn { height: 44px; }
+    .btn, .print .field { height: 44px; }
     .advanced, .begin { overflow: visible; }
   }
 </style>
 
 <script>
   import { download } from '../../export/stl';
-  import { HANDS, TINTS, type Hand } from '../../grown/hands';
+  import { dealt, madeFrom, weighed, type Gathered } from '../../grown/deal';
+  import { handsOf, type Hand } from '../../grown/hands';
+  import { CALLED } from '../../grown/kinds';
   import { stampOf, type Made } from '../../grown/made';
-  import { drives, nameOf, placeOf, warms } from '../../grown/places';
-  import type { Row } from '../../grown/nature';
-  import { css } from '../../grown/palette';
+  import { nameOf, placeOf } from '../../grown/places';
   import { Stage } from '../../grown/stage';
-  import { dated, readingsOf } from '../../grown/words';
-  import { coloursMade } from '../../grown/made';
+  import { dated, happened, looksOf, monthsOf, readingsOf } from '../../grown/words';
 
-  type Kept = Made & { name: string; line?: string; from: string; points: number; pores: number; wide: number };
-  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T, start = JSON.parse($('start').textContent!) as { body: Kept; id?: string; specimen?: string; url: string } | null, small = matchMedia('(max-width: 880px)');
+  type Kept = Made & { name: string; line?: string; from: string; points: number; pores: number; wide: number; span?: [number, number] };
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T, { start, months, site } = JSON.parse($('start').textContent!) as { start: { body: Kept; id?: string; specimen?: string; url: string } | null; months: Record<string, string[]>; site: Record<string, string> }, small = matchMedia('(max-width: 880px)');
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...inside: (string | Node)[]) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...inside); return e; };
-  const name = $<HTMLInputElement>('name'), line = $<HTMLTextAreaElement>('line'), again = $<HTMLButtonElement>('again'), keep = $<HTMLButtonElement>('keep'), publish = $<HTMLButtonElement>('publish'), before = $<HTMLButtonElement>('before'), sliders = [...document.querySelectorAll<HTMLInputElement>('input[data-key]')], many = (v: number) => v.toLocaleString('en-GB');
+  const name = $<HTMLInputElement>('name'), line = $<HTMLTextAreaElement>('line'), again = $<HTMLButtonElement>('again'), keep = $<HTMLButtonElement>('keep'), publish = $<HTMLButtonElement>('publish'), before = $<HTMLButtonElement>('before'), elsewhere = $<HTMLSelectElement>('others'), sliders = [...document.querySelectorAll<HTMLInputElement>('input[data-key]')], many = (v: number) => v.toLocaleString('en-GB');
 
   let hide = 0; const hush = () => $('say').classList.remove('on'), say = (text: string, bad = false, ms = bad ? 7000 : 2800) => { const e = $('say'); e.textContent = text; e.classList.toggle('bad', bad); e.classList.add('on'); clearTimeout(hide); hide = window.setTimeout(hush, ms); };
   const ask = async (url: string, how: RequestInit = {}) => { const r = await fetch(url, how), got = await r.json().catch(() => ({})); if (!r.ok) throw new Error(got.error ?? 'It could not be done.'); return got; }, sent = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -209,51 +248,75 @@ const places = [...FIVE.map((f) => PLACES.find((p) => p.id === f)!), ...PLACES.f
   // --- the body that is being made ---
   let made: Made | null = null, id = start?.id, specimen = start?.specimen, /** what it was when it was last kept */ was = '', publishedAs = '', working = false, asked = 0;
   const now = () => JSON.stringify([made && [stampOf(made), made.place, made.other, made.tint], name.value.trim(), line.value.trim()]), look = () => JSON.stringify(made && [stampOf(made), made.tint]); let lookWas = '', stampWas = '';
+  /** what stands out of it, and its pores: on a body that stands on a point (one from before), its points */
+  const counted = (arms: number, pores: number) => { const a = made?.kind ? CALLED[made.kind].limb[0] : 'point'; return `${arms || !made?.kind ? `${arms} ${a}${arms === 1 ? '' : 's'} · ` : ''}${many(pores)} pores`; };
   const stage = new Stage($('stage'), {
     day: (t) => tell(t), growing: (day, pores) => { $('phase').textContent = `Growing · ${dated(made!.days[Math.min(made!.days.length - 1, Math.max(0, Math.ceil(day) - 1))].date)} · ${many(pores)} pores`; },
-    counts: (points, pores) => { $('phase').textContent = `${points} point${points === 1 ? '' : 's'} · ${many(pores)} pores`; }, there: () => { const p = placeOf(made!.place)!, { came } = stage.studio, d = made!.days; $('born').textContent = `${p.kind}. ${came!.points.length} point${came!.points.length === 1 ? '' : 's'} and ${many(came!.pores.length)} pores, out of ${d.length} days: ${dated(d[0].date)} to ${dated(d.at(-1)!.date, { day: 'numeric', month: 'long', year: 'numeric' })}.`; stand(); },
+    counts: (arms, pores) => { $('phase').textContent = counted(arms, pores); }, there: () => { limbs(); stand(); void remember(); },
   });
   const { studio } = stage;
 
+  /** Those that were grown here are kept in the page, written down as they would be in a file: so whoever goes back to one of them need not wait for it again */
+  const grownHere = new Map<string, Blob>(), remember = async () => { const from = stampOf(made!); if (grownHere.has(from)) return; try { const b = await studio.kept(from); grownHere.set(from, new Blob([b as BlobPart])); if (grownHere.size > 12) grownHere.delete(grownHere.keys().next().value!); } catch { /* (another took its place meanwhile) */ } };
+
   /** the readings of the day it stands at, and what of it each one changes */
   let told = ''; const tell = (t: number) => {
-    if (!made) return; const i = stage.of(t), key = `${made.place} ${made.days[i].date}`; if (key === told) return; told = key; const p = placeOf(made.place)!; $('date').textContent = `On ${dated(made.days[i].date)}`;
-    $('reads').replaceChildren(...readingsOf(p, made.days[i]).map((r) => make('div', '', make('dt', '', r.name), make('dd', 'value', r.value, ...(r.unit ? [make('small', '', r.unit)] : [])), make('dd', 'does', r.does))));
+    if (!made) return; const i = stage.of(t), key = `${made.place} ${made.kind} ${made.days[i].date}`; if (key === told) return; told = key; $('date').textContent = `On ${dated(made.days[i].date)}`;
+    $('reads').replaceChildren(...readingsOf(made, i).map((r) => make('div', '', make('dt', '', r.name), make('dd', 'value', r.value, ...(r.unit ? [make('small', '', r.unit)] : [])), make('dd', 'does', r.does))));
+  };
+  /** What kind it is, and why that: what the water did there, and how much each of the seven things that it does weighs in those days */
+  const kin = (m: Made) => {
+    const { kind } = m; $('kin').textContent = kind ? CALLED[kind].name : placeOf(m.place)!.kind; $('born').textContent = kind ? `${happened(m)} ${looksOf(m)}` : looksOf(m); $('why').hidden = !kind; if (!kind) return;
+    const { weights, measured } = weighed(m.place, m.days, m.ph), seen = [...weights].sort((a, b) => b.share - a.share).filter((w) => w.share >= 0.03 || w.kind === kind), list = $('weights');
+    list.replaceChildren(...seen.map((w) => { const i = make('i'), li = make('li', w.kind === kind ? 'on' : '', make('span', '', CALLED[w.kind].water), i, make('b', '', `${w.share < 0.01 ? '<1' : Math.round(100 * w.share)} %`)); i.style.setProperty('--much', '0'); requestAnimationFrame(() => i.style.setProperty('--much', w.share.toFixed(3))); return li; }));
+    $('dealt').textContent = m.other ? 'This one was dealt its kind by these, as every one after the first is.' : `The first body of a month has ${measured ? 'what is measured there' : 'what weighs most'}. Every one after it is dealt its kind by these.`;
+  };
+  /** the sliders by what they move on this kind of body. One that has no arms can be given some: until then there is nothing to say of how those are */
+  const named = (kind: Made['kind']) => { for (const h of handsOf(kind)) { const el = sliders.find((s) => s.dataset.key === h.key)!, l = el.closest('label')!, [less, by, more] = l.querySelectorAll('.ends span'); l.title = `Given by ${h.by}`; l.querySelector('b')!.textContent = h.name; less.textContent = h.less; by.textContent = h.by; more.textContent = h.more; el.setAttribute('aria-label', `${h.name}: from ${h.less.toLowerCase()} to ${h.more.toLowerCase()}`); } };
+  const limbs = () => { const none = !!made?.kind && !studio.came?.points.length; for (const el of sliders) if (['long', 'curl', 'hang'].includes(el.dataset.key!)) el.disabled = none; };
+  /** which place, and which month: of the body that stands there, or of the one that is on its way */
+  let at: { place: string; month: string } | null = null; const short = (m: string) => dated(`${m}-01`, { month: 'short' }).slice(0, 3), long = (m: string) => dated(`${m}-01`, { month: 'long', year: 'numeric' });
+  const where = () => {
+    if (!at) return; const { place, month } = at, p = placeOf(place)!, other = !document.querySelector(`[data-place="${place}"]`), whole = made && made.place === place && made.days[0].date.startsWith(month) ? monthsOf(made.days) : long(month); $('where').textContent = `${nameOf(place)} · ${whole}${made?.other && made.place === place ? ` · no. ${made.other + 1}` : ''}`;
+    for (const b of document.querySelectorAll<HTMLElement>('[data-place]')) b.setAttribute('aria-pressed', String(b.dataset.place === place)); elsewhere.value = other ? place : ''; elsewhere.classList.toggle('on', other); $('month').textContent = `${p.region}, ${whole}`;
+    $('months').replaceChildren(...[...(months[place] ?? [])].reverse().map((m, i, all) => { const b = make('button', '', short(m), ...(i && all[i - 1].slice(0, 4) === m.slice(0, 4) ? [] : [make('small', '', m.slice(0, 4))])); b.type = 'button'; b.dataset.month = m; b.title = long(m); b.setAttribute('aria-pressed', String(m === month)); return b; }));
   };
   /** what the panel says of it, and which of the buttons can be pressed */
   const stand = () => {
-    const growing = studio.busy, there = !!made && studio.ready, dirty = now() !== was; if (made) { const p = placeOf(made.place)!; $('where').textContent = `${nameOf(p.id)} · ${p.region}${made.other ? ` · no. ${made.other + 1}` : ''}`; }
-    for (const b of document.querySelectorAll<HTMLElement>('[data-place]')) b.setAttribute('aria-pressed', String(b.dataset.place === made?.place)); before.hidden = !made?.other;
+    const growing = studio.busy, there = !!made && studio.ready, dirty = now() !== was; before.hidden = !made?.other;
     again.disabled = !made || working; keep.disabled = !there || growing || working || !dirty; publish.disabled = !there || growing || working || (!dirty && publishedAs === was); keep.textContent = id && !dirty ? 'Kept' : 'Keep it';
     const s = $('status'); s.classList.toggle('on', !!id && !dirty); if (working) return; s.replaceChildren(!id ? (specimen ? 'On the site, not changed yet' : 'Not kept yet') : dirty ? 'Changed since it was kept' : publishedAs === was ? 'Published' : 'Kept, not published');
     if (specimen && id && !dirty && publishedAs === was) s.append(' · ', Object.assign(make('a', '', 'see it'), { href: `/specimens/${specimen}` }));
     for (const el of sliders) { const v = Number(el.value); el.style.setProperty('--lo', `${50 + 50 * Math.min(0, v)}%`); el.style.setProperty('--hi', `${50 + 50 * Math.max(0, v)}%`); document.querySelector<HTMLElement>(`[data-out="${el.dataset.key}"]`)!.textContent = v ? `${v > 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(0)}` : ''; }
   };
   /** this one is to stand there. The same body, moved by hand, grows about the one that stands there; another one grows by itself */
-  const show = async (m: Made, url?: string) => { const fresh = !made || made.place !== m.place || made.other !== m.other; made = m; told = ''; const d = m.days; $('born').textContent = `${placeOf(m.place)!.kind}. It grows out of ${d.length} days: ${dated(d[0].date)} to ${dated(d.at(-1)!.date, { day: 'numeric', month: 'long', year: 'numeric' })}.`; if (!studio.ready) tell(d.length); const mine = ++asked; const p = stage.open(m, url, m.days.length, fresh); stand(); try { await p; } catch (e) { if (mine === asked) { say(e instanceof Error ? e.message : 'It could not be grown.', true); $('phase').textContent = ''; } } if (mine === asked) stand(); };
+  const show = async (m: Made, url?: string) => {
+    const fresh = !made || made.place !== m.place || made.other !== m.other || made.kind !== m.kind || made.days[0].date !== m.days[0].date, d = m.days, mine = ++asked, had = grownHere.get(stampOf(m)), file = had ? URL.createObjectURL(had) : url; made = m; at = { place: m.place, month: d[0].date.slice(0, 7) }; told = ''; where(); kin(m); named(m.kind); if (!studio.ready) tell(d.length);
+    const p = stage.open(m, file, d.length, fresh); stand(); try { await p; } catch (e) { if (mine === asked) { say(e instanceof Error ? e.message : 'It could not be grown.', true); $('phase').textContent = ''; } } if (had) URL.revokeObjectURL(file!); if (mine === asked) stand();
+  };
   const moved = (): Pick<Made, 'hands' | 'tint'> => { const hands: Record<string, number> = {}, tint: Record<string, number> = {}; for (const el of sliders) { const v = Number(el.value); if (v) (el.dataset.kind === 'hand' ? hands : tint)[el.dataset.key!] = v; } return { hands, tint }; };
   const set = (m: Made) => { for (const el of sliders) el.value = String((el.dataset.kind === 'hand' ? m.hands[el.dataset.key as Hand] : m.tint[el.dataset.key as 'hue']) ?? 0); };
 
-  // --- 1: its place ---
-  const months = new Map<string, Row[]>(); if (start) months.set(`${start.body.place} at first`, start.body.days);
-  const month = async (place: string): Promise<Row[]> => {
-    const had = months.get(place); if (had) return had; const { days } = (await ask(`/api/place/${place}/month.json`)) as { days: Row[] }, p = placeOf(place)!;
-    // (what drives a place, and what warms it, has to be known: a day on which one of them was not read has the reading of the day before)
-    if (!days?.length || days.every((r) => drives(p).of(r) == null)) throw new Error(`${drives(p).name} could not be read at ${nameOf(place)} just now. Try again in a moment.`); if (days.every((r) => r.ground == null)) throw new Error(`${warms(p).name} could not be read at ${nameOf(place)} just now. Try again in a moment.`);
-    months.set(place, days); return days;
+  // --- 1: its place, and its month ---
+  const read = new Map<string, Gathered>(), month = async (place: string, m: string): Promise<Gathered> => { const key = `${place} ${m}`, had = read.get(key); if (had) return had; const got = (await ask(`/api/place/${place}/month.json?month=${m}`)) as Gathered; read.set(key, got); return got; };
+  /** (whoever has chosen a month stays in it from place to place, wherever there are readings of it) */
+  let going = 0, wanted = ''; const go = async (place: string, m = (months[place] ?? []).includes(wanted) ? wanted : months[place]?.[0]) => {
+    const mine = ++going; if (!m) return say(`Nothing was measured at ${nameOf(place)} in the last months.`, true); at = { place, month: m }; where(); $('phase').textContent = `Reading ${long(m)} at ${nameOf(place)}`; again.disabled = keep.disabled = publish.disabled = true; if (small.matches) $('stage').scrollIntoView({ behavior: 'smooth' });
+    try { const g = await month(place, m), by = moved(), there = site[`${place} ${m}`]; if (mine === going) await show({ ...madeFrom(g), ...by }, there && !Object.keys(by.hands).length ? `/bodies/${there}.body` : undefined); } catch (e) { if (mine !== going) return; say((e as Error).message, true); $('phase').textContent = ''; if (made) { at = { place: made.place, month: made.days[0].date.slice(0, 7) }; where(); if (studio.came) $('phase').textContent = counted(studio.came.points.length, studio.came.pores.length); } stand(); }
   };
-  let going = 0; const go = async (place: string) => {
-    const mine = ++going, p = placeOf(place)!; for (const b of document.querySelectorAll<HTMLElement>('[data-place]')) b.setAttribute('aria-pressed', String(b.dataset.place === place)); $('phase').textContent = `Reading the last month at ${nameOf(place)}`; $('where').textContent = `${nameOf(place)} · ${p.region}`; again.disabled = keep.disabled = publish.disabled = true;
-    try { const days = await month(place); if (mine === going) await show({ place, other: 0, days, ...moved() }); } catch (e) { if (mine === going) { say((e as Error).message, true); $('phase').textContent = ''; stand(); } }
-  };
-  for (const b of document.querySelectorAll<HTMLElement>('[data-place]')) b.addEventListener('click', () => { if (small.matches) $('stage').scrollIntoView({ behavior: 'smooth' }); void go(b.dataset.place!); });
+  for (const b of document.querySelectorAll<HTMLElement>('[data-place]')) b.addEventListener('click', () => void go(b.dataset.place!)); elsewhere.addEventListener('change', () => { if (elsewhere.value) void go(elsewhere.value); else where(); });
+  $('months').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-month]'); if (b && at) void go(at.place, (wanted = b.dataset.month!)); });
 
   // --- 3: another one of the same days, or the one before ---
-  const turn = (by: number) => { if (!made) return; going++; void show({ ...made, other: Math.max(0, made.other + by) }); if (small.matches) $('stage').scrollIntoView({ behavior: 'smooth' }); };
-  again.addEventListener('click', () => turn(1)); before.addEventListener('click', () => turn(-1)); for (const el of [name, line]) el.addEventListener('input', () => { if ($('say').classList.contains('bad')) hush(); stand(); });
+  const turn = async (by: number) => {
+    if (!made) return; const mine = ++going, { place, days, usual, ph, marks, hands, tint, kind } = made, other = Math.max(0, made.other + by); if (small.matches) $('stage').scrollIntoView({ behavior: 'smooth' }); if (!kind) return void show({ ...made, other });
+    // (A body that is opened has with it all that its month is known by: unless pools lay there, and it is of a kind that has no use for them. Then they are asked for)
+    const m = days[0].date.slice(0, 7), own: Gathered = { place, days, ...(usual ? { usual } : {}), ...(ph === undefined ? {} : { ph }), ...(marks ? { marks } : {}), ...weighed(place, days, ph) }, g = read.get(`${place} ${m}`) ?? (dealt(own, other) === 'shield' && !marks && own.measured === 'shield' ? await month(place, m).catch(() => own) : own); if (mine === going) await show({ ...madeFrom(g, other), hands, tint });
+  };
+  again.addEventListener('click', () => void turn(1)); before.addEventListener('click', () => void turn(-1)); for (const el of [name, line]) el.addEventListener('input', () => { if ($('say').classList.contains('bad')) hush(); stand(); });
 
-  // --- what is moved by hand: its form is grown anew once the slider is let go, and its colours are there at once ---
-  let wait = 0; const regrow = () => { if (made) void show({ ...made, ...moved() }); };
+  // --- what is moved by hand: its form is grown anew once the slider is let go; what comes out of it and its colours are there at once ---
+  let wait = 0; const regrow = () => { if (made) { going++; void show({ ...made, ...moved() }); } };
   for (const el of sliders) {
     el.addEventListener('input', () => { if (!made) return; if (el.dataset.kind === 'tint') { made = { ...made, ...moved() }; stage.colour(made); } stand(); });
     el.addEventListener('change', () => { clearTimeout(wait); if (el.dataset.kind === 'hand') wait = window.setTimeout(regrow, 260); });
@@ -272,10 +335,10 @@ const places = [...FIVE.map((f) => PLACES.find((p) => p.id === f)!), ...PLACES.f
   const store = async (): Promise<boolean> => {
     if (!name.value.trim()) { name.focus(); say('Give it a name first.', true); return false; } const m = made!, from = stampOf(m), key = now(), look0 = look();
     // (its picture is taken again only if it looks otherwise, and the body itself is sent again only if it is another)
-    doing('Taking its picture'); const { came } = studio, shot = look0 !== lookWas ? await studio.portrait() : null, picture = shot && (await new Promise<string>((done) => { const r = new FileReader(); r.onload = () => done(r.result as string); r.readAsDataURL(shot.picture); }));
-    doing('Keeping it'); const grown = { place: m.place, other: m.other, days: m.days, hands: m.hands, tint: m.tint, name: name.value.trim(), ...(line.value.trim() ? { line: line.value.trim() } : {}), from, points: came!.points.length, pores: came!.pores.length, wide: Number(studio.width.toFixed(3)) };
+    doing('Taking its picture'); const { came, lies } = studio, shot = look0 !== lookWas ? await studio.portrait() : null, picture = shot && (await new Promise<string>((done) => { const r = new FileReader(); r.onload = () => done(r.result as string); r.readAsDataURL(shot.picture); }));
+    doing('Keeping it'); const { place, other, days, kind, usual, ph, marks, hands, tint } = m, grown = { place, other, days, kind, usual, ph, marks, hands, tint, name: name.value.trim(), ...(line.value.trim() ? { line: line.value.trim() } : {}), from, points: came!.points.length, pores: came!.pores.length, ...(lies ?? { wide: Number(studio.width.toFixed(3)) }) };
     const got = await ask(id ? `/api/dashboard/grown/${id}` : '/api/dashboard/grown', sent(id ? 'PUT' : 'POST', { grown, ...(picture ? { picture } : {}), ...(!id && specimen ? { specimen } : {}) })); if (!id) { id = got.grown.id as string; history.replaceState(null, '', `/dashboard/creator?id=${id}`); }
-    if (from !== stampWas) await ask(`/api/dashboard/grown/${id}/body`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: (await studio.kept(from)) as BodyInit }); was = key; lookWas = look0; stampWas = from; return true;
+    if (from !== stampWas) await ask(`/api/dashboard/grown/${id}/body`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: (grownHere.get(from) ?? (await studio.kept(from))) as BodyInit }); was = key; lookWas = look0; stampWas = from; return true;
   };
   const out = (how: string) => say(how === 'disk' ? `${name.value.trim()} is written into the project's folder. It is on the site once that is committed.` : `${name.value.trim()} is published. It is on the site in a minute or two.`, false, 6000);
   const doIt = async (what: () => Promise<void>) => { try { await what(); } catch (e) { say((e as Error).message, true); } working = false; stand(); };
@@ -291,9 +354,8 @@ const places = [...FIVE.map((f) => PLACES.find((p) => p.id === f)!), ...PLACES.f
   // --- what it opens with ---
   const place0 = new URLSearchParams(location.search).get('place');
   if (start && !(place0 && placeOf(place0) && place0 !== start.body.place)) {
-    const { name: called, line: said, from: _f, points: _p, pores: _q, wide: _w, ...body } = start.body; name.value = called; line.value = said ?? ''; set(body); void show(body, start.url);
+    const { name: called, line: said, from: _f, points: _p, pores: _q, wide: _w, span: _s, ...body } = start.body; name.value = called; line.value = said ?? ''; set(body); void show(body, start.url);
     if (id) { was = now(); lookWas = look(); stampWas = start.body.from; const at = (start.body as { publishedAt?: string; updated?: string }); if (at.publishedAt && at.updated && at.publishedAt >= at.updated) publishedAs = was; stand(); if (left?.id === id && at.publishedAt && at.publishedAt >= left.at) out('disk'); }
   } else if (place0) void go(place0);
-  document.documentElement.style.setProperty('--own', made ? css(coloursMade(made).uHigh) : '');
   Object.assign(window, { __stage: stage, __studio: studio, __ready: true, __made: () => made });
 </script>

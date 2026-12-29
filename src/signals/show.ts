@@ -56,21 +56,21 @@ export function drawTrace(fig: HTMLElement, s: Sample) {
   svg.replaceChildren(el('line', { x1: 0, x2: W, y1: base + 0.5, y2: base + 0.5, stroke: 'var(--edge)', 'stroke-width': 1 }));
   if (kind.draw === 'bars') {
     const w = Math.max(1.5, (W - 4) / pts.length - 2);
-    for (const [t, v] of pts) if (v > 0) svg.append(el('rect', { x: X(t) - w / 2, y: Y(v), width: w, height: base - Y(v), rx: Math.min(2, w / 2), fill: 'var(--peach)' }));
+    for (const [t, v] of pts) if (v > 0) svg.append(el('rect', { x: X(t) - w / 2, y: Y(v), width: w, height: base - Y(v), rx: Math.min(2, w / 2), fill: 'var(--paper)' }));
   } else if (kind.draw === 'stems') {
     for (const [t, v] of pts) {
-      svg.append(el('line', { x1: X(t), x2: X(t), y1: base, y2: Y(v), stroke: 'var(--peach)', 'stroke-width': 1, opacity: 0.5 }));
-      svg.append(el('circle', { cx: X(t), cy: Y(v), r: 2.5, fill: 'var(--peach)' }));
+      svg.append(el('line', { x1: X(t), x2: X(t), y1: base, y2: Y(v), stroke: 'var(--paper)', 'stroke-width': 1, opacity: 0.5 }));
+      svg.append(el('circle', { cx: X(t), cy: Y(v), r: 2.5, fill: 'var(--paper)' }));
     }
   } else {
-    svg.append(el('path', { d: pts.map(([t, v], i) => `${i ? 'L' : 'M'}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`).join(''), fill: 'none', stroke: 'var(--peach)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    svg.append(el('path', { d: pts.map(([t, v], i) => `${i ? 'L' : 'M'}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`).join(''), fill: 'none', stroke: 'var(--paper)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
   }
   // where now is: the end of the trace, or the middle of a cycle that runs on past it
   const nowT = kind.now ? Date.parse(s.valid) : t1, nowV = kind.now ? s.value : vs[vs.length - 1];
   if (kind.draw !== 'stems') svg.append(el('circle', { cx: X(nowT), cy: Y(nowV), r: 4, fill: 'var(--paper)', stroke: 'var(--ground)', 'stroke-width': 2 }));
 
   const hair = el('line', { y1: 0, y2: base, stroke: 'var(--soft)', 'stroke-width': 1, opacity: 0 });
-  const dot = el('circle', { r: 4, fill: 'var(--peach)', stroke: 'var(--ground)', 'stroke-width': 2, opacity: 0 });
+  const dot = el('circle', { r: 4, fill: 'var(--paper)', stroke: 'var(--ground)', 'stroke-width': 2, opacity: 0 });
   svg.append(hair, dot);
   const rest = `${say(Math.min(...vs))} to ${say(Math.max(...vs))}`;
   out.textContent = rest;

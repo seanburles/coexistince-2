@@ -11,14 +11,18 @@ Every organism is made of three things: an outer body that does not move, an inn
 
 ## How a body is made
 
-Each body belongs to one real place. The year there decides what kind of body can be born: how it holds itself, how wide its pores grow, how much life there is in it. Then a month of that place grows it, one day after another.
+Each body belongs to one real place, and is one calendar month of it lying on its side. Its tail is the first day and its front the last. What the water did there draws the outline, day by day: where the seafloor rose the body swells into a room, where a river stood it draws in to a waist, and where a lake moved its shore there is a ledge.
 
-It begins as a small closed skin with a few pores. As it swells its pores divide, as cells do when they have grown too large, and points stretch the skin between them. What is a few days old hardens, and never moves again. Nothing of it is drawn by hand, and the same days always grow the same body.
+It begins as a small closed skin with a few pores. As it swells its pores divide, as cells do when they have grown too large, and arms stretch the skin out between them. What is a few days old hardens, and never moves again. Nothing of it is drawn by hand, and the same days always grow the same body.
 
-The inner body is grown against the shell it lives in. It knows where the pores are, so it can lie back inside, press against a rim, and come out only where there is an opening wide enough.
+The inner body is grown against the shell it lives in, and holds the one colour there is: that of the water at its place. It knows where the pores are, so it can lie back inside, press against a rim, and come out only where there is an opening wide enough. There it swells out like a bubble. The more water there was, the more tendrils it puts out, fine as hair, to feel about with.
+
+## Two of them, for a season
+
+In the Exhibition two bodies from different places grow side by side, through the same three months. The bone keeps what has been. The soft body shows what is now: it swells, draws back and shifts in colour with every day. Whether the two are drawn together, hesitate or keep apart is decided by what those days were like at both places.
 
 ## What is real and what is invented
 
-The readings are real: the wind, the rain and snow, the water, the warmth and the earthquakes of each of those days, at that place. The page of each body shows them day by day. Earthquakes are observed, and so is a river where there is a gauge in it; the rest are a weather model's values for the place.
+The readings are real: what the water did, the wind, the rain and snow, the cold and the earthquakes of each of those days, at that place. The page of each body shows them day by day. At six places the water is measured, by a sensor on the seafloor, by gauges and from space. The rest are a weather model's values for the place, and each day is set against the same month in ten other years there.
 
-What a reading does to a body is invented, and it is the same for every body. So is what two of them make of each other: rain, high water and warmth open a body, wind and cold close it, and that is why they are drawn together, hesitate, or keep apart.
+What a reading does to a body is invented, and it is the same for every body. So is what two of them make of each other: high water, rain and mild air open a body, wind closes it, and that is why they are drawn together, hesitate, or keep apart.

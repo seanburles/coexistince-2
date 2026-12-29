@@ -18,13 +18,13 @@ export interface Inner {
   waist: Float32Array; far: Float32Array; lift: Float32Array;
 }
 
-interface Outer { junctions: number; threads: number; ends: Int32Array; J: Float32Array; Jn: Float32Array; form: Float32Array; since: Float32Array; gone: Uint8Array; bore: Float32Array; shut: Uint8Array; fill: Float32Array; deep: Float32Array; loop: Int32Array[]; C: Float32Array }
+interface Outer { junctions: number; threads: number; ends: Int32Array; J: Float32Array; Jn: Float32Array; form: Float32Array; since: Float32Array; gone: Uint8Array; bore: Float32Array; shut: Uint8Array; fill: Float32Array; deep: Float32Array; loop: Int32Array[]; C: Float32Array; /** by junction: whether nothing is to stand behind it */ free?: Uint8Array }
 
 /** `slim` says of each cell how near the middle of a point it is: where a body is as narrow as that there is no room for a second wall */
 export function innerOf(net: Outer, slim: Float32Array, days: Day[], much = 1): Inner {
   const { junctions: nj, threads: nk, ends, J, Jn, form, bore, shut, fill, deep, loop } = net, rnd = chance(40961), lot = Float32Array.from({ length: Math.max(nj, nk) * 2 }, () => rnd());
   const room = new Float32Array(nj).fill(9), size = new Float32Array(nj), thick = new Float32Array(nj), had = new Uint8Array(nj), set = new Float32Array(nj), next = new Int32Array(nj * 3).fill(-1), by = new Int32Array(nj * 3).fill(-1), used = new Uint8Array(nj), bad = new Uint8Array(nj);
-  loop.forEach((js, i) => { for (const j of js) { room[j] = Math.min(room[j], slim[i]); size[j] += bore[i]; had[j]++; if (shut[i] || fill[i] > 0.35) bad[j] = 1; } }); for (let j = 0; j < nj; j++) size[j] /= had[j] || 1;
+  loop.forEach((js, i) => { for (const j of js) { room[j] = Math.min(room[j], slim[i]); size[j] += bore[i]; had[j]++; if (shut[i] || fill[i] > 0.35) bad[j] = 1; } }); for (let j = 0; j < nj; j++) { size[j] /= had[j] || 1; if (net.free?.[j]) bad[j] = 1; }
   for (let e = 0; e < nk; e++) { const p = ends[e * 2], q = ends[e * 2 + 1]; by[p * 3 + used[p]] = e; next[p * 3 + used[p]++] = q; by[q * 3 + used[q]] = e; next[q * 3 + used[q]++] = p; set[p] = Math.max(set[p], form[e]); set[q] = Math.max(set[q], form[e]); thick[p] += deep[e] / 3; thick[q] += deep[e] / 3; }
   // where each plate would be: behind its junction, and off to a side, so that it shows through the pores and not behind the threads
   const K = new Float32Array(nj * 3), web = new Float32Array(nj), low = new Float32Array(nj), w3 = (x: number, y: number, z: number, k: number) => [0, 1, 2].map((c) => wander(x, y, z, k + c) - 0.5);

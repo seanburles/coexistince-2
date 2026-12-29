@@ -24,7 +24,7 @@ export const MARKS = 4;
 /** what every part of a body answers to */
 /** the colours it has where nothing else is said */
 const firstColours = () => Object.fromEntries(Object.entries(AMBER).map(([k, v]) => [k, { value: new THREE.Vector3(...v) }])) as Record<keyof Colours, { value: THREE.Vector3 }>;
-export const tuning = () => ({ ...firstColours(), /** how much of the lamps there is, and how far it has gone over to the black light and to the X-ray */ uDay: { value: new THREE.Vector3(1, 1, 1) }, uBlack: { value: 0 }, uXray: { value: 0 }, /** the colour that has come into it from another; where, and how far round; and how much of it there is */ uGift: { value: new THREE.Vector3() }, uGiftAt: { value: Array.from({ length: MARKS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uGiftIs: { value: new THREE.Vector4(0, 0, 0, 0) }, uClear: { value: 1 }, uSoak: { value: 0.45 }, uWet: { value: 3 }, uSeen: { value: 0.10 }, uOwn: { value: 0.022 }, uDeep: { value: 0.7 }, uGold: { value: new THREE.Vector2(0.24, 0.50) }, uGlow: { value: 0.030 }, uSheen: { value: 0.62 }, uLeak: { value: 0.16 }, uRough: { value: 0.25 }, uMilk: { value: 0.03 } });
+export const tuning = () => ({ ...firstColours(), /** how much of the lamps there is, and how far it has gone over to the black light and to the X-ray */ uDay: { value: new THREE.Vector3(1, 1, 1) }, uBlack: { value: 0 }, uXray: { value: 0 }, /** the colour that has come into it from another; where, and how far round; and how much of it there is */ uGift: { value: new THREE.Vector3() }, uGiftAt: { value: Array.from({ length: MARKS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uGiftIs: { value: new THREE.Vector4(0, 0, 0, 0) }, uClear: { value: 1 }, /** how clear its thinnest wall is */ uGlass: { value: 0.78 }, uSoak: { value: 0.45 }, uWet: { value: 3 }, uSeen: { value: 0.10 }, uOwn: { value: 0.022 }, uDeep: { value: 0.7 }, uGold: { value: new THREE.Vector2(0.24, 0.50) }, uGlow: { value: 0.030 }, uSheen: { value: 0.62 }, uLeak: { value: 0.16 }, uRough: { value: 0.25 }, uMilk: { value: 0.10 } });
 
 export const HEAD = /* glsl */ `
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler3D; precision highp sampler2DArray;
@@ -39,7 +39,7 @@ float toWet(float b, float m) { return exp(-m * 60.) * (1. - .75 * b); }`;
 
 export const STUFF = /* glsl */ `
 uniform sampler3D uCloud; uniform vec3 uDay, uGift; uniform float uBlack, uXray; uniform vec4 uGiftAt[${MARKS}], uGiftIs;
-uniform vec3 uYoung, uOld, uRim, uLow, uHigh, uAmber, uPale, uInk, uFlush, uDusk, uAura, uFire, uEmber; uniform vec2 uGold; uniform float uClear, uGlow, uSheen, uRough, uMilk, uSoak, uWet, uSeen, uOwn, uDeep;
+uniform vec3 uYoung, uOld, uRim, uLow, uHigh, uAmber, uPale, uInk, uFlush, uDusk, uAura, uFire, uEmber, uVeil, uAlive; uniform vec2 uGold; uniform float uClear, uGlass, uGlow, uSheen, uRough, uMilk, uSoak, uWet, uSeen, uOwn, uDeep;
 float cloud(vec3 p, int n, float rough) { float s = 0., a = 1., t = 0.; for (int i = 0; i < n; i++) { s += a * texture(uCloud, p / 32. + float(i) * .37).r; t += a; a *= rough; p *= 2.03; } return s / t; }
 float glint(vec3 N, vec3 V, vec3 L, float a) {
   vec3 H = normalize(L + V); float nh = max(dot(N, H), 0.), nl = max(dot(N, L), 0.), nv = max(dot(N, V), 0.) + 1e-3, a2 = a * a, d = nh * nh * (a2 - 1.) + 1., k = a * .5, F = .04 + .96 * pow(1. - max(dot(H, V), 0.), 5.);
@@ -50,7 +50,7 @@ float edge(vec3 N, vec3 V, float e) { return 1. - pow(abs(dot(N, V)), e); }
 // how much there is here of what has come into it from another: it spreads from where they touched, unevenly, as ink does in water
 float given(vec3 P) { if (uGiftIs.x + uGiftIs.y + uGiftIs.z + uGiftIs.w <= 0.) return 0.; float g = 0., v = .34 * (cloud(P * 9., 3, .55) - .5); for (int i = 0; i < ${MARKS}; i++) if (uGiftIs[i] > 0.) g = max(g, uGiftIs[i] * smoothstep(1., .25, distance(P, uGiftAt[i].xyz) / uGiftAt[i].w + v)); return g; }
 // The black light shows what is alive: that glows of itself, red, and what has set is dark. The X-ray lets everything be seen through, and what is thick from the side is brightest
-const vec3 ALIVE = vec3(1., .055, .045), RAY = vec3(.50, .68, 1.);
+const vec3 RAY = vec3(.50, .68, 1.);
 
 // kind: how soft it still is, how old, how near the warm mass, and a number of its own. \`seen\` is how much of what is behind it it hides
 struct Bone { vec3 N, c, own; float soft, old, seen; };
@@ -60,9 +60,10 @@ Bone boneOf(vec3 P, vec3 N, vec3 V, vec4 kind) {
   float grain = cloud(P * 210., 2, .6) - .5; vec3 g = vec3(cloud(P * 150. + vec3(1.7, 0., 0.), 2, .5), cloud(P * 150. + vec3(0., 1.7, 0.), 2, .5), cloud(P * 150. + vec3(0., 0., 1.7), 2, .5)) - .5;
   s.N = normalize(N + g * mix(.10, .34, s.old) * uRough);
   vec3 c = mix(uYoung, uOld, s.old * .9 + .1 * grain); c = mix(c, uRim, smoothstep(.35, 1., f) * .75); c *= 1. + .16 * grain * s.old; { float g = given(P); c = mix(c, c * mix(vec3(1.), uGift, .75), .8 * g); } s.c = c;
-  s.seen = 1. - uClear * (mix(.36, .05, s.old) + .56 * s.soft) * mix(1., .10, clamp(f / .85, 0., 1.));
+  // (where its wall is thin it is as clear as glass, and where it is thick it is milk: what is clear shows at its edges)
+  float thin = 1. - clamp(kind.w, 0., 1.); s.seen = 1. - uClear * min(.94, max(mix(.36, .05, s.old) + .56 * s.soft, uGlass * smoothstep(.15, .95, thin))) * mix(1., .10, clamp(f / .85, 0., 1.));
   s.own = uEmber * kind.z * uGlow * (1. + 2. * max(dot(-s.N, V) * .5 + .5, 0.)) * c;
-  if (uBlack > 0.) { s.c = mix(s.c, vec3(.11, .10, .20), uBlack); s.own = mix(s.own, ALIVE * (.30 * kind.z * kind.z * (.25 + .75 * max(dot(-s.N, V) * .5 + .5, 0.)) + .11 * s.soft * (.35 + .65 * f)), uBlack); s.seen = mix(s.seen, max(s.seen, .93), uBlack); }
+  if (uBlack > 0.) { s.c = mix(s.c, vec3(.11, .10, .20), uBlack); s.own = mix(s.own, uAlive * (.30 * kind.z * kind.z * (.25 + .75 * max(dot(-s.N, V) * .5 + .5, 0.)) + .11 * s.soft * (.35 + .65 * f)), uBlack); s.seen = mix(s.seen, max(s.seen, .93), uBlack); }
   if (uXray > 0.) { float r = edge(N, V, 1.1); s.own = mix(s.own, RAY * (.035 + .55 * r * r) * mix(1., .55, s.soft), uXray); s.seen = mix(s.seen, .12 + .40 * r, uXray); }
   return s;
 }
@@ -81,7 +82,7 @@ struct Flesh { vec3 N, c, own; float deep, seen; };
 Flesh fleshOf(vec3 P, vec3 N, vec3 V, vec4 kind) {
   Flesh s; float fold = clamp(kind.x, 0., 1.), cord = kind.z;
   // (cloudy within, and pale threads curl through it)
-  vec3 w = vec3(cloud(P * 11., 3, .5), cloud(P * 11. + 13.7, 3, .5), cloud(P * 11. + 21.1, 3, .5)) - .5; float v = cloud(P * 24. + w * 7., 3, .55), vein = pow(1. - clamp(abs(cloud(P * 15. + w * 16. + 7., 3, .5) - .5) / .05, 0., 1.), 1.4);
+  vec3 w = vec3(cloud(P * 11., 3, .5), cloud(P * 11. + 13.7, 3, .5), cloud(P * 11. + 21.1, 3, .5)) - .5; float v = cloud(P * 24. + w * 7., 3, .55), vein = .8 * pow(1. - clamp(abs(cloud(P * 10. + w * 6. + 7., 2, .5) - .5) / .16, 0., 1.), 1.6);
   vec3 rough = vec3(cloud(P * 120. + vec3(.8, 0., 0.), 2, .55), cloud(P * 120. + vec3(0., .8, 0.), 2, .55), cloud(P * 120. + vec3(0., 0., .8), 2, .55)) - cloud(P * 120., 2, .55); N = s.N = normalize(N + rough * .045);
   float high = smoothstep(.30, .97, fold), f = edge(N, V, .9); s.deep = mix(1., smoothstep(.0, .75, fold) * mix(.40, 1., smoothstep(.1, .75, kind.y)), uDeep);
   high *= mix(.35, 1., smoothstep(.15, .80, kind.y)); float g = given(P); vec3 top = mix(uHigh, uAmber, smoothstep(uGold.x, uGold.y, kind.w) * (1. - cord)), low = mix(uLow, uGift * .42, g), fire = mix(uFire, uGift, g); top = mix(top, uGift, g);  // the lobes that reach furthest are the lightest, and no two are quite one colour
@@ -89,7 +90,7 @@ Flesh fleshOf(vec3 P, vec3 N, vec3 V, vec4 kind) {
   s.seen = 1. - uSeen * mix(.55, 1., high) * mix(1., .30, f) * smoothstep(.15, .6, kind.y) - .22 * cord;
   s.own = mix(uAura, fire, high) * mix(.2, 1., high) * uOwn;
   // (it glows the most at its surface, where it is freshest, and least in the creases)
-  if (uBlack > 0.) { s.own = mix(s.own, ALIVE * (.05 + .62 * high + .30 * vein * high) * mix(.12, 1., s.deep) * mix(1.25, .75, f), uBlack); s.seen = mix(s.seen, max(s.seen, .9), uBlack); }
+  if (uBlack > 0.) { s.own = mix(s.own, uAlive * (.05 + .62 * high + .30 * vein * high) * mix(.12, 1., s.deep) * mix(1.25, .75, f), uBlack); s.seen = mix(s.seen, max(s.seen, .9), uBlack); }
   if (uXray > 0.) { float r = edge(N, V, 1.2); s.own = mix(s.own, mix(s.c, fire, .5) * (.05 + .55 * r * r + .10 * vein), uXray); s.seen = mix(s.seen, .10 + .30 * r, uXray); }
   return s;
 }
@@ -104,7 +105,7 @@ vec3 fleshRoom(Flesh s, vec3 by) { return s.c / PI * by * uFlush * mix(uDusk, ve
 // how much of a film is there is all it has of its own
 float filmOf(vec3 N, vec3 V, float there) { return mix(.010, .17, edge(N, V, .7)) * there; }
 vec3 filmLit(vec3 N, vec3 V, vec3 L, vec3 by, float shine, float a, float there, float wide) {
-  return (vec3(.86, .90, 1.) / PI * by * .5 * (abs(dot(N, L)) + .4) * a * 1.1 + by * shine * (.7 * glint(N, V, L, sqrt(.0049 + wide)) + .6 * glint(N, V, L, sqrt(.000625 + wide))) * there) * uDay;
+  return (uVeil / PI * by * .5 * (abs(dot(N, L)) + .4) * a * 1.1 + by * shine * (.7 * glint(N, V, L, sqrt(.0049 + wide)) + .6 * glint(N, V, L, sqrt(.000625 + wide))) * there) * uDay;
 }`;
 
 /** soft clouds to draw grain and veins from, the same everywhere. For a picture that is made in one go they come in every size, so that what is too fine for it to show is not there to flicker */

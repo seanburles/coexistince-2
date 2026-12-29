@@ -9,11 +9,16 @@
 // is made in one go (live.ts), and the photograph is laid over that when it is done.
 
 import * as THREE from 'three';
+import { Air } from './air';
 import type { Matter, Still } from './body';
 import type { Closer } from './closer';
 import { even } from './even';
 import { Live, type Being } from './live';
+import type { Out } from './out';
+import { SAC_STUFF, SAC_V } from './sacs';
+import type { Soft } from './soft';
 import { clouds, HEAD, LAMPS, ROOM, STUFF, THROUGH, tuning } from './stuff';
+import { THREAD_STUFF, THREAD_V } from './threads';
 
 /** which lamp is lit at each exposure of sixteen: 4 is the room. Each has as many as the grain asks for that it leaves in the picture: the two behind the body leave most by far, and the room hardly any */
 const ROUND = [0, 1, 2, 0, 1, 3, 0, 1, 0, 2, 1, 0, 4, 1, 2, 0];
@@ -29,7 +34,7 @@ uniform mat4 uView, uLens, uShade; uniform vec3 uEye, uLampAt, uLampAim, uLampTi
 
 const VERTEX = COMMON + /* glsl */ `
 in vec3 position; in vec3 normal; in vec4 kind; out vec3 vP, vN; out vec4 vK;
-void main() { vP = position; vN = normal; vK = kind; gl_Position = uLens * uView * vec4(position, 1.); }`;
+void main() { vP = position; vN = normal; vK = kind; vK.z -= 2. * floor(kind.z * .5); gl_Position = uLens * uView * vec4(position, 1.); }`;
 const SHADE_V = /* glsl */ `precision highp float; uniform mat4 uShade; in vec3 position; void main() { gl_Position = uShade * vec4(position, 1.); }`;
 const SHADE_F = /* glsl */ `precision highp float; out vec4 colour; void main() { colour = vec4(1.); }`;
 
@@ -73,6 +78,35 @@ void main() {
   colour = vec4(filmLit(N, V, L, E * (1. - .7 * b) * exp(-m * uThick), uRoom > 0. ? 0. : 1., a, vK.x, 0.), a);
 }`;
 
+/** The sacs. They are laid over what is behind them, and not left to chance; and so that they pass for those of the moving picture, a lamp is to their wet skin what it is there: one soft face */
+const SACK_V = COMMON + SAC_V + /* glsl */ `
+out vec3 vP, vN; out vec4 vK;
+void main() { vP = vN = vec3(1.); vK = vec4(0.); if (!laid()) { gl_Position = vec4(2., 2., 2., 1.); return; } vP = gP; vN = gN; vK = gK; gl_Position = uLens * uView * vec4(gP, 1.); }`;
+const SACK_F = LIGHT + SAC_STUFF + /* glsl */ `
+uniform vec3 uLampMid; uniform float uLampWide;
+void main() {
+  vec3 V = normalize(uEye - vP); Sack s = sackOf(vP, normalize(vN), V, vK); vec3 L, E = lamp(vP, L), sum; float b, m; way(vP, s.N, b, m);
+  if (uRoom > 0.) sum = s.c / PI * E * toFlesh(b, m, .5) * (.42 + .42 * dot(s.N, L)) * (s.wall + .5 * s.full * mix(.72, .20, s.clear)) * uDay;
+  else {
+    vec3 at = uLampMid - vP; float d = dot(at, at), wet = toWet(b, m), size = uLampWide * uLampWide; at /= sqrt(d); E = uLampTint * uLampPower * uShare * max(dot(-at, uLampAim), 0.) / (PI * d);
+    sum = sackLit(s, V, at, E * toFlesh(b, m, .82), E * wet * uLampWet, uLampTint * uLampPower * uShare / (PI * PI * size) * pane(vP, reflect(-V, s.N), uLampMid, uLampAim, uLampWide) * wet, size / (9. * d));
+  }
+  colour = vec4(s.own + sum, sackSeen(s));
+}`;
+
+/** and the threads, that way too */
+const FINE_V = COMMON + THREAD_V + /* glsl */ `
+uniform float uPoint; out vec3 vP, vN; out vec4 vK; out vec2 vTurn; flat out vec3 vLight;
+void main() { int i = int(at.z + .5); vTurn = vec2(1., 0.); vP = vN = vec3(1.); vK = vec4(0.); vLight = vec3(0.); if (!laidAs(1.1 * distance(uEye, node(i, 10, 0).xyz) * uPoint)) { gl_Position = vec4(2., 2., 2., 1.); return; } vP = gP; vN = gN; vK = gK; vTurn = gTurn; vLight = vec3(gLong, node(i, 1, 2).zw); gl_Position = uLens * uView * vec4(gP, 1.); }`;
+const FINE_F = LIGHT + THREAD_STUFF + /* glsl */ `
+uniform vec3 uLampMid; uniform float uLampWide; in vec2 vTurn; flat in vec3 vLight;
+void main() {
+  vec3 V = normalize(uEye - vP), N = normalize(vN); Fine s = fineOf(vP, N, V, vK, vTurn, vLight.x, vLight.y, vLight.z); vec3 L, E = lamp(vP, L), sum; float b, m; way(vP, N, b, m);
+  if (uRoom > 0.) sum = s.c / PI * E * toFlesh(b, m, .5) * (.42 + .42 * dot(N, L)) * s.seen * uDay;
+  else { vec3 at = uLampMid - vP; float d = dot(at, at); at /= sqrt(d); E = uLampTint * uLampPower * uShare * max(dot(-at, uLampAim), 0.) / (PI * d); sum = fineLit(s, V, at, E * toFlesh(b, m, .82), E * toWet(b, m) * uLampWet, uLampWide * uLampWide / (9. * d)); }
+  colour = vec4(s.own + sum, s.seen);
+}`;
+
 const SHEET_V = /* glsl */ `precision highp float; in vec3 position; void main() { gl_Position = vec4(position.xy, 0., 1.); }`;
 const MEAN_F = /* glsl */ `precision highp float; precision highp sampler2D; out vec4 colour; uniform sampler2D uOne, uMean; uniform float uPart, uMost;
 void main() { ivec2 q = ivec2(gl_FragCoord.xy); colour = vec4(mix(texelFetch(uMean, q, 0).rgb, min(texelFetch(uOne, q, 0).rgb, uMost), uPart), 1.); }`;
@@ -101,7 +135,7 @@ const part = (n: number, i: number) => (n * DEAL[i] + 0.5) % 1;
 
 export class LookAt {
   readonly renderer: THREE.WebGLRenderer;
-  readonly bone = new THREE.Group(); readonly flesh = new THREE.Group(); readonly film = new THREE.Group();
+  readonly bone = new THREE.Group(); readonly flesh = new THREE.Group(); readonly film = new THREE.Group(); private out = new THREE.Group();
   /** what every part of it answers to */
   readonly tune = tuning();
   /** and how the picture is developed: how deep its shadows are, how full its colour, and how bright */
@@ -111,6 +145,7 @@ export class LookAt {
   private boneShade: THREE.WebGLRenderTarget; private fleshShade: THREE.WebGLRenderTarget; private shadeStuff: THREE.RawShaderMaterial; private stuffs: Record<'bone' | 'flesh' | 'film', THREE.RawShaderMaterial>;
   private sheet: THREE.Mesh; private sheets = new THREE.Scene(); private avg: THREE.RawShaderMaterial; private finish: THREE.RawShaderMaterial; private none = new THREE.Camera();
   /** the picture that is shown as long as something moves */ readonly live: Live;
+  /** what there is in the room besides: it is laid over either picture. (Nothing of it, unless it is asked for) */ readonly air: Air; private seen: Seen | null = null;
   readonly centre = new THREE.Vector3(); get radius() { return this.live.first.radius; } set radius(r: number) { this.live.first.radius = r; }
 
   constructor(canvas: HTMLCanvasElement, shadeSize = 2048) {
@@ -120,19 +155,19 @@ export class LookAt {
     const map = () => { const t = new THREE.WebGLRenderTarget(shadeSize, shadeSize, { depthTexture: new THREE.DepthTexture(shadeSize, shadeSize, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); return t; };
     this.boneShade = map(); this.fleshShade = map();
     this.u = {
-      uView: { value: new THREE.Matrix4() }, uLens: { value: new THREE.Matrix4() }, uShade: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uLampAt: { value: new THREE.Vector3() }, uLampAim: { value: new THREE.Vector3() }, uLampTint: { value: new THREE.Vector3() },
+      uView: { value: new THREE.Matrix4() }, uLens: { value: new THREE.Matrix4() }, uShade: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uLampAt: { value: new THREE.Vector3() }, uLampAim: { value: new THREE.Vector3() }, uLampMid: { value: new THREE.Vector3() }, uLampWide: { value: 1 }, uPoint: { value: 1e-3 }, uLampTint: { value: new THREE.Vector3() },
       uLampPower: { value: 1 }, uLampWet: { value: 1 }, uRoom: { value: 0 }, uNear: { value: 1 }, uFar: { value: 9 }, uSeed: { value: 0 }, uShare: { value: 1 }, uTurn: { value: 0 }, uBoneShade: { value: this.boneShade.depthTexture }, uFleshShade: { value: this.fleshShade.depthTexture }, uCloud: { value: clouds() }, uEven: { value: null }, uShift: { value: new THREE.Vector2() }, uTexel: { value: 1 / shadeSize }, ...this.tune,
     };
     const make = (fragmentShader: string, more: object = {}) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERTEX, fragmentShader, uniforms: this.u as never, side: THREE.DoubleSide, ...more });
     this.stuffs = { bone: make(BONE_F), flesh: make(FLESH_F), film: make(FILM_F, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }) };
     this.shadeStuff = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SHADE_V, fragmentShader: SHADE_F, uniforms: { uShade: this.u.uShade } as never, side: THREE.DoubleSide, colorWrite: false });
-    this.scene.add(this.flesh, this.bone, this.film);
+    this.scene.add(this.flesh, this.bone, this.film, this.out);
     const plane = new THREE.BufferGeometry(); plane.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     const flat = { glslVersion: THREE.GLSL3, vertexShader: SHEET_V, depthTest: false, depthWrite: false };
     this.avg = new THREE.RawShaderMaterial({ ...flat, fragmentShader: MEAN_F, uniforms: { uOne: { value: null }, uMean: { value: null }, uPart: { value: 1 }, uMost: { value: 9 } } });
     this.finish = new THREE.RawShaderMaterial({ ...flat, fragmentShader: FINISH_F, uniforms: { uMean: { value: null }, uLive: { value: null }, uShone: { value: null }, uShine: { value: 0 }, uDone: { value: 1 }, uSize: { value: new THREE.Vector2(1, 1) }, uExpose: { value: 1 }, uGrain: { value: 0.016 }, uSeed: { value: 0 }, ...this.film35 } });
     this.sheet = new THREE.Mesh(plane, this.avg); this.sheet.frustumCulled = false; this.sheets.add(this.sheet);
-    this.live = new Live(r, this.tune, [this.boneShade, this.fleshShade], shadeSize); { const b = this.live.first; b.centre = b.pivot = b.at = this.centre; } // (the one that a photograph can be taken of lies in the room as it does in itself)
+    this.air = new Air(r, this.u.uCloud.value as THREE.Data3DTexture); this.live = new Live(r, this.tune, [this.boneShade, this.fleshShade], shadeSize); { const b = this.live.first; b.centre = b.pivot = b.at = this.centre; } // (the one that a photograph can be taken of lies in the room as it does in itself)
   }
 
   /** put a surface into it, as bone, flesh or film */
@@ -141,6 +176,12 @@ export class LookAt {
     g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3)); g.setAttribute('kind', new THREE.BufferAttribute(m.kind, 4)); g.setIndex(new THREE.BufferAttribute(m.index, 1)); if (m.raw) g.setAttribute('raw', new THREE.BufferAttribute(m.raw, 3));
     const mesh = new THREE.Mesh(g, this.stuffs[as]); mesh.frustumCulled = false; mesh.renderOrder = as === 'film' ? 2 : as === 'bone' ? 1 : 0; this[as].add(mesh); this.live.add(mesh, as, m.few, m.plain, m.round); this.begin();
     return mesh;
+  }
+  /** what the sacs of a body are drawn with, their far walls and then their near ones; and its threads */
+  private outs(soft: { list: THREE.Texture | null; ropes: THREE.Texture | null }) { const uniforms = { ...this.u, uSacs: { value: soft.list }, uThreads: { value: soft.ropes } }; return ([[SACK_V, SACK_F, THREE.BackSide], [SACK_V, SACK_F, THREE.FrontSide], [FINE_V, FINE_F, THREE.FrontSide]] as const).map(([vertexShader, fragmentShader, side]) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms: uniforms as never, side, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); }
+  /** what comes out of the body, its sacs and its threads: how they are is said in `soft`. (Whenever that goes on, the photograph has to be begun again) */
+  comes(o: Out, soft: Soft): THREE.Mesh[] {
+    const all = this.live.comes(o, soft), [sacs, threads] = all, [far, near, fine] = this.outs(soft), m = new THREE.Mesh(sacs.geometry, near); sacs.material = far; sacs.renderOrder = 3; m.renderOrder = 4; m.frustumCulled = false; sacs.add(m); threads.material = fine; threads.renderOrder = 5; this.out.add(...all); this.begin(); return all;
   }
   /** room on the card for one surface of a body, as it stands at three times; `fill` puts a part of one of them there */
   lay(as: 'bone' | 'flesh' | 'film', corners: number, index: Uint32Array, being: Being, round?: Still['round']): Laid {
@@ -152,8 +193,8 @@ export class LookAt {
   }
   /** makes ready all that it draws with, before there is anything to draw: what one body takes that can be photographed, or what those in a room take */
   warm(times = false): Promise<unknown> {
-    const r = this.renderer, g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['kind', 4]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n)); const all = new THREE.Scene(), last = new THREE.Scene(); for (const m of times ? [this.avg] : [...Object.values(this.stuffs), this.shadeStuff, this.avg]) all.add(new THREE.Mesh(g, m)); last.add(new THREE.Mesh(g, this.finish));
-    const live = this.live.warm(times); r.setRenderTarget(this.one); const a = r.compileAsync(all, this.none); r.setRenderTarget(null); return Promise.all([live, a, r.compileAsync(last, this.none)]);
+    const r = this.renderer, g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['kind', 4]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n)); const all = new THREE.Scene(), last = new THREE.Scene(); for (const m of times ? [this.avg] : [...Object.values(this.stuffs), ...this.outs({ list: null, ropes: null }), this.shadeStuff, this.avg]) all.add(new THREE.Mesh(g, m)); last.add(new THREE.Mesh(g, this.finish));
+    const live = this.live.warm(times); r.setRenderTarget(this.one); const a = r.compileAsync(all, this.none); r.setRenderTarget(null); return Promise.all([live, a, r.compileAsync(last, this.none), this.air.warm()]);
   }
   /** a surface that is in it already stands otherwise: these take the place of what it had. `used` is how many of its corners count, and `many` how much of its index */
   renew(mesh: THREE.Mesh, m: Partial<Matter> & { raw?: Float32Array; used?: number; many?: number; faces?: number }) {
@@ -187,7 +228,7 @@ export class LookAt {
     const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1), back = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 2), eye = new THREE.Vector3(), v = new THREE.Vector3(), aim = new THREE.Vector3(), look = new THREE.Matrix4(), box = new THREE.Matrix4();
     const near = Math.max(0.05, s.focus - this.radius * 2.2), far = s.focus + this.radius * 3, top = near * Math.tan(cam.fov * Math.PI / 360) / cam.zoom, wide = top * this.w / this.h;
     if (!u.uEven.value) { u.uEven.value = new THREE.DataTexture(even(), 64, 64, THREE.RedFormat, THREE.FloatType); u.uEven.value.needsUpdate = true; }
-    for (let n = 0; n < times; n++) {
+    u.uPoint.value = 2 * top / near / this.h; for (let n = 0; n < times; n++) {
       const k = this.tick++, i = k % ROUND.length, which = ROUND[i], set = Math.floor(k / ROUND.length), of = ROUND.filter((q) => q === which).length, turn = set * of + ROUND.slice(0, i).filter((q) => q === which).length;
       // one point of the lens's opening, one within the pixel, and one on the lamp: each lamp goes through all of them evenly
       const deal = turn + which * 11, [o0, o1, l0, l1, p0, p1] = [1, 2, 3, 4, 5, 6].map((i) => part(deal, i)), a = l0 * 2 * Math.PI, q = Math.sqrt(l1) * s.open, lx = Math.cos(a) * q, ly = Math.sin(a) * q, px = (p0 + p1 - 1) * 2 / this.w * wide, py = (p0 - p1) * 2 / this.h * top;
@@ -197,7 +238,7 @@ export class LookAt {
       // one lamp, at one point of its face
       const at = u.uLampAt.value as THREE.Vector3; u.uSeed.value = which; u.uTurn.value = deal % 4096; { const e = Math.floor(turn / MOVES); u.uShift.value.set(Math.floor(((e * 0.7548777) % 1) * 64), Math.floor(((e * 0.5698403) % 1) * 64)); } u.uShare.value = ROUND.length / of;
       if (which < 4) {
-        const l = LAMPS[which], b = o0 * 2 * Math.PI, d = Math.sqrt(o1) * l.size; at.copy(this.centre).addScaledVector(right, l.at[0]).addScaledVector(up, l.at[1]).addScaledVector(back, l.at[2]);
+        const l = LAMPS[which], b = o0 * 2 * Math.PI, d = Math.sqrt(o1) * l.size; at.copy(this.centre).addScaledVector(right, l.at[0]).addScaledVector(up, l.at[1]).addScaledVector(back, l.at[2]); u.uLampMid.value.copy(at); u.uLampWide.value = l.size;
         aim.copy(this.centre).sub(at).normalize(); v.set(Math.abs(aim.y) < 0.9 ? 0 : 1, Math.abs(aim.y) < 0.9 ? 1 : 0, 0).cross(aim).normalize(); at.addScaledVector(v, Math.cos(b) * d); v.cross(aim).normalize(); at.addScaledVector(v, Math.sin(b) * d);
         u.uLampAim.value.copy(aim); u.uLampTint.value.set(...l.tint); u.uLampPower.value = l.power; u.uLampWet.value = l.wet; u.uRoom.value = 0;
       } else {
@@ -212,7 +253,9 @@ export class LookAt {
     this.shade.children = []; const gl = r.getContext() as WebGL2RenderingContext; if (this.sent) gl.deleteSync(this.sent); this.sent = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
   }
   /** the moving picture, as it stands */
-  draw(s: Seen) { this.live.draw(s); }
+  draw(s: Seen) { this.live.draw(s); this.seen = s; }
   /** `done` says how far the photograph has come over the moving picture: all the way, or not at all, or in between */
-  show(done = 1) { const f = this.finish.uniforms, r = this.renderer; this.sheet.material = this.finish; f.uMean.value = this.mean[0].texture; f.uLive.value = this.live.picture; f.uShine.value = done < 1 ? this.live.shine : 0; f.uShone.value = this.live.shone; f.uDone.value = done; f.uSize.value.set(this.w, this.h); f.uExpose.value = this.expose; f.uSeed.value = done > 0 ? this.tick % 997 : 0; r.setRenderTarget(null); r.render(this.sheets, this.none); }
+  show(done = 1) { const f = this.finish.uniforms, r = this.renderer; this.sheet.material = this.finish; f.uMean.value = this.mean[0].texture; f.uLive.value = this.live.picture; f.uShine.value = done < 1 ? this.live.shine : 0; f.uShone.value = this.live.shone; f.uDone.value = done; f.uSize.value.set(this.w, this.h); f.uExpose.value = this.expose; f.uSeed.value = done > 0 ? this.tick % 997 : 0; r.setRenderTarget(null); r.render(this.sheets, this.none);
+    if (this.air.much > 0 && this.seen) { const { depth, range } = this.live; this.air.draw({ ...this.seen, depth, near: range[0], far: range[1] }, this.w, this.h); }
+  }
 }

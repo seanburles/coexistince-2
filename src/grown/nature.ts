@@ -8,11 +8,11 @@
 import { clamp, mix, smooth, type Day, type Habit } from './sim.ts';
 
 /** a day at a place, as it was read. What cannot be read there is left out */
-export interface Row { date: string; air: number; snow: number; rain: number; wet: number; sun: number; wind: number; u: number; v: number; ground?: number | null; sea?: number | null; waves?: number | null; river?: number | null; quakes: number; magnitude: number; /** how far off the strongest of them was, in km */ off?: number }
+export interface Row { date: string; air: number; snow: number; rain: number; wet: number; sun: number; wind: number; u: number; v: number; ground?: number | null; sea?: number | null; waves?: number | null; /** how far the sea rises and falls with the tide on that day, from its lowest to its highest, in m */ tide?: number | null; river?: number | null; /** how much water the air took, or could have taken had there been any, in mm: the reference evapotranspiration of the FAO, by that day's warmth, light, wind and dampness */ took?: number | null; /** how sour the water is, where that is measured day by day */ ph?: number | null; quakes: number; magnitude: number; /** how far off the strongest of them was, in km */ off?: number; /** what the water did there, where that is measured, in its own measure: see water.ts. Null is a day on which nothing was measured */ own?: number | null }
 /** a reading over a year: what a tenth of its days lie under, its middle, and what a tenth lie over */
 export type Ends = [number, number, number];
 /** a place's year */
-export interface Year { rain: number; snow: number; temperature: number; warmest: number; coldest: number; longestDay: number; shortestDay: number; /** how much of the ground about it is under trees, and how much is sea, from nothing to one */ tree: number; sea: number; /** the ends its readings move between */ ends: { wind: Ends; sun: Ends; ground: Ends; waves?: Ends | null; river?: Ends | null } }
+export interface Year { rain: number; snow: number; temperature: number; warmest: number; coldest: number; longestDay: number; shortestDay: number; /** how much of the ground about it is under trees, and how much is sea, from nothing to one */ tree: number; sea: number; /** the ends its readings move between */ ends: { wind: Ends; sun: Ends; ground: Ends; waves?: Ends | null; /** how high the sea comes up, by its tide and its waves together */ reach?: Ends | null; river?: Ends | null } }
 /** what moves the life of a body: the waves where the sea is near, a river where one runs, and the light where there is neither */
 export type Drive = 'waves' | 'river' | 'sun';
 
@@ -52,16 +52,27 @@ export function habitOf(y: Year, seed: number): Habit {
   };
 }
 
+/** How much water the air could have taken on a day, in millimetres. Where that was not reckoned with the rest of the weather it goes by how warm it was and how much light fell: Hargreaves' formula, which is what a farmer waters by where nothing else is known */
+export const thirst = (r: Pick<Row, 'air' | 'sun' | 'took'>): number => Math.max(0.05, r.took ?? 0.0135 * Math.max(0, r.air + 17.8) * r.sun / 2.45);
+/** How high the sea came up on a day, in metres: half of what lies between low and high water, and the waves on top of that. Nothing where neither is known */
+export const reachOf = (r: Pick<Row, 'tide' | 'waves'>): number | null => (typeof r.tide !== 'number' && typeof r.waves !== 'number' ? null : (r.tide ?? 0) / 2 + (r.waves ?? 0));
+/** How damp each day was: what had fallen or melted by then, against that and what the air could take, over that day and the three before it, the last of them counting the most. Nothing in a drought, near one in the rains. What lives in the sea is always wet */
+export function damp(rows: Row[], y: Year): number[] {
+  let fell = 0, took = 0; return rows.map((r) => { fell = fell * 0.62 + r.wet; took = took * 0.62 + thirst(r); return mix(fell / (fell + took), 1, smooth(0.6, 0.95, y.sea)); });
+}
+/** how sour water of a pH is, up to one, or how full of lime, down to less one */
+export const sourness = (ph: number): number => (ph < 7.4 ? clamp((7.4 - ph) / 3.4) : -clamp((ph - 7.4) / 1.1));
+
 /** its days as the growing takes them, each reading between the ends that the year before gave it */
-export function daysOf(rows: Row[], y: Year): Day[] {
+export function daysOf(rows: Row[], y: Year, ph?: number | null): Day[] {
   // (a storm is what is one for that place: mostly what its own year calls hard wind, and a little what blows as hard anywhere)
   const drive = driveOf(y), e = y.ends, storm = 32 ** 0.15 * (1.6 * e.wind[2]) ** 0.85, part = (v: number | null | undefined, [a, , b]: Ends, least: number) => (v === null || v === undefined ? null : (v - Math.min(a, (a + b - least) / 2)) / Math.max(least, b - a));
-  let flow = 0.5, warm = 0.5;
-  return rows.map((r) => {
+  let flow = 0.5, warm = 0.5; const moist = damp(rows, y), sour = (r: Row) => { const v = r.ph ?? ph; return v === undefined || v === null ? undefined : sourness(v); };
+  return rows.map((r, i) => {
     const f = drive === 'waves' ? part(r.waves, e.waves!, 0.8) : drive === 'river' ? (r.river ? part(Math.log(Math.max(1e-3, r.river)), e.river!.map((v) => Math.log(Math.max(1e-3, v))) as Ends, 0.7) : null) : part(r.sun, e.sun, 8), w = part(r.ground, e.ground, 5);
     if (f !== null) flow = clamp(0.1 + 0.75 * f); if (w !== null) warm = clamp(0.08 + 0.8 * w);
     // (an earthquake is felt less, the further off it was)
     const felt = r.quakes ? Math.max(0, r.magnitude - 1.6 * Math.log10(Math.max(1, (r.off ?? 150) / 30))) : 0;
-    return { warm, flow, cold: clamp((4 - r.air) / 24), wet: clamp(r.wet / 18), wind: clamp(r.wind / storm), wx: r.u / storm, wz: -r.v / storm, quake: felt > 1 ? felt : 0, blow: r.wind };
+    return { warm, flow, cold: clamp((4 - r.air) / 24), wet: clamp(r.wet / 18), wind: clamp(r.wind / storm), wx: r.u / storm, wz: -r.v / storm, quake: felt > 1 ? felt : 0, blow: r.wind, moist: moist[i], ...(sour(r) === undefined ? {} : { acid: sour(r) }) };
   });
 }

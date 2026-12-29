@@ -3,12 +3,12 @@
 A website for Mot Lopez's COEXISTENCE: bodies of bone, tissue and gel that are formed by real
 places and live by what those places are doing now.
 
-- **Exhibition** (`/exhibition`): two bodies in one dark room, through the days of one month. They grow
-  while one looks on, meet before either is grown, and the rain, wind, water and warmth of each day at
-  their two places decide whether they attract, hesitate or repel. It has five controls and no more:
-  *Meet now*, *Conditions*, *Black light*, *X-ray* and *Museum mode*.
-- **Specimens** (`/specimens`): each body, with the days that made it. First those that were grown (from
-  Mot's five places, and from the Creator), and under them the older ones.
+- **Exhibition** (`/exhibition`): two bodies in one dark room, through three months of days. They grow side by
+  side from the first day, go on changing for as long as the season lasts, and what each day was like at their two
+  places decides whether they attract, hesitate or repel. It has five controls and no more: *Meet now*,
+  *Conditions*, *Black light*, *X-ray* and *Museum mode*.
+- **Specimens** (`/specimens`): each body, with the days that made it. First those that were grown (from the
+  six places where the water is measured, and from the Creator), and under them the older ones.
 - **About** (`/about`): how a day becomes a body, and where every reading comes from.
 - **Dashboard** (`/dashboard`, behind a sign-in, and not linked from the public pages): where
   the makers grow bodies in the **Creator**, keep them while they work, publish them as
@@ -33,17 +33,31 @@ npm install
 npm run dev        # http://localhost:4321
 npx astro check    # types
 npm run build      # static public pages, plus server routes for live readings and the dashboard
-npm run pairs      # a new month for the Exhibition (see Grown bodies)
+npm run water      # what the water did, from those who measure it (see A new month)
+npm run pairs      # grows the six specimens and the twelve bodies of the Exhibition (the same)
+npm run usual      # what is usual at each place in each month, out of ten years: takes an hour
 ```
 
-After a change to the shape a specimen is checked against (`src/model/schema.ts`), start the dev
-server once with `npx astro dev --force`. It keeps what it read of each specimen's file, and does
-not read a file again that has not changed: so a specimen written before the change is drawn
-without whatever the old shape did not know, and nothing says so.
+After a change to the shape a specimen is checked against (`src/model/schema.ts` for the older ones,
+`src/model/grown.ts` for the grown ones), start the dev server once with `npx astro dev --force`. It keeps what it
+read of each specimen's file, and does not read a file again that has not changed: so a specimen written before
+the change is drawn without whatever the old shape did not know, and nothing says so. (A server that is running
+forgets what it kept when `src/content.config.ts` itself is changed.) A grown body that has lost some of its days in
+that way no longer fits its own file, and is grown again in the page, which is slow. If that happens to all of them, this is why.
 
 On your own machine the dashboard stands open at `/dashboard` with nobody signed in, keeps
 what you save in `.data/` (not committed), and publishes by writing the specimen's files
 into the working folder for you to commit. Nothing needs setting up to try it.
+
+## Type and colour
+
+One system for every page, at the head of `src/styles/site.css`.
+
+- **Type.** Mona Sans and nothing else: wide for titles and figures, in its normal width for words and labels.
+- **Colour.** Black (`--ground`), bone (`--paper`), a light grey for what is said second (`--soft`), and a dark one for thin
+  lines and for what is still to come (`--edge`, never for words). A label is words and a line, never a filled shape.
+- **Nothing but a body has colour.** Charts, marks and menus stay in bone and grey, and two lines in one chart are told
+  apart by one being whole and the other dotted.
 
 ## What is hidden
 
@@ -80,116 +94,138 @@ makes two bodies compatible.
 
 ## Grown bodies
 
-These are the bodies the site shows since 29 December 2026. Each is grown day by day from a month of
-real readings at one place.
+These are the bodies the site shows since 29 December 2026. Each is grown day by day from real readings at one place.
 
 | Page | What is there now | What stood there before |
 |---|---|---|
-| Home | One of Mot's five places after another: its body grows through its month and stands for a while, then the next is born. Below it, what the latest day did at each of them | `/lab/home-before` |
-| Exhibition | Two bodies through the days of one month (see *Two that meet*) | `/lab/exhibition-calm` (of 28 December) and `/lab/exhibition` (before the brief) |
-| Specimens | First the five and whatever was published from the Creator, and under them the older bodies. A visitor may still choose two of the older ones: they meet at `/lab/exhibition-calm` | |
+| Home | One of the six after another: its body grows through its month and stands for a while, then the next is born. Below it, what the latest day did at each of them | `/lab/home-before` |
+| Exhibition | Two bodies through three months (see *Two that meet*) | `/lab/exhibition-calm` (of 28 December) and `/lab/exhibition` (before the brief) |
+| Specimens | First the six and whatever was published from the Creator, and under them the older bodies. A visitor may still choose two of the older ones: they meet at `/lab/exhibition-calm` | |
 | Creator | Four steps, and a body that grows in view (see *The Creator now*) | `/dashboard/creator-before`. A body that was made there still opens there |
 | About | How a day becomes a body. The older text stands below it, under *The bodies before these* | `src/content/pages/before.md` has that text |
 
-`/lab/grown` is the bench they were first grown on, and nothing links to it. It has four bodies from
-Grand Prismatic Spring, each from one month of 2025: December, and March, June and September
-(`/lab/grown/2025-03` and so on).
-
-None of them is modelled and then cut full of holes. Each is a living skin of cells, one cell to a pore:
-strands push outward from inside and make its points, the skin draws itself tight over them, cells
-that are stretched divide, and the wall between two cells is a thread of the skeleton. So the
-oldest threads are the stoutest and no two pores are alike. It hardens from behind, and what has
+None of them is modelled and then cut full of holes. Each is a living skin of cells, one cell to a pore: it is
+pushed outward from inside, cells that are stretched divide, and the wall between two cells is a thread of the
+skeleton. So the oldest threads are the stoutest and no two pores are alike. It hardens from behind, and what has
 set stays where it set.
 
-### What makes its form
+### A month lying on its side
 
-The rules are the same for every place and every month, and only the readings differ. No outline, point,
-angle or length of a body is set by hand, nothing is matched to a picture, and none was picked from
-several tries.
+**One rule holds for all of them: a body is its days, lying on their side.** Its tail is the first day and its front the last, and
+the reading of its place draws the outline. So a chart of that reading and the body have the same shape, and one can be read by
+the other. On its page a scale lies under the body, a day to a line, with the reading of the day it stands at.
 
-**Its place's year** says what kind of body it is (`habitOf` in `nature.ts`).
+A body has one calendar month (a specimen) or three (in the Exhibition). It starts from nothing, and its outline
+goes by what has been until then, never by what comes after. No outline, point, angle or length is set by hand, nothing is matched to a picture, and none was picked from several tries.
 
-| Of its year | What it gives to any body from there |
-|---|---|
-| Rain and snow | How large a pore grows before it divides, and how far the points curl. Where it is dry they are long, bare needles |
-| Still and wet air | A skin blown full like a bubble. Where it is windy or dry it is stretched between the points like a tent |
-| Wind | How far the points reach, and how long it takes until they begin again |
-| Warmth and rain together | How much lives in it |
-| Cold | A stouter stem and stouter points |
-| The trees about it | How tall it climbs |
-| The sea about it | Points that stand out or hang, and a short foot. On land they turn up toward the light, and it stands on one long point |
-| How far its longest day is from its shortest | Whether points come one after another, or several at once |
-| How far summer is from winter | How unlike its pores are |
+**At six places somebody measures what the water does.** There a body is of the kind that this makes.
 
-**Its month, day by day,** says how this one came out (`daysOf` in `nature.ts`, and `sim.ts`). A reading is
-taken between the ends that it had in the year at that place, so that a calm place has its storms too.
+| Place | What was measured | What it builds | The colour inside, and whose it is |
+|---|---|---|---|
+| Axial Seamount | How the sea floor rises and falls: a pressure sensor of the Ocean Observatories Initiative. Within a month nearly all of that is the weight of the sea and not the volcano, so the page says that the sea floor breathes with the sea | Rooms and necks: a room each time it rose, a neck each time it fell | Blue, of the deep sea |
+| Grand Prismatic | How much warmer than the air the Firehole River is: a USGS gauge | A thin mantle in folds along both sides, the wider the warmer | Orange, of the mats of microbes round the hot water |
+| Central Amazon | How high the Rio Negro stands: a gauge at Manaus, Agência Nacional de Águas | A waist where the surface of the water is, long arms below it and short ones above | Green, of the forest |
+| Dallol | How far the acid pools spread: their colour in the pictures of Sentinel-2 | A broad dry shield with a spine for its pools, and the crust standing open where they lay in the field, the wider the larger they were | Yellow, of sulphur |
+| Blood Falls | How large the red stain is: its colour in the pictures of Sentinel-2 | A closed shell, open along its back as far as the stain reached | Red, of iron that turns to rust |
+| Great Salt Lake | How high the lake stands: a USGS gauge at Saltair | A shell with a ledge at every shore that the water came to | Pink, of the microbes that live in brine |
+
+**The weather does the rest,** and the same at every place. Each day is set against the same month of ten years there
+(`usual.json`), so that a calm place has its storms too.
 
 | Reading | What it does |
 |---|---|
-| Wind | Points begin again each time it has run far enough: one, two, three or five at once, by how hard it blows. They stand evenly round the stem, each turn a golden angle on from the last. What grows down the wind grows long, and what grows into it stays short. It also leans the living end, carries the points along and hastens both |
-| The waves, a river, or the light | How fast it grows. The waves where three tenths or more of what lies about it is sea; a river where one usually carries a tenth of a cubic metre a second or more; the light where there is neither |
-| The warmth of the water, the sea or the ground | How far the flesh goes up into each point. And its colour, lobe by lobe: lighter for one laid on a day that was warm for what it had been until then, deeper for one laid when it was cold for that |
-| Rain and snow | Let the pores grow larger. And a young wall that is wetted about the time it sets may melt away, so that two pores are one |
-| Cold, below 4 °C | Hardens the skin sooner, thickens what sets in it, turns the ends of the points outward, and leaves more of a second wall standing |
-| Earthquakes within 300 km | Leave a seam of stouter threads in whatever is setting that day. The further off, the less they are felt |
+| Wind | Bends the body the way it blew. On a closed shell every day that was windy for the place leaves a spine |
+| Rain and snow | Open the large windows, widen the pores and let the arms grow longer. What sets in a drought dries shut |
+| Cold | Thickens the wall: a cold week lies in it as a white band, a mild one as clear lace. Where it is cold arms are short and stout, and where it is warm long and thin |
+| What the water is made of | Sour water eats at the threads and keeps pores open, limy water makes them stouter (`src/data/water.json`: known at 24 of the 28 places, measured there or out of a map or a model, and each with its source. A body's page says it) |
+| Earthquakes within 300 km | Leave a seam of stouter threads in whatever is setting that day |
 
-One rule has no reading: points that begin early hang, and those that begin late stand up, as the
-branches of a fir do (at sea, less so). What the rules leave open is settled by chance, and the chance by a number made
-from the place's name (`seedOf` in `places.ts`), so that the same days always grow the same body. *Try
-another* in the Creator takes the next number.
+What the rules leave open is settled by chance, and the chance by a number made from the place's name (`seedOf` in
+`places.ts`), so that the same days always grow the same body.
 
-The four on the bench are older than the rule for a year. They share a habit that was tried out there
-(`GRAND_PRISMATIC` in `sim.ts`), and the rule comes to nearly the same at the climate of Yellowstone.
+**What was not measured is never said to be nothing.** A gauge counts for a month if it was read on twenty days of it and on 64 in a
+hundred. A month with less is not offered for a body from that place, and a day without a reading has that of the day before. In the
+polar night no satellite sees Blood Falls: a shell of those months stays closed, and its page says *no image*.
 
-**Its colours** (`palette.ts`): a pale skeleton, and one colour inside. The colder and wetter its place, the
-rosier that is; the hotter and drier, the more golden; and the red of meat, which lies between, is left
-out. The skeleton is bluish where it is cold, ivory where it is dry, and milky in between. Grand Prismatic
-alone keeps the amber it was first drawn with.
+### Where nobody measures it
 
-The growth goes forward day by day, each day from its own readings and those before it. Two things still
-look a few days ahead: how much of the second wall there is (the cold of the six days from when the outer
-wall has set there), and how far a cord of flesh goes up its point (the warmth when the point is five days
-old). For a month that is over that makes no difference. It has to change before a body is grown from
-readings as they come in.
+There are 28 places, and seven kinds of body. Everywhere but at the six the kind is weighed by what the water does there in that month,
+all of it on one measure for the whole world (`weigh` in `kinds.ts`).
+
+| What the water does | The kind | Weighed by |
+|---|---|---|
+| It rises and falls | Rooms and necks | The share of sea about the place, and how high that comes up with its tide and its waves |
+| It is warmer than the air | A folded mantle | By how many degrees the water is warmer than the air, or the ground where there is none |
+| It stands high | A waist | How much runs in the river, and how high that is against the rest of the year |
+| It falls as rain | An open basket of long pores, with a crown of spines and two pairs of feet | How much fell in the month |
+| It dries away | A shield with spines | How much more the air took than fell |
+| It is frozen | A closed shell | How far below nought it was |
+| Its shore moves | A shell with ledges | Where about as much falls as the air takes |
+
+So wet makes a body porous and dry makes it a shell. What the water is made of leans on the weights a little: shells and rooms are built
+of lime in nature, which sour water takes away. The first body of a month is of the kind that weighs most. Every other one (*Try another*
+in the Creator) is dealt its kind by the weights, so that kinds cross over where the weather of two places is alike, or for as long as
+a season brings one the weather of the other. And brothers and sisters of one month differ in how long, how bent, how broad and how
+many-armed they are.
+
+**The colours** (`palette.ts`): a pale skeleton, bluish where it is cold, milky in between and ivory where it is dry; and one colour
+inside. At ten places it is known what colours the water or the ground, and it is written there with who says so. Elsewhere it is reckoned: at
+sea from how cold and how light the month was, on land from how sour the water is, how much stands under trees, how warm and how dry it
+is. The months of one place have colours of their own by that.
 
 ### Two that meet
 
-The Exhibition goes through the 31 days of a month at 4.6 seconds a day. One body is there alone from the
-first day. On the seventh the other comes in, half grown itself, and they go on growing while they meet.
-When the month is over they stay for 34 seconds, and then the next two come.
+The Exhibition goes through a whole season, October to December 2025: the last one for which it is on file what the water did at all six
+places. A body is grown from its 92 days in 31 steps, three
+days to a step, each step takes 7.8 seconds, and so a showing lasts about four minutes. Then the two stay for 34 seconds, and the next
+two come.
 
-- **What they are to each other** is settled day by day (`course.ts`). Rain opens a body, and high water, and
-  warmth; wind closes it, and cold. It goes by what has changed: what is always so at its place it is used
-  to. Two that are open attract, two that are closed repel, and one of each hesitate. An earthquake at
-  either place makes both of them shrink back. The page says which it is, and why.
-- **It stays in their bones.** They were grown beside each other: a point that grows on a day when they are drawn
+- **The bone keeps what has been, and the soft body shows what is now.** What has set does not change any more. What lives in it
+  swells while the water comes and draws back while it goes, and its colour goes a little toward its second hue (`FILLS`, `SPREADS` and
+  `FOLLOWS` in `room.ts`).
+- **What they are to each other** is settled day by day (`course.ts`). A body opens while the water of its place comes, and with
+  rain and warmth; it closes while that goes, and with wind. It goes by what has changed: what is always so at its place it is
+  used to. Two that are open attract, two that are closed repel, and one of each hesitate. An earthquake at either place makes both of
+  them shrink back. The page says which it is, and why.
+- **It stays in their bones.** They were grown beside each other: an arm that grows on a day when they are drawn
   together bends toward the other one, and on a day when they are not it bends away.
 - **What moves** is what lives in them, never the bone. It draws together, and that pushes a body along; it
   swells toward the other and comes out through the pores on that side, or draws back. Where they touch, some
   of the colour of each goes over into the other, spreads there for some days, and stays (`room.ts`).
   They touch, and are never inside one another (`touch.ts`).
-- **Which two.** The five stand in a ring, and each meets the two beside it: Grand Prismatic, Central
-  Amazon, Axial Seamount, Dallol, Blood Falls. After those five pairs come the bodies published from
-  the Creator, each with one of the five. Whoever comes back finds the next two.
-- **The five controls.** *Meet now* calls them together, whatever their days say. *Conditions* holds the day and lays
-  its readings beside them. *Black light* shows what is alive, and the bone goes dark. *X-ray* shows how
-  they stood on days 3, 5, 8, 13 and 21, one inside the other. *Museum mode* plays the month with its data,
-  which fades at the end.
+- **What comes out of them shows how they stand to each other,** without a word. When they attract, the sacs on
+  the side of the other one fill, the large ones further than they ever do by themselves; the tendrils there make
+  for the other, lie on it and hold on, and more light runs in them. When they hesitate, a little of that begins and
+  is taken back again. When they repel, the sacs go flat and the tendrils are drawn in, those that face the
+  other the most, and hardly any light is left in them. A tendril that has held on for about two seconds takes
+  some of its own colour over as well.
+- **Which two.** The six stand in a ring, and each meets the two beside it: Grand Prismatic, Central
+  Amazon, Blood Falls, Axial Seamount, Dallol, Great Salt Lake. After those six pairs come the bodies published from
+  the Creator, each with one of the six. Whoever comes back finds the next two.
+- **The five controls.** *Meet now* calls them together, whatever their days say. *Conditions* holds the day, lays its readings
+  beside them, and lets each body be read on a scale as on its own page. *Black light* shows what is alive, and the bone goes dark.
+  *X-ray* shows how they stood early on, on five days one inside the other. *Museum mode* plays the season with its data, which fades
+  at the end.
 
-`?pair=dallol,axial` asks for one pair and `?with=<specimen>` for one body; `?day=20`, `?light=black`,
+They stand upright there, seen from the back, and on a phone they lie one above the other.
+
+`?pair=dallol,axial` asks for one pair and `?with=<specimen>` for one body; `?day=60` (of the 92), `?light=black`,
 `?light=xray`, `?conditions` and `?museum` open it so. `?still` leaves the words out and stands still, for a picture.
 
 ### The Creator now
 
-1. **Choose a place.** There are 27. Its last 31 whole days are read there and then
-   (`/api/place/<id>/month.json`, `src/signals/month.ts`).
+1. **Choose a place.** There are 28, and for each the last twelve months that are over and were measured enough. The days of one are read
+   there and then (`/api/place/<id>/month.json`, `src/signals/month.ts`). The page says which kind of body the water makes there in that
+   month, and how much each of the others weighs.
 2. **A body is born**: it grows in view, in about ten seconds.
 3. **Try another, or keep it.** Another is a second body of the same days.
 4. **Publish.**
 
-*Advanced* is shut until it is opened. In it are eleven sliders (`hands.ts`): nine for its form, two for its
-colours. Each moves one thing by degrees, away from what its place gave, and deals no new chances, so
-that it stays the same body. A line about it can be written there, and its skeleton saved for a printer.
+*Advanced* is shut until it is opened. In it are thirteen sliders (`hands.ts`): nine for its form, two for
+what comes out of it (its sacs and its tendrils, from none to many), and two for its colours. Each moves one
+thing by degrees, away from what its place gave, and deals no new chances, so that it stays the same body.
+For its form it is grown anew; the other four act at once. There is no list of shapes: the place and its month
+give the kind. A line about it can be written there, and its skeleton saved for a printer.
 
 `/dashboard/creator?place=hilo` begins at a place, `?id=` opens a body that was kept, `?specimen=dallol` one
 that is on the site, to be changed where it stands, and `?like=dallol` begins a second one from it.
@@ -199,18 +235,48 @@ three files of the site: `src/content/grown/<name>.json` (all that it is grown f
 readings of the one it meets), `public/stills/grown/<name>.jpg` and `public/bodies/<name>.body`. Out of the
 first the third can be grown again at any time.
 
-The five can be changed as well (`?specimen=`). Home, its page and the Exhibition then show the one that was
-published. The ten that were grown for the pairs follow with `npm run pairs same`, which keeps whatever was
+The six can be changed as well (`?specimen=`). Home, its page and the Exhibition then show the one that was
+published. The twelve that were grown for the pairs follow with `npm run pairs same`, which keeps whatever was
 moved by hand. To hide a body, put `"hidden": true` in its file: it is left out of the lists, of home and of the
 Exhibition, and keeps its page.
 
 ### What is in it
 
-Behind the outer net stands what is left of a second wall: plates with hollow sides on short struts, some
-still joined to one another and others drawn out into thorns. The flesh lies round the stem in lobes,
-packed a golden angle apart as leaves are, with a cord of it up every point. While the body grows a lobe
-buds from the stem, a cord follows behind the skin of its point, and the creases between lobes deepen
-once they have come to rest. The second wall holds it back. Films stand in the youngest pores.
+What lives in it (`within.ts`) lies in the wall as in a coat that is a little too large: in lobes, two and two, along its back and its
+belly, some days behind the living end, with a cord of it into every arm. It is never broader than the
+wall is by then, and films stand in the youngest pores. There is no second wall in these.
+
+A shell with ledges grows from a tip: each slice is laid at three tenths of its breadth and opens over five days (`opened` in `trunk.ts`). Laid
+at its full breadth its living end was a dome, and with a ledge before it that looked like a head.
+
+### What comes out of it
+
+What lives in a body presses on its wall, and comes out where the wall lets it. All of this is worked out from
+the skeleton each time a body is opened (`net.ts`, `out.ts`), so nothing of it is kept in its file.
+
+| What | Where, and when | How many the six have |
+|---|---|---|
+| Wide openings | On a day of much rain one, by turns on the one side and on the other as leaves stand on a stem; at Dallol two to five for each group of pools, every one smaller than the one before; on a closed shell the one along its back, and on a basket its mouth. A few cells give way there, and the bone gathers round the opening as a lip that draws itself round. No two lie level with one another, and no two side by side are of one size: they would look out like eyes | 1 to 8 |
+| Sacs | Large ones through the wide openings. Small ones through single pores that lie over the flesh, two and a half to seven days after such a pore was closed round | 5 to 27, the more the wetter and warmer the month was |
+| Tendrils | Each through a pore of its own from which the way out is free, a few together, and these tufts as far apart as they can be. On the day with the most water of the week that begins when the pore is three days old | 3 to 12, by the water that ran by |
+
+A sac is a skin that is held by the rim it comes through and blown up behind that, as a bubble is on the end of a
+pipe. With little pressure it comes up low and folded, with more it is half a ball, and with more still a ball on a
+neck. How wide the neck is, each way round, is measured from the threads about it, and how far it may be blown from
+what stands near, so that no sac goes through bone or through another. Each fills and draws back at a time of its
+own, a few at once and never all (`sacs.ts`, `soft.ts`).
+
+A tendril is as fine as a hair and draws down to nothing. It is clear toward its end, and light runs in it. It hangs
+in the water as a fine rope does: it comes to its shape slowly, its end last, and stays behind a little when the
+body moves. Where bone is in its way it lies along that (`bones.ts`). One that has got caught draws itself in, and
+feels its way out again. None of it goes faster than a slow gesture.
+
+### Reading it
+
+What a day did is said at the place on the body where it did that (`tags.ts`, `words.ts`): a few small words and a fine line, such as
+*seafloor +3.1 cm* or *14 mm of rain*. They come while the days go by, and go again. Under the body on its page lies a scale, a line to a day, as
+wide as the days are on the body, with the date and the reading of the day it stands at; a hand on it takes the body to another day. The
+charts beside it go with the same day, in the Exhibition for both at once.
 
 ### How it is seen
 
@@ -223,11 +289,15 @@ It is drawn in two ways, of the same matter and under the same lamps.
   come to rest. In the Exhibition and on the home page there is always something moving, and this is the
   picture throughout.
 
+**The lens is on what happens.** While a body grows it is sharp at the living end, and two that touch are sharp where they do; what lies nearer or
+further goes soft. A click on any place of a body brings the lens there, and a click beside it lets go again (`click.ts`). Pale specks
+hang in the water before and behind (`air.ts`).
+
 The bone is rounded as finely as it has to be from where it is looked at: by the graphics card while it
 moves, and in the worker once it stands. The photograph never keeps the graphics card more than one
-picture behind, so that the body follows the hand at once. On an M1 Max the bench's December turns and zooms at
-sixty pictures a second at every distance (in a window of 1369 × 942 with two pixels to a point), and
-the heaviest pair of the Exhibition runs through its month at sixty. Where most pictures come late the moving
+picture behind, so that the body follows the hand at once. On an M1 Max every pair of the Exhibition goes through its season at
+sixty pictures a second (in a window of 1512 × 860 with two pixels to a point), and so does each specimen while it is turned, at
+every distance. Where most pictures come late the moving
 one is drawn smaller, but only if that helps: a browser that saves power shows thirty a second whatever is
 drawn, and there it stays whole (`pace.ts`).
 
@@ -238,75 +308,103 @@ there after one and a half to two seconds.
 
 | In `src/grown/` | What |
 |---|---|
-| `places.json`, `places.ts` | The 27 places with their year, Mot's five, and the number of each. Written by `scripts/places.mjs` |
-| `nature.ts` | What a place's year and its days give to a body |
+| `places.json`, `places.ts` | The 28 places with their year, the six, and the number of each. Written by `scripts/places.mjs` |
+| `own.json`, `own.ts`, `usual.json` | What was measured of the water, a number to a day, and what is usual at each place in each month. Written by `scripts/water.ts` and `scripts/usual.mjs` |
+| `nature.ts`, `gather.ts` | What a place's days give to a body; and a month or a season with all of that in one piece |
+| `water.ts`, `kinds.ts`, `deal.ts` | What the water does there, day by day; which of the seven kinds that makes; and how one of several is dealt its kind |
+| `laid.ts`, `trunk.ts`, `plans.ts` | The seven outlines, by the day; the trunk that they are laid along; and what the growth asks of either |
 | `hands.ts`, `palette.ts` | What a maker can move by hand, and the colours |
 | `made.ts` | A body as its maker has it: place, days, number, hands. All that it is grown from |
 | `sim.ts` | The growth, day by day |
-| `net.ts`, `inner.ts` | The skeleton as a net of threads and junctions (how stout each is, what rain melted, what an earthquake marked), and what is left of the second wall |
+| `net.ts`, `inner.ts` | The skeleton as a net of threads and junctions (how stout each is, what rain melted, what an earthquake marked), and what is left of a second wall in the first bodies |
 | `life.ts` | How that net stood at any moment of its month |
 | `shape.ts`, `closer.ts`, `runs.ts` | The net as one closed surface; the same from near, rounded again where it is seen to need it; and which of it is in the picture at all |
-| `flesh.ts` | What lives inside it, and the films |
+| `within.ts`, `flesh.ts` | What lives inside it, and the films; and the same for the first bodies |
+| `out.ts`, `bones.ts` | What comes out of it: where, on which day, and how far it can; and where bone stands on any day, for what has to keep clear of it |
+| `soft.ts`, `sacs.ts`, `threads.ts` | How that moves; and the shape of a sac and of a tendril, and what they are made of |
+| `whole.ts` | Whether a body came out whole: no cell torn, no arm without its skin |
 | `body.ts`, `worker.ts` | All of it for one moment, made beside the page so that the page is never held up |
 | `keep.ts`, `written.ts` | A grown body as a small file, and what it was grown from as one that people can read |
-| `stuff.ts`, `look.ts`, `even.ts`, `live.ts` | Bone, flesh and film as light meets them, and the lamps; the photograph, and the order its chance is dealt in; the picture while something moves |
+| `stuff.ts`, `look.ts`, `even.ts`, `live.ts`, `air.ts` | Bone, flesh and film as light meets them, and the lamps; the photograph, and the order its chance is dealt in; the picture while something moves; and the specks in the room |
 | `one.ts`, `frame.ts`, `pace.ts` | One body on the card, where to look at it from, and how large the moving picture is drawn |
-| `studio.ts`, `stage.ts` | One body by itself, for a specimen's page and the Creator (`src/components/Body.astro`) |
+| `studio.ts`, `stage.ts`, `click.ts` | One body by itself, for a specimen's page and the Creator (`src/components/Body.astro`); and the place that somebody clicked on |
 | `room.ts`, `course.ts`, `touch.ts` | Two of them, for the Exhibition and the home page: how they move, what they are to each other, and where they touch |
-| `pairs.ts`, `pairs/` | Which two meet, their days, and the ten bodies grown for each other |
-| `words.ts`, `reads.ts` | What is said of a day, and the readings beside a body (`src/components/Month.astro`) |
+| `pairs.ts`, `pairs/` | Which two meet, their days, and the twelve bodies grown for each other |
+| `words.ts`, `tags.ts`, `reads.ts` | What is said of a day, and where on the body; and the readings beside it (`src/components/Month.astro`) |
 | `print.ts` | The skeleton as it is to be printed |
-| `months.ts`, `grand-prismatic-2025-*` | The bench's four months: their readings, and what grew from them |
+| `months.ts`, `grand-prismatic-2025-*` | The first four, at `/lab/grown`: their readings, and what grew from them |
 
 Elsewhere: `src/model/grown.ts` is the one shape every grown body is checked against, `src/server/grown.ts` keeps and
-publishes them, and `src/signals/month.ts` reads a month.
+publishes them, and `src/signals/month.ts` and `water.ts` read a month and what was measured in it.
 
 A `.body` file is what grew, kept so that nobody has to wait for it. One that no longer fits its readings
 or its habit is grown again in the browser, which takes some ten seconds.
 
 ### A new month
 
-`npm run pairs` reads the last 31 days at the five places, grows the five and the ten, looks each of them over
-(closed, in one piece, no cell torn), and writes them down. It takes about a minute, and writes nothing if one of
-them fails. `npm run pairs same` grows them from the days that are on file. The month on the site now is 27
-November to 27 December 2026. Nothing renews it by itself yet.
+1. `npm run water` reads what the water did, up to yesterday, at Axial Seamount, Manaus and Great Salt Lake, and writes it to
+   `own.json`. (The river at Grand Prismatic is read with the weather.) The areas at Dallol and at Blood Falls are not read by it: they were
+   measured in the satellite's pictures, month by month, and have to be added to the same file by hand.
+2. `FROM`, `TO` and `MONTH` at the head of `scripts/pairs.ts` say which season the Exhibition shows, and which month the specimens are. They are
+   to be such as were measured at all six.
+3. `npm run pairs` reads those days, grows the six and the twelve, looks each of them over (closed, in one piece, no cell torn, no arm bare),
+   and writes them down. It takes some four minutes, and writes nothing if one of them fails. `npm run pairs same` grows them from the days that are
+   on file: that is what to run after a change to how bodies grow (`sim.ts`, `laid.ts`, `trunk.ts`, `plans.ts`, `course.ts`).
 
-After a new month the five need new pictures. For each, open `/dashboard/creator?specimen=dallol`, wait until it
-stands there, and save its picture as `public/stills/grown/dallol.jpg` from the console:
+Nothing renews it by itself yet. The six need new pictures after that, and so do they when something changes in how bodies look. For each,
+open `/dashboard/creator?specimen=dallol`, wait until it stands there, and save its picture as
+`public/stills/grown/dallol.jpg` from the console:
 
 ```js
 Object.assign(document.createElement('a'), { href: URL.createObjectURL((await __studio.portrait()).picture), download: 'dallol.jpg' }).click()
 ```
 
-The year of each place is renewed with `node scripts/places.mjs`, after `climate.mjs` and `land.mjs`; then
-`npm run pairs`. After a change to how bodies grow (`sim.ts`), run `npm run grow` for the bench and `npm run pairs same`
-for the site. What was published from the Creator stays as it was.
-
-For one more month on the bench: `npm run readings 2025-07`, a line in `months.ts` with `wide: 1`,
-`npm run grow 2025-07`, and then its picture. Open `/lab/grown/2025-07?most=1408` in a square window, 1600 pixels a
-side, and wait some ten seconds for the photograph to be done. In the console, this in one line gives the
-picture for `public/stills/grown/grand-prismatic-2025-07.jpg`, and `__wide` the number for `months.ts`:
-`__look.show(1), document.getElementById('view').toDataURL('image/jpeg', 0.9)`
+The year of each place is renewed with `node scripts/places.mjs`, after `climate.mjs` and `land.mjs`, and what is usual there with
+`npm run usual`. What was published from the Creator stays as it was.
 
 ### In print
 
 In the file for a printer no thread is thinner than is asked for: 0.8 mm from the Creator, or by the address on
-the bench (`/lab/grown?mm=300&least=0.8`). A pore too small to stay open at that is filled, and the free thorns
-of the second wall are left out, as they would only snap off. The flesh is soft and is not in it.
+the bench (`/lab/grown?mm=300&least=0.8`). A pore too small to stay open at that is filled. The flesh, the sacs and the tendrils are
+soft, and none of them is in it. The wide openings are.
+
+| 0.8 mm at the least | Size at 200 mm | Volume | Threads made stouter | Pores still open | At 300 mm |
+|---|---|---|---|---|---|
+| Axial Seamount, 12 arms | 193 × 63 × 200 mm | 17.8 cm³ | 87% | 4,244 of 5,109 | 62%, and 4,966 open |
+| Grand Prismatic, 4 streamers | 117 × 57 × 200 mm | 17.9 cm³ | 91% | 3,918 of 5,861 | 55%, and 5,328 open |
+| Central Amazon, 18 arms | 194 × 83 × 200 mm | 23.4 cm³ | 75% | 3,136 of 3,555 | 38%, and 3,461 open |
+| Dallol, 3 spines | 200 × 68 × 156 mm | 17.6 cm³ | 89% | 3,373 of 4,683 | 55%, and 4,365 open |
+| Blood Falls, 4 spines | 93 × 48 × 200 mm | 19.2 cm³ | 82% | 3,122 of 3,945 | 48%, and 3,745 open |
+| Great Salt Lake | 83 × 71 × 200 mm | 22.7 cm³ | 72% | 3,257 of 3,819 | 34%, and 3,671 open |
+
+This is reckoned and has not been in a slicer or on a printer. Each of the eighteen is closed and in one piece.
+
+### The first four
+
+`/lab/grown` is the bench the first grown bodies stand on, and nothing links to it: four from Grand Prismatic Spring, each from one month of 2025,
+December, and March, June and September (`/lab/grown/2025-03` and so on). They are of an earlier plan. They do not lie on their side but
+stand on a point: strands push outward from the middle and make their points, and the skin draws itself tight over them. A body with no `kind` in its
+file is one of these too, and is still grown to the last corner as it was.
+
+- Wind that has run far enough begins the next points, one, two, three or five at once by how hard it blows, a golden angle on from the last.
+  What grows down the wind grows long. The light, a river or the waves hasten the growth, by what there is at the place.
+- The warmth of the ground lifts the flesh into the points, and lays it down lighter or deeper. Rain lets the pores grow larger, and melts a
+  young wall here and there. Below 4 °C the skin hardens sooner and the points turn outward.
+- What kind of body a place gave went by its year (`habitOf` in `nature.ts`): long bare needles where it is dry, a skin blown full where the air is
+  still and wet, stouter points in the cold. Behind the outer net stands what is left of a second wall, and the flesh lies round the
+  stem in lobes, a golden angle apart (`inner.ts`, `flesh.ts`).
+
+For one more month there: `npm run readings 2025-07`, a line in `months.ts` with `wide: 1`,
+`npm run grow 2025-07`, and then its picture, in the same way from `/lab/grown/2025-07`: it is
+`public/stills/grown/grand-prismatic-2025-07.jpg`, and `(await __studio.portrait()).wide` is the number for
+`months.ts`. After a change to how bodies grow, `npm run grow` grows all four.
 
 | 200 mm long, 0.8 mm | Size | Volume | Threads made stouter | Pores still open |
 |---|---|---|---|---|
-| March, 9 points | 156 × 177 × 200 mm | 14.4 cm³ | 68% | 1,688 of 1,786 |
-| June, 5 points | 63 × 121 × 200 mm | 9.2 cm³ | 60% | 1,245 of 1,289 |
-| September, 3 points | 77 × 145 × 200 mm | 14.2 cm³ | 49% | 824 of 835 |
-| December, 17 points | 177 × 200 × 158 mm | 14.9 cm³ | 88% | 3,238 of 3,776 |
-
-At 300 mm half of December's threads have to be made stouter, and 3,632 of its pores stay open.
-
-This is reckoned and has not been in a slicer or on a printer. Each of the four is closed and in one
-piece, at both sizes, and so is each of the fifteen that `npm run pairs` grows, at 200 mm. A thread asked to be
-0.8 mm is a little finer at its middle, and at 200 mm fewer than one place in a hundred of the bench's four lies on
-less than 0.56 mm of bone, most of those in the second wall and its struts.
+| March, 9 points | 156 × 177 × 200 mm | 13.1 cm³ | 67% | 1,680 of 1,783 |
+| June, 5 points | 63 × 121 × 200 mm | 8.5 cm³ | 58% | 1,241 of 1,287 |
+| September, 3 points | 77 × 145 × 200 mm | 13.4 cm³ | 46% | 823 of 831 |
+| December, 17 points | 177 × 200 × 158 mm | 14.1 cm³ | 89% | 3,222 of 3,772 |
 
 ## How it is put together
 
@@ -319,10 +417,10 @@ less than 0.56 mm of bone, most of those in the second wall and its struts.
 | `src/shown.ts` | What is shown and what is hidden (see *What is hidden*) |
 | `src/model/listed.ts`, `src/model/answers.ts` | Which specimens the public pages show, and what each of them answers to |
 | `src/grown/` | The grown bodies, day by day from one real place each, and all that draws them and moves them (see *Its files*) |
-| `src/model/grown.ts`, `src/server/grown.ts`, `src/signals/month.ts` | The same for them: the one shape each is checked against, how one is kept and published, and how a month at a place is read |
+| `src/model/grown.ts`, `src/server/grown.ts`, `src/signals/month.ts`, `src/signals/water.ts` | The same for them: the one shape each is checked against, how one is kept and published, how a month at a place is read, and how the gauges are |
 | `src/content/grown/`, `public/bodies/`, `public/stills/grown/` | The grown specimens: what each was grown from, the body itself, and its picture |
 | `src/signals/` | The sources, read on the server, and the invented levels made from them |
-| `src/pages/api/` | `signals.json` (the older bodies' readings), `place/[id].json` (the readings at one place or station) and `place/[id]/month.json` (its last month, a row to a day, which a grown body is grown from) |
+| `src/pages/api/` | `signals.json` (the older bodies' readings), `place/[id].json` (the readings at one place or station) and `place/[id]/month.json` (one of its last twelve months, a row to a day, with all else that a grown body is grown from) |
 | `src/model/design.ts`, `schema.ts` | What a maker asks for in the Creator (pushes, nudges, readings given to its layers, temperament, what it answers to), and the one shape every saved body and specimen is checked against |
 | `src/model/layers.ts` | What moves what: every reading a place gives, as a level from nothing to all of it; the attributes of a body by layer, each with its place's own rule; and the kinds of thing that grow on it |
 | `src/dash/creator.ts` | The older Creator's page: the stage, the weights, the live readings, saving and publishing |
@@ -339,6 +437,7 @@ less than 0.56 mm of bone, most of those in the second wall and its struts.
 | `src/export/stl.ts` | What is printed, as a file for a printer, and the check that it is one closed piece |
 | `src/export/sheets.ts` | A body's sheets made solid and laid into the field its skeleton's skin is drawn over, so that bone and sheet print as one piece: a sheet hung from a frame as it stands, one that leaves through the wall tied to the bone beside it |
 | `src/content/` | The named bodies and the About text, as files |
+| `src/data/water.json` | How sour or how limy the water is at each place, where that is known, and by whom |
 | `src/data/places.json` | The twenty-three places, with a year of climate and their ground. Written by the scripts |
 | `scripts/` | `climate.mjs` (the year, from the Open-Meteo archive) then `land.mjs` (tree cover and greenness from NASA MODIS, height from the Copernicus model). Run by hand when places change; either takes the ids of the places to read (`node scripts/climate.mjs mcmurdo`) and leaves the rest as they are on file. `maker.mjs` names a maker who may sign in. `visitor.mjs` runs by itself before `dev` and `build` |
 
@@ -1164,11 +1263,17 @@ pale discs. `stage.soft` sets how shallow it is (0 sharp throughout, 1 as made, 
 
 ## Data
 
-Every source is free and needs no key. Only a place's latitude and longitude are sent, or the number of a gauge.
+Every source is free and needs no key. Only a place's latitude and longitude are sent, or the number of a gauge, and dates.
 
 | Source | Gives |
 |---|---|
 | Open-Meteo forecast, archive, marine, air quality and flood services | Weather this hour and for the last thirty days, the year's climate, waves and sea level, dust and fine particles, river flow |
+| The same archive, ten years of it | What is usual at each place in each month of the year, which the days of a grown body are set against (`src/grown/usual.json`) |
+| Ocean Observatories Initiative, on its ERDDAP server | For Axial Seamount: how the sea floor rises and falls, by two pressure sensors on it |
+| Agência Nacional de Águas, station 14990000 | For Central Amazon: how high the Rio Negro stands at Manaus |
+| USGS gauge 10010000 at Saltair, Utah | For Great Salt Lake: how high the lake stands |
+| Sentinel-2, by way of Earth Search | For Dallol and Blood Falls: how large the acid pools and the red stain are, measured by their colour in its pictures, month by month. Not read by the site: the areas are on file (`src/grown/own.json`) |
+| Studies and gauges, each named in `src/data/water.json` | How sour the water is, at the places where that is known |
 | NOAA CO-OPS station 9435380 | The tide at South Beach, Oregon |
 | USGS | Earthquakes, world-wide and within 300 km of each place |
 | USGS gauge 06036905, Firehole River near West Yellowstone, Montana | For Grand Prismatic: how much runs in the river below the spring, and how warm it is. Measured, and not modelled |
@@ -1183,9 +1288,10 @@ shown as simulated.
 
 ## Not here yet
 
-- Nothing of the grown bodies has been judged by Mot: what of a year or a day does what, how much of it, the colours, what makes two attract or repel, how long a day lasts and how long the two stay, the ranges of the sliders, and which of the older specimens are to stay on the site.
-- A month that renews itself. The Exhibition shows the last month that `npm run pairs` read. A body that goes on growing every day needs the two rules changed that still look a few days ahead (see *What makes its form*).
-- The gestures the brief asks for (open, feel around, pull back, stay still), beyond what tissue does now in a meeting.
+- Nothing of the grown bodies has been judged by Mot: which kind of body the water makes and what each looks like, what of a day does what and how much of it, the colours, what makes two attract or repel, how much the soft body changes from day to day, how long a season takes and how long the two stay, the ranges of the sliders, how many openings, sacs and tendrils there are, how large they are and what they do in a meeting, and which of the older specimens are to stay on the site.
+- What is shown for a month that was not measured. It is settled for Blood Falls (a closed shell, and *no image*) and for Axial Seamount (no body). At the other four such a month is left out as well for now, which is a first answer only.
+- A month that renews itself. The Exhibition and the six show the season and the month that `scripts/pairs.ts` names. And three things still go by the whole of a month: which kind a body is, how large it is with how wide its pores are (`habitLaid` in `kinds.ts`), and how much comes out of it (`out.ts`). For a month that is over that makes no difference. It has to change before a body is grown from readings as they come in.
+- The gestures the brief asks for (open, feel around, pull back, stay still) as something a body does by itself. In a meeting its tissue, its sacs and its tendrils do them, by the day; alone they only fill, draw back and drift.
 - A grown body before a visitor's camera: the face-to-face page is for the older ones.
 - A picture of its own for a pair, where the Exhibition is shared.
 - The two kinds have not been judged. Which two places, and every figure of the medusa and the butterfly (how many frames and fans, how long, how beaded, how many tendrils), are first guesses. The ranges of the Wings sliders are guesses as well. (That wings of bone stand still and sheets of soft tissue move is settled, and is not one of the guesses.)
@@ -1201,7 +1307,7 @@ shown as simulated.
 - A body's own size in the Exhibition (`scale` is written in its file and not yet used there).
 - What latitude should move. It is a reading like any other and can be given to any attribute with a weight; no attribute is moved by it until a maker says so.
 - Ferns. Nothing on a body is a fern yet: its leafy growth is vines, moss and fungi.
-- River gauges. A river's flow is the river model's figure (GloFAS, by way of Open-Meteo) for a five-kilometre cell, at the stations for a named river and at the places for whichever river is nearest. Only Grand Prismatic has a gauge standing in its river.
+- River gauges. A river's flow is the river model's figure (GloFAS, by way of Open-Meteo) for a five-kilometre cell, at the stations for a named river and at the places for whichever river is nearest. Only Grand Prismatic and, for its grown body, Central Amazon have a gauge standing in theirs.
 - Moving about the map. Pins that lie on each other (Forest Park and the Willamette) are offered by name beside the one that was chosen, and every place is listed under the map.
 - A season that turns. A specimen keeps the season it was made in; it does not yet go from summer to autumn while it is shown.
 - Pellucida, whose soft body is far larger than its skeleton, and the clear membrane with pigment held inside that it needs.

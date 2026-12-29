@@ -1,73 +1,73 @@
-/* One identity for every public page: a dark room, warm paper type, one peach mark. */
+/* One system for every page, as Mot set it on 29 December 2026.
+   Type: Mona Sans alone, wide for titles and figures, in its normal width for words and labels.
+   Colour: black, bone, and two greys: the light one for what is said second, the dark one for thin lines and for what is still to come (never for words).
+   A label is words and a line, and never a filled shape. Nothing but an organism has colour: so of two lines in a chart one is whole and the other dotted. */
 
 :root {
   color-scheme: dark;
-  --ground: #0e0e0f;
-  --paper: #f8f3eb;
-  --soft: #c6c3bd;
-  --dim: #8d8a85;
-  --peach: #ffc8a4;
-  --edge: #e9e4d22b;
-  --panel: #121416e8;
+  --ground: #000000;
+  --paper: #f1ede4;
+  --soft: #a39f96;
+  --edge: #5e5b54;
   --side: 5vw;
   --bar: 100px;
-  --display: 'Cormorant Garamond', 'Iowan Old Style', Georgia, serif;
-  --text: 'DM Sans Variable', 'DM Sans', system-ui, sans-serif;
-  --mono: 'DM Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --type: 'Mona Sans Variable', 'Mona Sans', system-ui, sans-serif;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { background: var(--ground); -webkit-text-size-adjust: 100%; }
-body { margin: 0; min-height: 100dvh; background: var(--ground); color: var(--paper); font: 16px/1.55 var(--text); -webkit-font-smoothing: antialiased; }
+body { margin: 0; min-height: 100dvh; background: var(--ground); color: var(--paper); font: 400 16px/1.5 var(--type); font-variant-numeric: lining-nums; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 img, canvas, svg { display: block; max-width: 100%; }
 img { height: auto; }
 [hidden] { display: none !important; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-:focus-visible { outline: 1.5px solid var(--peach); outline-offset: 3px; border-radius: 4px; }
-::selection { background: var(--peach); color: #1a1714; }
+:focus-visible { outline: 1.5px solid var(--paper); outline-offset: 3px; border-radius: 4px; }
+::selection { background: var(--paper); color: var(--ground); }
 
-h1, h2, h3 { font-family: var(--display); font-weight: 400; letter-spacing: -0.045em; line-height: 0.99; margin: 0; text-wrap: balance; }
-h1 { font-size: clamp(3.4rem, 7.7vw, 10rem); }
-h2 { font-size: clamp(2.3rem, 3.4vw, 4.3rem); }
-h3 { font-size: clamp(1.6rem, 2vw, 2.3rem); letter-spacing: -0.03em; line-height: 1.05; }
+/* (in `font`, "expanded" is the wide cut: 125%) */
+h1, h2, h3 { font-family: var(--type); font-stretch: 125%; font-weight: 600; letter-spacing: -0.028em; line-height: 1.04; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2.2rem, 4.9vw, 6.2rem); }
+h2 { font-size: clamp(1.5rem, 2.15vw, 2.7rem); }
+h3 { font-size: clamp(1.1rem, 1.3vw, 1.5rem); letter-spacing: -0.018em; line-height: 1.12; }
 p { margin: 0; text-wrap: pretty; }
-.lede { font-size: clamp(1.05rem, 1.25vw, 1.3rem); line-height: 1.5; color: var(--soft); max-width: 34em; }
+.lede { font-size: clamp(1.02rem, 1.2vw, 1.25rem); line-height: 1.48; color: var(--soft); max-width: 34em; }
 .soft { color: var(--soft); }
 
-/* small capitals in mono: every label, source and time on the site */
-.meta { font: 0.76rem/1.5 var(--mono); letter-spacing: 0.115em; text-transform: uppercase; color: var(--peach); }
-.meta.quiet { color: var(--dim); }
+/* a label: small and firm. A quiet one says where, when, or by whom */
+.meta { font: 600 0.9rem/1.45 var(--type); color: var(--paper); }
+.meta.quiet { font-weight: 400; color: var(--soft); }
 .meta a { border-bottom: 1px solid var(--edge); }
-.meta a:hover { border-color: var(--peach); }
+.meta a:hover { border-color: var(--paper); }
 
 .inner { width: 86%; max-width: 1540px; margin-inline: auto; }
 
 /* the bar */
 .bar { position: absolute; inset: 0 0 auto 0; height: var(--bar); z-index: 20; display: flex; align-items: center; justify-content: space-between; padding-inline: var(--side); }
-.bar .brand { font: 500 0.95rem/1 var(--text); letter-spacing: 0.3em; }
+.bar .brand { font: 650 expanded 0.95rem/1 var(--type); letter-spacing: 0.01em; }
 .bar nav { position: absolute; left: 50%; translate: -50% 0; display: flex; gap: clamp(2rem, 3.4vw, 4rem); }
 .bar nav a { font-size: 0.95rem; padding: 0.5rem 0; color: var(--soft); border-bottom: 1px solid transparent; transition: color 0.2s; }
 .bar nav a:hover { color: var(--paper); }
-.bar nav a[aria-current='page'] { color: var(--paper); border-color: var(--peach); }
+.bar nav a[aria-current='page'] { color: var(--paper); border-color: var(--paper); }
 .bar .now { text-align: right; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30vw; transition: opacity 0.4s; }
-.bar .now b { font-weight: 400; color: var(--paper); }
+.bar .now b { font-weight: 600; color: var(--paper); }
 
-.primary { display: inline-flex; align-items: center; gap: 0.7rem; background: var(--paper); color: #1a1714; border-radius: 60px; padding: 1.1rem 1.85rem; font-weight: 600; transition: background 0.2s; }
-.primary:hover { background: #fff; }
+.primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.7rem; border: 1px solid var(--paper); color: var(--paper); border-radius: 60px; padding: 1rem 1.7rem; font-weight: 600; transition: background 0.2s, color 0.2s; }
+.primary:hover { background: var(--paper); color: var(--ground); }
 .second { display: inline-flex; align-items: center; padding: 1.1rem 0.4rem; color: var(--soft); border-bottom: 1px solid var(--edge); border-radius: 0; }
-.second:hover { color: var(--paper); border-color: var(--peach); }
+.second:hover { color: var(--paper); border-color: var(--paper); }
 
-/* pills that float over a stage */
-.seg, .tools { display: inline-flex; gap: 2px; padding: 4px; background: #101114ce; border: 1px solid #ffffff29; border-radius: 40px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.seg button, .tools button, .tools a { height: 36px; min-width: 36px; padding: 0 0.95rem; border-radius: 40px; font-size: 0.86rem; color: var(--soft); display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; transition: background 0.15s, color 0.15s; }
-.tools button, .tools a { padding: 0 0.7rem; }
-.seg button:hover, .tools button:hover, .tools a:hover { color: var(--paper); background: #ffffff12; }
-.seg button[aria-pressed='true'], .tools button[aria-pressed='true'] { background: #f4eee3; color: #181514; font-weight: 600; }
-.tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+/* what can be pressed over a stage: words, and a thin line under the one that is on */
+.seg, .tools { display: inline-flex; gap: 0 1.5rem; }
+.seg button, .tools button, .tools a { position: relative; height: 44px; min-width: 20px; font-size: 0.9rem; color: var(--soft); display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; transition: color 0.15s; text-shadow: 0 0 5px #000, 0 0 12px #000; }
+.seg button::after, .tools button::after, .tools a::after { content: ''; position: absolute; left: 0; right: 0; bottom: 8px; border-bottom: 1px solid transparent; transition: border-color 0.15s; }
+.seg button:hover, .tools button:hover, .tools a:hover { color: var(--paper); }
+.seg button[aria-pressed='true'], .tools button[aria-pressed='true'] { color: var(--paper); }
+.seg button[aria-pressed='true']::after, .tools button[aria-pressed='true']::after { border-color: var(--paper); }
+.tools svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 
 /* a stage, wherever it stands */
-.stage { position: relative; background: radial-gradient(#1d1d20, #0b0c0f 78%); overflow: hidden; }
+.stage { position: relative; background: var(--ground); overflow: hidden; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; opacity: 0; transition: opacity 0.9s; }
 .stage.grown canvas { opacity: 1; }
 .stage .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: opacity 0.9s; }
@@ -75,15 +75,17 @@ p { margin: 0; text-wrap: pretty; }
 .stage .growing { position: absolute; left: 50%; bottom: 1.6rem; translate: -50% 0; transition: opacity 0.4s; pointer-events: none; }
 .stage.grown .growing { opacity: 0; }
 
-/* a reading: what the world is doing, with where it came from and when it was true */
-.reading { display: grid; gap: 0.35rem; }
-.reading .value { font: 400 clamp(2rem, 2.6vw, 3rem)/1 var(--display); letter-spacing: -0.03em; }
-.reading .value small { font: 0.8rem var(--mono); letter-spacing: 0.08em; color: var(--soft); margin-left: 0.4rem; text-transform: uppercase; }
-.reading .stamp::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 0.55rem; background: var(--dim); vertical-align: 1px; }
-.reading[data-state='observed'] .stamp::before, .reading[data-state='modelled'] .stamp::before, .reading[data-state='calculated'] .stamp::before { background: #9fd8a8; }
-.reading[data-state='stale'] .stamp::before { background: #e8c268; }
-.reading[data-state='archived'] .stamp::before { background: var(--dim); }
+/* a reading: what the world is doing, with where it came from and when it was true. What was measured or reckoned has a full dot, what is old or kept an empty one */
+.reading { display: grid; gap: 0.3rem; }
+.reading .value { font: 550 expanded clamp(1.35rem, 1.75vw, 2rem)/1.05 var(--type); letter-spacing: -0.02em; }
+.reading .value small { font: 400 0.9rem var(--type); letter-spacing: 0; color: var(--soft); margin-left: 0.35rem; }
+.reading .stamp::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 0.55rem; border: 1px solid var(--soft); vertical-align: 1px; }
+.reading[data-state='observed'] .stamp::before, .reading[data-state='modelled'] .stamp::before, .reading[data-state='calculated'] .stamp::before { background: var(--paper); border-color: var(--paper); }
 .trace { width: 100%; height: 64px; overflow: visible; }
+
+/* whose line is whose, where there are two: the one is solid, the other dotted */
+.dot { display: inline-block; width: 1.5rem; height: 0; border-top: 2px solid var(--paper); margin-right: 0.6em; vertical-align: 0.28em; }
+.dot.b { border-top: 2.5px dotted var(--paper); }
 
 footer.foot { border-top: 1px solid var(--edge); margin-top: clamp(5rem, 10vw, 10rem); padding: 2.6rem var(--side) 3rem; display: flex; flex-wrap: wrap; gap: 1.2rem 3rem; justify-content: space-between; }
 footer.foot p { max-width: 46em; }
@@ -98,7 +100,7 @@ footer.foot p { max-width: 46em; }
   .inner { width: 90%; }
 }
 @media (max-width: 505px) {
-  .bar .brand { letter-spacing: 0.2em; font-size: 0.82rem; }
+  .bar .brand { font-size: 0.8rem; }
   .bar nav { gap: 1rem; }
   .bar nav a { font-size: 0.86rem; }
 }

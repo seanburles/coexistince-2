@@ -30,7 +30,7 @@ const { month, wide } = Astro.props, name = (m: string, how: Intl.DateTimeFormat
 </Site>
 
 <style>
-  main { position: fixed; inset: 0; background: #000; overflow: hidden; }
+  main { position: fixed; inset: 0; background: var(--ground); overflow: hidden; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; opacity: 0; transition: opacity 0.35s linear; }
   canvas:active { cursor: grabbing; }
   canvas.on { opacity: 1; }
@@ -39,16 +39,16 @@ const { month, wide } = Astro.props, name = (m: string, how: Intl.DateTimeFormat
   #first.off { visibility: hidden; }
   .says { position: absolute; left: var(--side); bottom: 5rem; pointer-events: none; }
   .months { display: flex; gap: 1.5rem; margin-bottom: 0.2rem; pointer-events: auto; }
-  .months a { display: inline-flex; align-items: center; min-height: 44px; border: 0; color: var(--dim); }
+  .months a { display: inline-flex; align-items: center; min-height: 44px; border: 0; color: var(--soft); }
   .months a:hover, .months a[aria-current] { color: var(--paper); }
   /* (it has the room it may need on any day, so that nothing above it moves while the days go by) */
-  .reads { margin-top: 0.3rem; font-size: 0.86rem; line-height: 1.6; color: var(--dim); min-height: 3.2em; max-width: clamp(21rem, 36vw, 32rem); }
+  .reads { margin-top: 0.3rem; font-size: 0.86rem; line-height: 1.6; color: var(--soft); min-height: 3.2em; max-width: clamp(21rem, 36vw, 32rem); }
   .days { position: absolute; left: var(--side); right: var(--side); bottom: 1.6rem; display: flex; align-items: center; gap: 1.2rem; }
   .days button { min-width: 4.5rem; min-height: 44px; text-align: left; color: var(--paper); }
-  .days button:disabled { color: var(--dim); }
+  .days button:disabled { color: var(--soft); }
   input { flex: 1; max-width: 34rem; height: 44px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
-  input::-webkit-slider-runnable-track { height: 1px; background: #ffffff3d; }
-  input::-moz-range-track { height: 1px; background: #ffffff3d; }
+  input::-webkit-slider-runnable-track { height: 1px; background: var(--edge); }
+  input::-moz-range-track { height: 1px; background: var(--edge); }
   input::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; margin-top: -6px; border-radius: 50%; background: var(--paper); }
   input::-moz-range-thumb { width: 13px; height: 13px; border: 0; border-radius: 50%; background: var(--paper); }
   #facts { position: absolute; right: var(--side); bottom: 2.55rem; max-width: calc(100% - 2 * var(--side) - 45rem); text-align: right; font-size: 0.66rem; pointer-events: none; }

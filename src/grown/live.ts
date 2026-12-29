@@ -15,7 +15,11 @@
 
 import * as THREE from 'three';
 import type { Round } from './body';
+import type { Out } from './out';
+import { SAC_STUFF, SAC_V } from './sacs';
+import type { Soft } from './soft';
 import { clouds, HEAD, LAMPS, ROOM, STUFF, THROUGH } from './stuff';
+import { THREAD_STUFF, THREAD_V } from './threads';
 
 /** how many sides light is looked for from, how many of them a lamp is made up of at the most, and how wide the net of corners is laid out */
 const SIDES = 128, OF = 18, ACROSS = 1024;
@@ -33,7 +37,16 @@ ivec2 spot(int i) { return ivec2(i % ${ACROSS}, i / ${ACROSS}); }
 vec4 onto(ivec2 at, vec2 size) { return vec4((vec2(at) + .5) / size * 2. - 1., 0., 1.); }`;
 /** What is given of a corner. A body that grows before one's eyes, in a room with another, is not handed over anew for every picture: that would be far too much. It lies on the card as it stood, or will stand, at three times, and where it is in between is worked out here. So it grows as smoothly from near as from afar */
 const GIVEN = /* glsl */ `
-#ifdef TIMES
+#define LAID
+#if defined(SAC)
+${SAC_V}
+#undef LAID
+#define LAID laid();
+#elif defined(THREAD)
+${THREAD_V}
+#undef LAID
+#define LAID laid();
+#elif defined(TIMES)
 in vec3 position0, position1, position2, normal0, normal1, normal2, raw0, raw1, raw2; in vec4 kind0, kind1, kind2; uniform vec3 uWhen;
 #define position (position0 * uWhen.x + position1 * uWhen.y + position2 * uWhen.z)
 #define normal (normal0 * uWhen.x + normal1 * uWhen.y + normal2 * uWhen.z + 1e-5)
@@ -53,7 +66,8 @@ const STIR = /* glsl */ `
 uniform vec4 uStir; uniform vec3 uToward;                                // how far all of it swells, how far the side that faces something does, how much it heaves, and how far on that is
 vec3 stirred(vec3 p, vec3 n, vec4 k) {
   float a = dot(p, vec3(3.1, 5.3, 2.3)) - uStir.w, b = dot(p, vec3(-4.7, 2.9, 5.9)) + uStir.w * .618, face = smoothstep(-.1, .85, dot(normalize(n), uToward));
-  return p + n * (uStir.x + uStir.y * face + uStir.z * (.6 * sin(a) + .4 * sin(b))) * mix(1., .25, k.z);
+  // (its third number says whether it is a cord, which moves less; and, above that, how far it is held back there, in fifteen steps: under a rib it is, and under a pore it is not)
+  float held = floor(k.z * .5); return p + n * (uStir.x + uStir.y * face + uStir.z * (.6 * sin(a) + .4 * sin(b))) * mix(1., .25, k.z - 2. * held) * (1. - held / 15.);
 }`;
 const FLESH_PLACE_V = HEAD + GIVEN + WHERE + STIR + /* glsl */ `
 void main() { gl_Position = where(stirred(position, normal, kind)); }`;
@@ -67,6 +81,7 @@ const SHADE_F = /* glsl */ `precision highp float; out vec4 colour; void main() 
 const ASK_V = HEAD + GIVEN + SPOT + /* glsl */ `
 uniform mat4 uShade; uniform float uSpan, uTexel, uBlur; uniform sampler2D uBoneShade, uFleshShade; uniform vec2 uGrid; out vec2 vWay;
 void main() {
+  LAID
   vec3 s = (uShade * vec4(position + normalize(normal) * .0022, 1.)).xyz * .5 + .5; float b = 0., m = 0.;
   for (int i = 0; i < 7; i++) {
     float a = float(i) * 2.399963, r = sqrt(float(i) / 6.) * uTexel * uBlur; vec2 q = s.xy + vec2(cos(a), sin(a)) * r;
@@ -80,9 +95,9 @@ const roomV = (flesh: boolean) => HEAD + GIVEN + SPOT + THROUGH + /* glsl */ `
 uniform sampler2DArray uBank; uniform vec3 uWays[${SIDES}], uTint, uSky, uGuestAt, uGuest; uniform vec2 uGrid; out vec3 vRoom;
 void main() {
   // (and where another body stands near, some of the light that is in that one falls on this one's side)
-  ivec2 at = spot(gl_VertexID); vec3 N = normalize(normal), sum = vec3(0.), G = uGuestAt - position; float d = length(G); G /= d; vec3 guest = uGuest / max(d * d, .05); bool some = uGuest.x + uGuest.y + uGuest.z > 0.;
-  for (int k = 0; k < ${SIDES}; k++) { vec2 w = texelFetch(uBank, ivec3(at, k), 0).rg; float nl = dot(N, uWays[k]); vec3 by = uTint * (1. + .75 * dot(uWays[k], uSky)); if (some) { float g = max(dot(uWays[k], G), 0.); by += guest * g * g * g * g; } sum += by * ${flesh ? 'toFlesh(w.r, w.g * w.g, .5) * (.42 + .42 * nl)' : 'toBone(w.r, w.g * w.g, kind.y) * (.5 + .5 * nl)'}; }
-  vRoom = sum / ${SIDES}.; gl_Position = onto(at, uGrid); gl_PointSize = 1.;
+  LAID ivec2 me = spot(gl_VertexID); vec3 N = normalize(normal), sum = vec3(0.), G = uGuestAt - position; float d = length(G); G /= d; vec3 guest = uGuest / max(d * d, .05); bool some = uGuest.x + uGuest.y + uGuest.z > 0.;
+  for (int k = 0; k < ${SIDES}; k++) { vec2 w = texelFetch(uBank, ivec3(me, k), 0).rg; float nl = dot(N, uWays[k]); vec3 by = uTint * (1. + .75 * dot(uWays[k], uSky)); if (some) { float g = max(dot(uWays[k], G), 0.); by += guest * g * g * g * g; } sum += by * ${flesh ? 'toFlesh(w.r, w.g * w.g, .5) * (.42 + .42 * nl)' : 'toBone(w.r, w.g * w.g, kind.y) * (.5 + .5 * nl)'}; }
+  vRoom = sum / ${SIDES}.; gl_Position = onto(me, uGrid); gl_PointSize = 1.;
 }`;
 const ROOM_F = /* glsl */ `precision highp float; in vec3 vRoom; out vec4 colour; void main() { colour = vec4(vRoom, 1.); }`;
 
@@ -96,15 +111,15 @@ float turned(vec3 N) { vec3 a = dFdx(N), b = dFdy(N); return min(.5 * (dot(a, a)
 const byV = (flesh: boolean) => HEAD + GIVEN + SPOT + THROUGH + /* glsl */ `
 uniform sampler2DArray uBank; uniform float uTight; uniform vec3 uAt[4], uWays[${SIDES}]; uniform int uNear[${4 * OF}]; uniform vec2 uGrid; out vec4 vBy;
 void main() {
-  ivec2 at = spot(gl_VertexID); int i = gl_InstanceID; gl_Position = onto(at + ivec2(0, i * int(uGrid.y)), vec2(uGrid.x, uGrid.y * ${flesh ? 4 : 5}.)); gl_PointSize = 1.; if (i > 3) { vBy = kind; return; }
+  LAID ivec2 me = spot(gl_VertexID); int i = gl_InstanceID; gl_Position = onto(me + ivec2(0, i * int(uGrid.y)), vec2(uGrid.x, uGrid.y * ${flesh ? 4 : 5}.)); gl_PointSize = 1.; if (i > 3) { vBy = kind; return; }
   vec3 N = normalize(normal), L = normalize(uAt[i] - position); vec4 sum = vec4(0.); float all = 1e-5, nl = dot(N, L);                  // (of the sides near a lamp, those count that the surface is turned to as it is to the lamp itself: else light creeps round to its far side)
-  for (int j = 0; j < ${OF}; j++) { int k = uNear[i * ${OF} + j]; float w = max(dot(uWays[k], L) - .885, 0.); if (w <= 0.) continue; float q = dot(N, uWays[k]) - nl; w *= w * (max(1. - q * q * uTight, 0.) + .001); vec2 t = texelFetch(uBank, ivec3(at, k), 0).rg; float m = t.g * t.g; sum += w * ${flesh ? 'vec4(toFlesh(t.r, m, .82), toWet(t.r, m))' : 'vec4(toBone(t.r, m, kind.y), 1. - .8 * t.r)'}; all += w; }
+  for (int j = 0; j < ${OF}; j++) { int k = uNear[i * ${OF} + j]; float w = max(dot(uWays[k], L) - .885, 0.); if (w <= 0.) continue; float q = dot(N, uWays[k]) - nl; w *= w * (max(1. - q * q * uTight, 0.) + .001); vec2 t = texelFetch(uBank, ivec3(me, k), 0).rg; float m = t.g * t.g; sum += w * ${flesh ? 'vec4(toFlesh(t.r, m, .82), toWet(t.r, m))' : 'vec4(toBone(t.r, m, kind.y), 1. - .8 * t.r)'}; all += w; }
   vBy = sum / all;
 }`;
 const BY_F = /* glsl */ `precision highp float; in vec4 vBy; out vec4 colour; void main() { colour = vBy; }`;
 const FLESH_V = HEAD + GIVEN + SPOT + WHERE + STIR + /* glsl */ `
 uniform sampler2D uRoomAt, uBy; uniform vec2 uGrid; centroid out vec3 vP, vN; centroid out vec4 vK, vBy[4]; centroid out vec3 vRoom;
-void main() { vP = stirred(position, normal, kind); gl_Position = where(vP); vN = normal; vK = kind; ivec2 at = spot(gl_VertexID); vRoom = texelFetch(uRoomAt, at, 0).rgb; for (int i = 0; i < 4; i++) vBy[i] = texelFetch(uBy, at + ivec2(0, i * int(uGrid.y)), 0); }`;
+void main() { vP = stirred(position, normal, kind); gl_Position = where(vP); vN = normal; vK = kind; vK.z -= 2. * floor(kind.z * .5); ivec2 at = spot(gl_VertexID); vRoom = texelFetch(uRoomAt, at, 0).rgb; for (int i = 0; i < 4; i++) vBy[i] = texelFetch(uBy, at + ivec2(0, i * int(uGrid.y)), 0); }`;
 
 // --- the bone, rounded where it is drawn ---
 /** From how near a skeleton is bent, and from how near altogether: in points of the picture to one unit. So many triangles are drawn of what is bent, at the most. And its faces go to the card in bundles of so many */
@@ -202,7 +217,7 @@ void main() {
   colour = vec4(sum * s.seen, s.seen);
 }`;
 /** From afar a thread is hardly wider than a point of the picture, and there is nothing in it to be rounded: then its own corners are drawn, with what they carry, and nothing is worked out beforehand. (They lie on the rounded thread, and the straight lines between them inside of it: so it is drawn a little stouter) */
-const AFAR = 430, STOUT = '.00055';
+const AFAR = 640, STOUT = '.00055';
 const PLAIN_PLACE_V = HEAD + GIVEN + WHERE + /* glsl */ `
 void main() { gl_Position = where(position + normalize(normal) * ${STOUT}); }`;
 const PLAIN_V = HEAD + GIVEN + SPOT + WHERE + /* glsl */ `
@@ -232,6 +247,34 @@ void main() {
   vec3 V = normalize(uEye - vP), N = normalize(vN), L, sum = vec3(0.); float v = turned(N), wide; if (dot(N, V) < 0.) N = -N; float a = filmOf(N, V, vK.x);
   for (int i = 0; i < 4; i++) { vec3 E = lampOf(i, vP, L, wide); sum += min(filmLit(N, V, L, E * .7, 1., a, vK.x, wide + v), vec3(uMost[i])); }
   colour = vec4(sum, a);
+}`;
+
+/** The sacs. Those that look away from the eye are drawn before all of the body and the others after all of it, and of each the far wall before the near one */
+const SACK_V = HEAD + GIVEN + SPOT + WHERE + /* glsl */ `
+uniform sampler2D uRoomAt, uBy; uniform vec2 uGrid; uniform vec3 uEye; uniform float uSide; centroid out vec3 vP, vN; centroid out vec4 vK, vBy[4]; centroid out vec3 vRoom;
+void main() {
+  if (!laid() || dot(gOut, uEye - gC) * uSide < 0.) { gl_Position = vec4(2., 2., 2., 1.); vP = vN = vec3(1.); vK = vec4(0.); vRoom = vec3(0.); for (int i = 0; i < 4; i++) vBy[i] = vec4(0.); return; }
+  vP = position; gl_Position = where(vP); vN = normal; vK = kind; ivec2 me = spot(gl_VertexID); vRoom = texelFetch(uRoomAt, me, 0).rgb; for (int i = 0; i < 4; i++) vBy[i] = texelFetch(uBy, me + ivec2(0, i * int(uGrid.y)), 0); }`;
+const SACK_F = HEAD + STUFF + LAMP + SAC_STUFF + /* glsl */ `
+centroid in vec3 vP, vN; centroid in vec4 vK, vBy[4]; centroid in vec3 vRoom; out vec4 colour;
+void main() {
+  vec3 V = normalize(uEye - vP), N = normalize(vN), L; float v = turned(N), wide; Sack s = sackOf(vP, N, V, vK); vec3 Rf = reflect(-V, s.N), sum = s.own + s.c / PI * vRoom * (s.wall + .5 * s.full * mix(.72, .20, s.clear)) * uDay;
+  for (int i = 0; i < 4; i++) { vec3 E = lampOf(i, vP, L, wide), face = uTint[i] * uMuch[i].x / (PI * PI * uMuch[i].y * uMuch[i].y) * pane(vP, Rf, uAt[i], uAim[i], uMuch[i].y); sum += min(sackLit(s, V, L, E * vBy[i].rgb, E * vBy[i].a * uMuch[i].z, face * vBy[i].a, wide + v), vec3(uMost[i])); }
+  colour = vec4(sum, sackSeen(s));
+}`;
+
+/** The threads. What of them lies beyond the middle of the body is drawn before all of it, and the rest after. Then they are put down once more, only as to how deep they are, for the lens */
+const FINE_V = HEAD + GIVEN + SPOT + WHERE + /* glsl */ `
+uniform sampler2D uRoomAt, uBy; uniform vec2 uGrid; uniform vec3 uEye, uBack, uSharp; centroid out vec3 vP, vN; centroid out vec4 vK, vBy[4]; centroid out vec3 vRoom; centroid out vec3 vTurn; flat out vec3 vLight;
+void main() {
+  gSee = vec4(uBack, dot(uEye, uBack)); gLens = vec2(uSharp.y, 2. * uSharp.z); vTurn = vec3(1., 0., 0.); int i = int(at.z + .5); if (!laidAs(1.1 * distance(uEye, node(i, 10, 0).xyz) / uSharp.x)) { gl_Position = vec4(2., 2., 2., 1.); vP = vN = vec3(1.); vK = vec4(0.); vRoom = vLight = vec3(0.); for (int i = 0; i < 4; i++) vBy[i] = vec4(0.); return; }
+  vP = position; gl_Position = where(vP); vN = normal; vK = kind; vTurn = vec3(gTurn, gBlur); vLight = vec3(gLong, node(i, 1, 2).zw); ivec2 me = spot(gl_VertexID); vRoom = texelFetch(uRoomAt, me, 0).rgb; for (int i = 0; i < 4; i++) vBy[i] = texelFetch(uBy, me + ivec2(0, i * int(uGrid.y)), 0); }`;
+const FINE_F = HEAD + STUFF + LAMP + THREAD_STUFF + /* glsl */ `
+uniform vec3 uMid, uBack; uniform float uSide; centroid in vec3 vP, vN; centroid in vec4 vK, vBy[4]; centroid in vec3 vRoom; centroid in vec3 vTurn; flat in vec3 vLight; uniform vec3 uSharp; out vec4 colour;
+void main() {
+  if (dot(vP - uMid, uBack) * uSide < 0.) discard; vec3 V = normalize(uEye - vP), N = normalize(vN), L; float v = turned(N), wide; lensed = vTurn.z; Fine s = fineOf(vP, N, V, vK, vTurn.xy, vLight.x, vLight.y, vLight.z); if (uSide == 0.) { if (s.seen < .12 || vTurn.z * uSharp.x > .6 * dot(uEye - vP, uBack)) discard; colour = vec4(0.); return; } vec3 sum = s.own + s.c / PI * vRoom * s.seen * uDay;
+  for (int i = 0; i < 4; i++) { vec3 E = lampOf(i, vP, L, wide); sum += min(fineLit(s, V, L, E * vBy[i].rgb, E * vBy[i].a * uMuch[i].z, wide + v), vec3(uMost[i])); }
+  colour = vec4(sum, s.seen);
 }`;
 
 /** a layer that it has grown through: a thin glass, of which hardly more can be seen than its rim. It comes when its day has gone by */
@@ -270,13 +313,13 @@ void main() {
   float k = min(front, 1.); colour = vec4(before * (k / max(front, 1e-4)) + (1. - k) * here / n, 1.);
 }`;
 
-type Kind = 'bone' | 'flesh' | 'film';
+type Kind = 'bone' | 'flesh' | 'film' | 'sac' | 'thread';
 type Own = Record<string, { value: any }>;
 /** what it takes to round a skeleton: the lists of what touches what, where its corners stand once it is rounded, and how those are found; and which of its faces are drawn, in how many steps */
 interface Net { round: Round; faces: number; stale: boolean; lists: THREE.Texture[]; old: THREE.WebGLRenderTarget; fresh: THREE.WebGLRenderTarget; form: THREE.WebGLRenderTarget; passes: [THREE.Points, THREE.WebGLRenderTarget][]; /** what is bent, worked out for this picture */ bend: THREE.Points; bent: THREE.WebGLRenderTarget; /** all of its faces; and those in the picture, the plain ones and the bent */ all: Pack; some: [Pack, Pack]; /** what was found of each run: 0 it is outside, 1 it is plain, 2 bent */ on: Uint8Array; many: [number, number]; upTo: number; steps: number }
 /** faces in bundles, and the shapes they are drawn in, by the number of steps (and less than none for the mere points of them) */
 interface Pack { from: THREE.InstancedBufferAttribute; bundles: number; shapes: Map<number, THREE.InstancedBufferGeometry> }
-interface Part { being: Being; of: THREE.Mesh; as: Kind; few: number; /** whether it is given at three times */ times: boolean; /** where the runs of its faces have their middles just now, where that cannot be read from its corners */ mids?: Float32Array; /** what is drawn of it, in its order; and of a skeleton once more, for what is bent */ drawn: THREE.Mesh[]; bent: THREE.Mesh[]; /** and as it is drawn from afar */ plain: THREE.Mesh[]; afar: boolean; /** as it is seen from the side of a lamp: plainly */ cast: THREE.Mesh; net?: Net; bank?: THREE.WebGLArrayRenderTarget; room?: THREE.WebGLRenderTarget; by?: THREE.WebGLRenderTarget; ask?: THREE.Points; four?: THREE.Points; own: Own; stale: Set<number>; roomStale: boolean }
+interface Part { being: Being; of: THREE.Mesh; as: Kind; few: number; /** whether it is given at three times */ times: boolean; /** where the runs of its faces have their middles just now, where that cannot be read from its corners */ mids?: Float32Array; /** what is drawn of it, in its order; and of a skeleton once more, for what is bent */ drawn: THREE.Mesh[]; bent: THREE.Mesh[]; /** and as it is drawn from afar */ plain: THREE.Mesh[]; afar: boolean; /** as it is seen from the side of a lamp: plainly */ cast: THREE.Mesh; net?: Net; bank?: THREE.WebGLArrayRenderTarget; room?: THREE.WebGLRenderTarget; by?: THREE.WebGLRenderTarget; ask?: THREE.Points; four?: THREE.Points; own: Own; stale: Set<number>; roomStale: boolean; /** it is only asked once more, as it has moved a little: that can be done by and by */ again: boolean; /** what it is asked with how light comes to it, where that is not what the others are asked with */ asks?: THREE.RawShaderMaterial }
 const over = { transparent: true, depthWrite: false, depthFunc: THREE.EqualDepth, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
 
 /** what of it is drawn when: its far bone, its far flesh, what is near of both; and between those how deep the picture is is forgotten (see `forget`) */
@@ -288,7 +331,7 @@ export class Being {
   readonly u: Record<string, { value: any }>; parts: Part[] = []; turn = 0; shown = true; /** how far from the eye it is, and which of them it is from the furthest on */ far = 0; rank = -1; /** nothing is known of its lamps yet */ fresh = true; /** the layers it has grown through, and the day of each */ layers: { mesh: THREE.Mesh; day: number }[] = []; /** its skin alone, as long as there is nothing more of it (see `bud`) */ bud: THREE.Mesh | null = null;
   constructor(shared: Record<string, { value: any }>, tune: Record<string, { value: unknown }>) {
     const v = () => new THREE.Vector3(), four = <T>(f: () => T) => [0, 1, 2, 3].map(f);
-    this.u = { ...shared, ...(tune as Record<string, { value: any }>), uView: { value: new THREE.Matrix4() }, uEye: { value: v() }, uBack: { value: v() }, uSharp: { value: v() }, uAt: { value: four(v) }, uAim: { value: four(v) }, uMuch: { value: four(v) }, uNear: { value: new Int32Array(4 * OF) }, uSky: { value: new THREE.Vector3(0, 1, 0) }, uStir: { value: new THREE.Vector4() }, uToward: { value: new THREE.Vector3(0, 1, 0) }, uGuestAt: { value: v() }, uGuest: { value: v() }, uWhen: { value: new THREE.Vector3(1, 0, 0) } };
+    this.u = { ...shared, ...(tune as Record<string, { value: any }>), uView: { value: new THREE.Matrix4() }, uEye: { value: v() }, uMid: { value: v() }, uBack: { value: v() }, uSharp: { value: v() }, uAt: { value: four(v) }, uAim: { value: four(v) }, uMuch: { value: four(v) }, uNear: { value: new Int32Array(4 * OF) }, uSky: { value: new THREE.Vector3(0, 1, 0) }, uStir: { value: new THREE.Vector4() }, uToward: { value: new THREE.Vector3(0, 1, 0) }, uGuestAt: { value: v() }, uGuest: { value: v() }, uWhen: { value: new THREE.Vector3(1, 0, 0) } };
   }
   /** from itself into the room */ matrix(to = new THREE.Matrix4()) { return to.compose(this.at, this.way, new THREE.Vector3(this.size, this.size, this.size)).multiply(new THREE.Matrix4().makeTranslation(-this.pivot.x, -this.pivot.y, -this.pivot.z)); }
   /** a place in the room as it lies in it, and a way */
@@ -300,6 +343,7 @@ export class Being {
 export class Live {
   /** the picture it made last, as light and not yet as the colours of a screen */
   get picture(): THREE.Texture { return this.sharp ? this.ms.texture : this.soft.texture; }
+  /** how deep that picture was, and between what: for what is laid over it */ get depth(): THREE.Texture | null { return this.ms?.depthTexture ?? null; } range: [number, number] = [1, 9];
   /** by how much it is smaller than the photograph, where a machine has not the time for all of it */ scale = 1; sharp = false;
   readonly beings: Being[] = []; /** the one that is there where nothing is said of more than one */ readonly first: Being; private marks: THREE.Mesh[] = []; private get parts() { return this.beings.flatMap((b) => b.parts); } private scene = new THREE.Scene(); private one = new THREE.Scene(); private none = new THREE.Camera(); private r: THREE.WebGLRenderer;
   /** how much what is bright shines beyond its edges; and that, for whoever finishes the picture */ shine = 0; get shone(): THREE.Texture { return this.lit[0]?.texture; } private lit: THREE.WebGLRenderTarget[] = [];
@@ -343,24 +387,33 @@ export class Live {
   private forget(deep: number) { const d = this.r.state.buffers.depth, gl = this.r.getContext(); d.setMask(true); d.setClear(deep); gl.clear(gl.DEPTH_BUFFER_BIT); d.setClear(1); }
 
   /** The first `few` of its corners make the surface, by the index `plain` if it has one; and if it is known what touches what in it (`round`), it is rounded where it is drawn */
-  add(of: THREE.Mesh, as: Kind, few = of.geometry.getAttribute('position').count, plain?: Uint32Array, round?: Round, being = this.first) {
-    const own: Own = { uBank: { value: null }, uRoomAt: { value: null }, uBy: { value: null }, uGrid: { value: new THREE.Vector2() } }, all = { ...being.u, ...own }, flat = { depthTest: false, depthWrite: false }, holds = { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }, tall = Math.ceil(few / ACROSS);
-    const times = !of.geometry.getAttribute('position'), make = (vertexShader: string, fragmentShader: string, more: object, uniforms: object = all) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms: uniforms as never, side: THREE.DoubleSide, ...(times ? { defines: { TIMES: 1 } } : {}), ...more }), points = (g: THREE.BufferGeometry, m: THREE.Material) => { const q = new THREE.Points(g, m); q.frustumCulled = false; return q; };
+  add(of: THREE.Mesh, as: Kind, few = of.geometry.getAttribute('position').count, plain?: Uint32Array, round?: Round, being = this.first, lists: Record<string, THREE.Texture | null> = {}) {
+    const own: Own = { ...Object.fromEntries(Object.entries(lists).map(([k, value]) => [k, { value }])), uBank: { value: null }, uRoomAt: { value: null }, uBy: { value: null }, uGrid: { value: new THREE.Vector2() } }, all = { ...being.u, ...own }, flat = { depthTest: false, depthWrite: false }, holds = { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }, tall = Math.ceil(few / ACROSS);
+    const out = as === 'sac' ? 'SAC' : as === 'thread' ? 'THREAD' : null, times = !out && !of.geometry.getAttribute('position'), make = (vertexShader: string, fragmentShader: string, more: object, uniforms: object = all) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms: uniforms as never, side: THREE.DoubleSide, ...(times || out ? { defines: { [out ?? 'TIMES']: 1 } } : {}), ...more }), points = (g: THREE.BufferGeometry, m: THREE.Material) => { const q = new THREE.Points(g, m); q.frustumCulled = false; return q; };
     const some = <T extends THREE.BufferGeometry>(g: T, names: string[]) => { for (const k of times ? names.flatMap((n) => [0, 1, 2].map((i) => n + i)) : names) g.setAttribute(k, of.geometry.getAttribute(k)); g.setDrawRange(0, few); return g; };
     let shape = of.geometry; if (plain) { shape = some(new THREE.BufferGeometry(), ['position']); shape.setIndex(new THREE.BufferAttribute(plain, 1)); shape.setDrawRange(0, Infinity); }
-    const p: Part = { being, of, as, few, times, drawn: [], bent: [], plain: [], afar: false, cast: new THREE.Mesh(shape), own, stale: new Set(), roomStale: true }; p.cast.frustumCulled = false; if (round) p.net = this.net(round, own, all, make, points, some, holds);
+    const p: Part = { being, of, as, few, times, drawn: [], bent: [], plain: [], afar: false, cast: new THREE.Mesh(shape), own, stale: new Set(), roomStale: true, again: false }; p.cast.frustumCulled = false; if (round) p.net = this.net(round, own, all, make, points, some, holds);
     const put = (order: number, m: THREE.RawShaderMaterial, only?: THREE.Mesh[]) => { for (const to of only ? [only] : round ? [p.drawn, p.bent] : [p.drawn]) { const d = new THREE.Mesh(shape, m); d.frustumCulled = false; d.userData.order = order; d.renderOrder = Math.max(0, being.rank) * EACH + order; this.scene.add(d); to.push(d); } };
     if (as === 'film') put(40, make(FILM_V, FILM_F, { ...over, depthFunc: THREE.LessDepth }));
+    else if (as === 'thread') { const side = { side: THREE.FrontSide }, uniforms = (way: number) => ({ ...all, uSide: { value: way } }); put(0.5, make(FINE_V, FINE_F, { ...over, ...side, depthTest: false }, uniforms(-1))); put(54, make(FINE_V, FINE_F, { ...over, ...side, depthFunc: THREE.LessEqualDepth }, uniforms(1))); put(55, make(FINE_V, FINE_F, { transparent: true, colorWrite: false, depthFunc: THREE.LessEqualDepth, ...side }, uniforms(0))); }
+    else if (as === 'sac') for (const [order, way, side] of [[0.3, -1, THREE.BackSide], [0.4, -1, THREE.FrontSide], [52, 1, THREE.BackSide], [53, 1, THREE.FrontSide]] as const) put(order, make(SACK_V, SACK_F, { ...over, side, depthTest: way > 0, depthFunc: THREE.LessEqualDepth, depthWrite: order === 53 }, { ...all, uSide: { value: way } }));
     else {
       // (bone is closed all round: so its furthest surface is always seen from behind, and its nearest from in front. But at the living ends of one that grows, where its threads are only just coming, some of it still lies the wrong way round: so of that both sides are drawn, or there would be holes)
       const flesh = as === 'flesh', side = (k: number) => ({ side: flesh || times ? THREE.DoubleSide : k ? THREE.BackSide : THREE.FrontSide }), place = (k: number) => make(flesh ? FLESH_PLACE_V : BONE_PLACE_V, PLACE_F, { transparent: true, colorWrite: false, depthWrite: true, depthFunc: k ? THREE.GreaterDepth : THREE.LessDepth, ...side(k) }), lit = (k: number) => make(flesh ? FLESH_V : BONE_V, flesh ? FLESH_F : BONE_F, { ...over, ...side(k) }, { ...all, uFair: { value: new THREE.Vector4(...FAIR[as][k]) } }), [far, near] = flesh ? [21, 31] : [1, 50];
       put(far, place(1)); put(far + 1, lit(1)); put(near, place(0)); put(near + 1, lit(0)); put(PLACED, place(0)); // (the last of them for when another body stands before it: that is drawn over it, but must know how deep it is)
       if (times && !flesh) { const place = (k: number) => make(PLAIN_PLACE_V, PLACE_F, { transparent: true, colorWrite: false, depthWrite: true, depthFunc: k ? THREE.GreaterDepth : THREE.LessDepth, ...side(k) }), lit = (k: number) => make(PLAIN_V, PLAIN_F, { ...over, ...side(k) }, { ...all, uFair: { value: new THREE.Vector4(...FAIR.bone[k]) } }); put(far, place(1), p.plain); put(far + 1, lit(1), p.plain); put(near, place(0), p.plain); put(near + 1, lit(0), p.plain); put(PLACED, place(0), p.plain); }
-      const rows = flesh ? 4 : 5; p.bank = new THREE.WebGLArrayRenderTarget(ACROSS, tall, SIDES, { ...holds, format: THREE.RGFormat, type: THREE.UnsignedByteType }); p.room = new THREE.WebGLRenderTarget(ACROSS, tall, { ...holds, type: THREE.HalfFloatType }); p.by = new THREE.WebGLRenderTarget(ACROSS, tall * rows, { ...holds, type: THREE.HalfFloatType });
-      own.uBank.value = p.bank.texture; own.uRoomAt.value = p.room.texture; own.uBy.value = p.by.texture; own.uGrid.value.set(ACROSS, tall); const names = ['position', 'normal', 'kind'], g4 = some(new THREE.InstancedBufferGeometry(), names); g4.instanceCount = rows;
+    }
+    if (as !== 'film') {
+      const flesh = as !== 'bone', rows = flesh ? 4 : 5; p.bank = new THREE.WebGLArrayRenderTarget(ACROSS, tall, SIDES, { ...holds, format: THREE.RGFormat, type: THREE.UnsignedByteType }); p.room = new THREE.WebGLRenderTarget(ACROSS, tall, { ...holds, type: THREE.HalfFloatType }); p.by = new THREE.WebGLRenderTarget(ACROSS, tall * rows, { ...holds, type: THREE.HalfFloatType });
+      own.uBank.value = p.bank.texture; own.uRoomAt.value = p.room.texture; own.uBy.value = p.by.texture; own.uGrid.value.set(ACROSS, tall); const names = out ? ['at'] : ['position', 'normal', 'kind'], g4 = some(new THREE.InstancedBufferGeometry(), names); g4.instanceCount = rows;
       p.ask = points(some(new THREE.BufferGeometry(), names), times ? this.askt : this.asks); p.ask.userData.room = make(roomV(flesh), ROOM_F, flat, { ...all, uTint: { value: new THREE.Vector3(...ROOM.tint).multiplyScalar(ROOM.power * Math.PI) } }); p.four = points(g4, make(byV(flesh), BY_F, flat));
+      if (out) p.asks = make(ASK_V, ASK_F, flat, { ...this.asks.uniforms, ...Object.fromEntries(Object.keys(lists).map((k) => [k, own[k]])), uGrid: own.uGrid });
     }
     being.parts.push(p); this.touch(of);
+  }
+  /** what comes out of a body, its sacs and its threads: how they are is said in `soft` from moment to moment */
+  comes(o: Out, soft: Soft, being = this.first): THREE.Mesh<THREE.BufferGeometry, THREE.Material>[] {
+    return ([['sac', o.sacs, { uSacs: soft.list }], ['thread', o.threads, { uThreads: soft.ropes }]] as const).map(([as, s, lists]) => { const g = new THREE.BufferGeometry(); g.setAttribute('at', new THREE.BufferAttribute(s.at, 4)); g.setIndex(new THREE.BufferAttribute(s.index, 1)); const m = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(g); m.name = as; m.frustumCulled = false; if (s.many) this.add(m, as, s.at.length / 4, undefined, undefined, being, lists); return m; });
   }
   /** a skeleton's lists are laid out, and it is said how it is rounded with them */
   private net(round: Round, own: Own, all: Own, make: (v: string, f: string, more: object, uniforms?: object) => THREE.RawShaderMaterial, points: (g: THREE.BufferGeometry, m: THREE.Material) => THREE.Points, some: <T extends THREE.BufferGeometry>(g: T, names: string[]) => T, holds: object): Net {
@@ -400,33 +453,35 @@ export class Live {
   }
   /** what was only there to warm it up is let go, once something real is drawn with the same */
   settle() { for (const m of this.idle.splice(0)) this.drop(m); }
-  drop(of: THREE.Mesh) { for (const b of this.beings) b.parts = b.parts.filter((p) => { if (p.of !== of) return true; for (const d of [...p.drawn, ...p.bent, ...p.plain]) { d.removeFromParent(); (d.material as THREE.Material).dispose(); } if (p.net) { (p.net.bend.material as THREE.Material).dispose(); for (const t of [...p.net.lists, p.net.old, p.net.fresh, p.net.form, p.net.bent, ...[p.net.all, ...p.net.some].flatMap((k) => [...k.shapes.values()])]) t.dispose(); for (const [q] of p.net.passes) { q.geometry.dispose(); (q.material as THREE.Material).dispose(); } } p.bank?.dispose(); p.room?.dispose(); p.by?.dispose(); p.ask?.userData.room.dispose(); (p.four?.material as THREE.Material | undefined)?.dispose(); return false; }); }
+  drop(of: THREE.Mesh) { for (const b of this.beings) b.parts = b.parts.filter((p) => { if (p.of !== of) return true; for (const d of [...p.drawn, ...p.bent, ...p.plain]) { d.removeFromParent(); (d.material as THREE.Material).dispose(); } if (p.net) { (p.net.bend.material as THREE.Material).dispose(); for (const t of [...p.net.lists, p.net.old, p.net.fresh, p.net.form, p.net.bent, ...[p.net.all, ...p.net.some].flatMap((k) => [...k.shapes.values()])]) t.dispose(); for (const [q] of p.net.passes) { q.geometry.dispose(); (q.material as THREE.Material).dispose(); } } p.bank?.dispose(); p.room?.dispose(); p.by?.dispose(); p.ask?.userData.room.dispose(); (p.four?.material as THREE.Material | undefined)?.dispose(); p.asks?.dispose(); return false; }); }
   /** makes ready what it will draw with, while there is nothing to draw yet: that takes a while, and nobody should see it */
   warm(times = false): Promise<unknown> {
-    const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['kind', 4], ['raw', 3]] as const) for (const i of times ? ['0', '1', '2'] : ['']) g.setAttribute(k + i, new THREE.BufferAttribute(new Float32Array(n * 3), n)); const kinds: Kind[] = ['bone', 'flesh', 'film'], none = (n: number) => new Uint32Array(n), nothing: Round = { few: 3, edges: none(4), faces: none(1), around: none(4), quads: none(4), runs: { from: none(2), mid: none(1), reach: new Float32Array(1) } }, own = kinds.map((as) => { const m = new THREE.Mesh(g); m.visible = false; this.add(m, as, 3, undefined, as === 'bone' ? nothing : undefined); return m; });
-    const all = new THREE.Scene(); all.add(new THREE.Mesh(g, times ? this.shade.stuffs : this.shade.stuff), new THREE.Points(g, times ? this.askt : this.asks), ...this.parts.filter((p) => p.ask).flatMap((p) => [new THREE.Points(g, p.ask!.userData.room), new THREE.Points(g, p.four!.material as THREE.Material), ...(p.net ? [p.net.bend, ...p.net.passes.map(([q]) => q)] : []).map((q) => new THREE.Points(g, q.material))]), ...Object.values(this.sheets).map((m) => new THREE.Mesh(g, m)));
+    const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['kind', 4], ['raw', 3]] as const) for (const i of times ? ['0', '1', '2'] : ['']) g.setAttribute(k + i, new THREE.BufferAttribute(new Float32Array(n * 3), n)); g.setAttribute('at', new THREE.BufferAttribute(new Float32Array(12), 4)); const kinds: Kind[] = ['bone', 'flesh', 'film', 'sac', 'thread'], none = (n: number) => new Uint32Array(n), nothing: Round = { few: 3, edges: none(4), faces: none(1), around: none(4), quads: none(4), runs: { from: none(2), mid: none(1), reach: new Float32Array(1) } }, own = kinds.map((as) => { const m = new THREE.Mesh(g); m.visible = false; this.add(m, as, 3, undefined, as === 'bone' ? nothing : undefined, this.first, as === 'sac' ? { uSacs: null } : as === 'thread' ? { uThreads: null } : {}); return m; });
+    const all = new THREE.Scene(); all.add(new THREE.Mesh(g, times ? this.shade.stuffs : this.shade.stuff), new THREE.Points(g, times ? this.askt : this.asks), ...this.parts.filter((p) => p.ask).flatMap((p) => [new THREE.Points(g, p.ask!.userData.room), new THREE.Points(g, p.four!.material as THREE.Material), ...(p.asks ? [new THREE.Points(g, p.asks)] : []), ...(p.net ? [p.net.bend, ...p.net.passes.map(([q]) => q)] : []).map((q) => new THREE.Points(g, q.material))]), ...Object.values(this.sheets).map((m) => new THREE.Mesh(g, m)));
     this.r.setRenderTarget(this.ms); const done = Promise.all([this.r.compileAsync(this.scene, this.none), this.r.compileAsync(all, this.none)]); this.r.setRenderTarget(null); this.idle.push(...own); return done;
   }
   /** the lamps have been changed */
   lamps() { LAMPS.forEach((l, i) => { this.u.uTint.value[i].set(...l.tint); }); for (const p of this.parts) if (p.ask) { p.ask.userData.room.uniforms.uTint.value.fromArray(ROOM.tint).multiplyScalar(ROOM.power * Math.PI); p.roomStale = true; } this.light(0); }
   private idle: THREE.Mesh[] = []; private nth = 0;
   /** something stands otherwise than it did: what light comes to them all has to be asked again, a little at a time. And of a skeleton that grows so many faces are there now */
-  touch(of: THREE.Mesh, faces?: number) { const b = this.beings.find((b) => b.parts.some((p) => p.of === of)); for (const p of b?.parts ?? []) { if (p.net && p.of === of) { p.net.stale = true; if (faces !== undefined) p.net.faces = faces; } if (p.bank) { for (let k = 0; k < SIDES; k++) p.stale.add(k); p.roomStale = true; } } }
+  touch(of: THREE.Mesh, faces?: number) { const b = this.beings.find((b) => b.parts.some((p) => p.of === of)); for (const p of b?.parts ?? []) { if (p.net && p.of === of) { p.net.stale = true; if (faces !== undefined) p.net.faces = faces; } if (p.bank) { for (let k = 0; k < SIDES; k++) p.stale.add(k); p.roomStale = true; p.again = false; } } }
   /** a body that lies there at three times has gone on between them: so its bone has to be rounded again. And how its light stands is asked again, once all of what was asked last is known */
   went(b: Being) { for (const p of b.parts) { if (p.net) p.net.stale = true; if (p.bank && !p.stale.size) for (let k = 0; k < SIDES; k++) p.stale.add(k); } }
+  /** What comes out of a body has moved, and nothing else: so what light comes to that is asked again, once all of what was asked last is known */
+  stirred(b: Being = this.first) { for (const p of b.parts) if ((p.as === 'sac' || p.as === 'thread') && !p.stale.size) { p.again = true; for (let k = 0; k < SIDES; k++) p.stale.add(k); } }
   /** so many faces of a skeleton are there (and so many of its corners in triangles); and there the runs of them have their middles */
   up(of: THREE.Mesh, faces: number, many: number, mids: Float32Array) { of.geometry.setDrawRange(0, many); for (const b of this.beings) for (const p of b.parts) if (p.of === of && p.net) { p.net.faces = faces; p.mids = mids; } }
   /** how much is still to be asked */
   get dark(): number { return Math.max(0, ...this.parts.filter((p) => p.of.visible).map((p) => p.stale.size)); }
 
-  /** asks from so many more sides how the light comes to it. While it changes from moment to moment a few to a picture are enough: they all come round again in no time */
-  light(times: number, being = this.first, room = true) {
-    const r = this.r, seen = being.parts.filter((p) => p.bank && p.of.visible); if (!seen.length) return; const three = seen[0].times, stuff = three ? this.shade.stuffs : this.shade.stuff, asks = three ? this.askt : this.asks, u = asks.uniforms, look = new THREE.Matrix4(), box = new THREE.Matrix4(), at = new THREE.Vector3(), up = new THREE.Vector3(), centre = being.centre, R = being.radius * 1.04, D = R * 2; let done = 0; if (three) stuff.uniforms.uWhen.value = u.uWhen.value = being.u.uWhen.value;
+  /** Asks from so many more sides how the light comes to it. While it changes from moment to moment a few to a picture are enough: they all come round again in no time. And from no more than `few`, where it is only what has moved that asks again */
+  light(times: number, being = this.first, room = true, few = times) {
+    const r = this.r, seen = being.parts.filter((p) => p.bank && p.of.visible); if (!seen.length) return; const three = seen.some((p) => p.times), stuff = three ? this.shade.stuffs : this.shade.stuff, asks = three ? this.askt : this.asks, u = asks.uniforms, look = new THREE.Matrix4(), box = new THREE.Matrix4(), at = new THREE.Vector3(), up = new THREE.Vector3(), centre = being.centre, R = being.radius * 1.04, D = R * 2; let done = 0, again = 0; if (three) stuff.uniforms.uWhen.value = u.uWhen.value = being.u.uWhen.value;
     for (let i = 0; i < SIDES && done < times; i++) {
-      const k = ORDER[being.turn++ % SIDES], asking = seen.filter((p) => p.stale.has(k)); if (!asking.length) continue; done++;
+      const k = ORDER[being.turn++ % SIDES], asking = seen.filter((p) => p.stale.has(k)); if (!asking.length || (asking.every((p) => p.again) && ++again > few)) continue; done++;
       at.copy(centre).addScaledVector(WAYS[k], D); up.set(0, 1, 0); if (Math.abs(WAYS[k].y) > 0.94) up.set(1, 0, 0); look.lookAt(at, centre, up).setPosition(at).invert(); box.makeOrthographic(-R, R, R, -R, D - R, D + R); (u.uShade.value as THREE.Matrix4).multiplyMatrices(box, look); u.uSpan.value = 2 * R;
       for (const [as, to] of [['bone', this.shade.bone], ['flesh', this.shade.flesh]] as const) { r.setRenderTarget(to); r.clear(true, true, false); this.one.overrideMaterial = stuff; this.one.children = seen.filter((p) => p.as === as).map((p) => p.cast); r.render(this.one, this.none); }
-      this.one.overrideMaterial = null; for (const p of asking) { u.uGrid.value.copy(p.own.uGrid.value); asks.uniformsNeedUpdate = true; p.ask!.material = asks; this.one.children = [p.ask!]; r.setRenderTarget(p.bank!, k); r.render(this.one, this.none); p.stale.delete(k); p.roomStale = true; }
+      this.one.overrideMaterial = null; for (const p of asking) { if (!p.asks) { u.uGrid.value.copy(p.own.uGrid.value); asks.uniformsNeedUpdate = true; } p.ask!.material = p.asks ?? asks; this.one.children = [p.ask!]; r.setRenderTarget(p.bank!, k); r.render(this.one, this.none); p.stale.delete(k); p.roomStale = true; }
     }
     if (room) for (const p of seen) if (p.roomStale) { p.ask!.material = p.ask!.userData.room; this.one.children = [p.ask!]; r.setRenderTarget(p.room!); r.render(this.one, this.none); p.roomStale = false; }
     this.one.children = [];
@@ -440,7 +495,7 @@ export class Live {
   resize() { this.size(...this.full); }
   /** it takes its turn among them: what is behind is drawn first. (And what another stands before is put down once more, only as to how deep it is, when the last of them comes to its near side) */
   private stand(b: Being, rank: number, of: number) {
-    if (rank < 0) return; if (b.rank === rank && b.parts.every((p) => p.drawn.every((d) => d.userData.of === of))) return; b.rank = rank; for (const l of b.layers) l.mesh.renderOrder = rank * EACH + LAYER; if (b.bud) b.bud.renderOrder = rank * EACH + EACH - 1; for (const p of b.parts) for (const d of [...p.drawn, ...p.bent, ...p.plain]) { d.userData.of = of; d.renderOrder = (d.userData.order === PLACED ? of - 1 : rank) * EACH + d.userData.order; }
+    if (rank < 0) return; if (b.rank === rank && b.parts.every((p) => p.drawn.every((d) => d.userData.of === of))) return; b.rank = rank; for (const l of b.layers) l.mesh.renderOrder = rank * EACH + LAYER; if (b.bud) b.bud.renderOrder = rank * EACH + EACH - 1; for (const p of b.parts) for (const d of [...p.drawn, ...p.bent, ...p.plain]) { d.userData.of = of; d.renderOrder = (d.userData.order === PLACED || d.userData.order > 51 ? of - 1 : rank) * EACH + d.userData.order; }
   }
 
   draw(s: { camera: THREE.PerspectiveCamera; focus: number; open: number }) {
@@ -448,12 +503,12 @@ export class Live {
     // (what stands nearest is drawn last)
     for (const b of all) b.far = -b.without(b.centre.clone()).sub(cam.position).dot(axes[2]); const row = [...all].sort((a, b) => b.far - a.far); for (const b of this.beings) this.stand(b, row.indexOf(b), row.length); this.marks.forEach((m, i) => { m.visible = i < row.length * FORGET.length; });
     const near = Math.max(0.05, all.length > 1 ? Math.min(...all.map((b) => b.far - b.radius * b.size * 1.15)) : s.focus - this.first.radius * 2.2), far = all.length > 1 ? Math.max(...all.map((b) => b.far + b.radius * b.size * 1.15)) : s.focus + this.first.radius * 3, top = near * Math.tan(cam.fov * Math.PI / 360) / cam.zoom, wide = top * this.w / this.h, fine = this.h * near / top / 2;
-    this.u.uLens.value.makePerspective(-wide, wide, top, -top, near, far);
+    this.u.uLens.value.makePerspective(-wide, wide, top, -top, near, far); this.range = [near, far];
     const list = (q: THREE.Points, to: THREE.WebGLRenderTarget) => { this.one.children = [q]; r.setRenderTarget(to); r.render(this.one, this.none); }; this.one.overrideMaterial = null;
     for (const b of this.beings) { for (const p of b.parts) for (const d of [...p.drawn, ...p.bent, ...p.plain]) d.visible = false; for (const l of b.layers) l.mesh.visible = b.rank >= 0 && b.u.uXray.value > 0.002 && ((l.mesh.material as THREE.RawShaderMaterial).uniforms.uThere.value as number) > 0.002; }
     for (const b of all) {
       const u = b.u, eye = b.within(u.uEye.value.copy(cam.position)), [right, up, back] = axes.map((v) => b.toward(v.clone())), k = Math.max(1, b.radius / 1.45), focus = s.focus / b.size;
-      u.uView.value.multiplyMatrices(view, b.matrix()); u.uBack.value.copy(back); u.uSharp.value.set(fine, focus, 0.5 * s.open / s.focus); b.toward(u.uSky.value.set(0, 1, 0));
+      u.uView.value.multiplyMatrices(view, b.matrix()); u.uBack.value.copy(back); u.uSharp.value.set(fine, focus, this.sharp ? 0 : 0.5 * s.open / s.focus); b.toward(u.uSky.value.set(0, 1, 0)); u.uMid.value.copy(b.centre);
       // (the lamps stand about each of them alike, and further off from one that is large)
       LAMPS.forEach((l, i) => { const at = u.uAt.value[i].copy(b.centre).addScaledVector(right, l.at[0] * k).addScaledVector(up, l.at[1] * k).addScaledVector(back, l.at[2] * k) as THREE.Vector3; u.uAim.value[i].copy(b.centre).sub(at).normalize(); u.uMuch.value[i].set(l.power * k * k, l.size * k, l.wet); L.copy(u.uAim.value[i]).negate(); WAYS.map((v, n) => [v.dot(L), n]).sort((a, c) => c[0] - a[0]).slice(0, OF).forEach(([, n], j) => { u.uNear.value[i * OF + j] = n; }); });
       // (how the lamps come to it is worked out anew for every picture; but where there are two of them, they take turns)

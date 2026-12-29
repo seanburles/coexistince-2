@@ -10,8 +10,8 @@ export const PLACES = kept.places as unknown as Place[];
 export const YEAR = { from: kept.from, to: kept.to };
 export const placeOf = (id: string | null | undefined): Place | undefined => PLACES.find((p) => p.id === id);
 
-/** Mot's five, by the names she gave them */
-export const FIVE = ['grand-prismatic', 'manaus', 'axial', 'dallol', 'blood-falls'];
+/** The six places whose water is measured, by the names that Mot gave them. They stand in a ring in the Exhibition, and each of them meets the two beside it */
+export const SIX = ['grand-prismatic', 'manaus', 'blood-falls', 'axial', 'dallol', 'great-salt-lake'];
 const CALLED: Record<string, string> = { manaus: 'Central Amazon' };
 export const nameOf = (id: string): string => CALLED[id] ?? placeOf(id)?.name ?? id;
 

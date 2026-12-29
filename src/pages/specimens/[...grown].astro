@@ -1,39 +1,42 @@
 ---
-// One specimen that was grown from the days of a place: the body on its stage, and beside it what made it. Its year made its kind, and its
-// days made this one: each reading of them, through the month, with the one thing that it does (words.ts). (The page of a body from before: [slug].astro.)
+// One specimen that was grown from the days of a place: the body on its stage, and beside it what made it. It is a month that lies on its
+// side, so the body and the row of its days have one outline; and what the water did at its place drew that. Then each of its readings,
+// through the month, with the one thing that it does (words.ts). (The page of a body from before: [slug].astro.)
 import { getCollection } from 'astro:content';
 import Site from '../../layouts/Site.astro';
 import Body from '../../components/Body.astro';
 import Month from '../../components/Month.astro';
-import { COMES, courseOf } from '../../grown/course';
-import { HANDS, TINTS } from '../../grown/hands';
-import { daysOf } from '../../grown/nature';
+import { courseOf } from '../../grown/course';
+import { handsOf, OUTS, TINTS } from '../../grown/hands';
+import { CALLED } from '../../grown/kinds';
+import { daysMade, type Made } from '../../grown/made';
 import { PAIRS } from '../../grown/pairs';
 import { nameOf, placeOf } from '../../grown/places';
-import { dated, kindOf } from '../../grown/words';
+import { dated, looksOf, reading } from '../../grown/words';
 
 export async function getStaticPaths() {
   const all = (await getCollection('grown')).sort((a, b) => a.data.order - b.data.order);
   // (one that is hidden has its page still, and no other page leads to it)
   return all.map((e, i) => ({ params: { grown: e.id }, props: { e, next: [...all.slice(i + 1), ...all].find((o) => !o.data.hidden && o.id !== e.id) } }));
 }
-const { e, next } = Astro.props, d = e.data, p = placeOf(d.place)!, first = d.days[0].date, last = d.days.at(-1)!.date, called = nameOf(d.place);
+const { e, next } = Astro.props, d = e.data, { place, other, days: rows, hands, tint, kind, usual, ph, marks } = d, made: Made = { place, other, days: rows, hands, tint, kind, usual, ph, marks };
+const p = placeOf(d.place)!, first = d.days[0].date, last = d.days.at(-1)!.date, called = nameOf(d.place), grown = daysMade(made), limb = kind ? CALLED[kind].limb[0] : 'point';
 const many = (n: number) => n.toLocaleString('en-GB'), year = { day: 'numeric', month: 'long', year: 'numeric' } as const, days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
 // (what its maker moved by hand, if anything: that is said too)
-const by = [...HANDS.map((h) => ({ ...h, v: d.hands[h.key] ?? 0 })), ...TINTS.map((h) => ({ ...h, v: d.tint[h.key] ?? 0 }))].filter((h) => h.v).map((h) => `${h.name.toLowerCase()} toward ${(h.v < 0 ? h.less : h.more).toLowerCase().replace(/^toward /, '')}`);
-// Whom it meets in the Exhibition: Mot's five each meet the two beside them in the ring; any other meets one of the five, with that one's own readings of the same days
-const meets = d.beside ? [{ id: d.beside.place, rows: [d.days, d.beside.days], places: [p, placeOf(d.beside.place)!], href: `/exhibition?with=${e.id}` }]
-  : PAIRS.filter((q) => q.pages.includes(e.id)).map((q) => ({ id: q.pages.find((id) => id !== e.id)!, rows: q.rows, places: q.places, href: `/exhibition?pair=${q.key}` }));
+const by = [...handsOf(kind).map((h) => ({ ...h, v: d.hands[h.key] ?? 0 })), ...[...OUTS, ...TINTS].map((h) => ({ ...h, v: d.tint[h.key] ?? 0 }))].filter((h) => h.v).map((h) => `${h.name.toLowerCase()} toward ${(h.v < 0 ? h.less : h.more).toLowerCase().replace(/^toward /, '')}`);
+// Whom it meets in the Exhibition: the six each meet the two beside them in the ring, through a whole season; any other meets one of the six, with that one's own readings of the same days
+const meets = d.beside ? [{ id: d.beside.place, made: [made, { ...d.beside, other: 0, hands: {}, tint: {} }] as [Made, Made], href: `/exhibition?with=${e.id}` }]
+  : PAIRS.filter((q) => q.pages.includes(e.id)).map((q) => ({ id: q.pages.find((id) => id !== e.id)!, made: q.made, href: `/exhibition?pair=${q.key}` }));
 const told = meets.map((m) => {
-  const course = courseOf(daysOf(m.rows[0], m.places[0].year), daysOf(m.rows[1], m.places[1].year)).slice(COMES), n = (be: string) => course.filter((t) => t.be === be).length;
+  const each = m.made[0].each ?? 1, all = m.made[0].days.length, course = courseOf(daysMade(m.made[0]), daysMade(m.made[1])), n = (be: string) => course.reduce((s, t, i) => s + (t.be === be ? Math.min(each, all - i * each) : 0), 0);
   const parts = [[n('attract'), 'drawn together'], [n('hesitate'), 'hesitating'], [n('repel'), 'keeping apart']].filter(([k]) => k) as [number, string][];
   return { ...m, name: nameOf(m.id), says: parts.map(([k, s], i) => `${i ? s : s[0].toUpperCase() + s.slice(1)} on ${i ? k : days(k)}`).join(', ') };
 });
 ---
 
-<Site title={d.name} description={`A body grown day by day from the weather of ${called}, ${p.region}, from ${dated(first)} to ${dated(last, year)}. ${kindOf(p)}`} image={{ src: `/stills/grown/${e.id}.jpg`, width: 1600, height: 1600, alt: `${d.name}: a pale lattice with living tissue inside it, in the dark.` }} bare quiet={d.hidden}>
+<Site title={d.name} description={`A body grown day by day from the water and the weather of ${called}, ${p.region}, from ${dated(first)} to ${dated(last, year)}. ${looksOf(made)}`} image={{ src: `/stills/grown/${e.id}.jpg`, width: 1600, height: 1600, alt: `${d.name}: a pale lattice in the dark, with living tissue inside it that comes out through its pores.` }} bare quiet={d.hidden}>
   <main id="viewer">
-    <Body still={{ src: `/stills/grown/${e.id}.jpg`, wide: d.wide }} label={`${d.name}, a body of ${many(d.pores)} pores. Drag to turn it, scroll to come closer.`}>
+    <Body still={{ src: `/stills/grown/${e.id}.jpg`, wide: d.wide }} days={kind ? rows.length : 31} span={d.span} high={kind && grown.map((g) => g.own ?? 0.5)} label={`${d.name}, a body of ${many(d.pores)} pores. Drag to turn it, scroll to come closer, click a place to focus on it.`}>
       <button slot="tools" type="button" id="save" aria-label="Save a picture" title="Save a picture"><svg viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7.2l3 3 3-3M3 13h10"></path></svg></button>
     </Body>
 
@@ -42,18 +45,19 @@ const told = meets.map((m) => {
         <p class="meta">{d.name === called ? p.region : `${called} · ${p.region}`}</p>
         <h1>{d.name}</h1>
         {d.line && <p class="lede own">{d.line}</p>}
-        <p class="lede">Grown from {d.days.length} real days, {dated(first)} to {dated(last, year)}: {d.points} point{d.points === 1 ? '' : 's'} and {many(d.pores)} pores.</p>
+        <p class="lede">Grown from {d.days.length} real days, {dated(first)} to {dated(last, year)}: {d.points > 0 && `${d.points} ${limb}${d.points === 1 ? '' : 's'} and `}{many(d.pores)} pores.</p>
       </header>
 
       <section class="kind">
-        <h2>Its place</h2>
-        <p class="soft">{kindOf(p)}{by.length > 0 && ` Its maker then moved ${by.length > 1 ? `${by.slice(0, -1).join(', ')} and ${by.at(-1)}` : by[0]}, by hand.`}</p>
+        <h2>{kind ? 'How to read it' : 'Its place'}</h2>
+        {kind && <p>{reading(rows)}</p>}
+        <p class="soft">{looksOf(made)}{by.length > 0 && ` Its maker then moved ${by.length > 1 ? `${by.slice(0, -1).join(', ')} and ${by.at(-1)}` : by[0]}, by hand.`}</p>
       </section>
 
       <section class="month">
         <h2>Its days <span class="meta quiet" id="date">{dated(last)}</span></h2>
-        <p class="soft">Each does one thing. Drag along any of them.</p>
-        <Month place={p} days={d.days} />
+        <p class="soft">Each does one thing. Drag along any of them.{usual && ` A dotted line is what is usual there in ${dated(first, { month: 'long' })}.`}</p>
+        <Month made={made} />
       </section>
 
       {told.length > 0 && (
@@ -70,7 +74,7 @@ const told = meets.map((m) => {
       )}
       {next && <p class="next"><a class="second" href={`/specimens/${next.id}`}>Next: {next.data.name}</a></p>}
     </aside>
-    <script type="application/json" id="made" set:html={JSON.stringify({ slug: e.id, place: d.place, other: d.other, days: d.days, hands: d.hands, tint: d.tint }).replace(/</g, '\\u003c')} />
+    <script type="application/json" id="made" set:html={JSON.stringify({ slug: e.id, ...made }).replace(/</g, '\\u003c')} />
   </main>
 </Site>
 
@@ -78,32 +82,34 @@ const told = meets.map((m) => {
   :global(:root) { --bar: 82px; }
   /* (what the corner of the bar says on other pages is of other places, and of this hour) */
   :global(.bar .now) { display: none; }
-  #viewer { display: grid; grid-template-columns: minmax(0, 1fr) clamp(390px, 34vw, 580px); height: 100dvh; min-height: 560px; --under: #0e0e0f; }
+  #viewer { display: grid; grid-template-columns: minmax(0, 1fr) clamp(390px, 34vw, 580px); height: 100dvh; min-height: 560px; }
   /* (the names of the other pages lie over it at the top) */
   #viewer > :global(.one) { --t: 4.4rem; --b: 7rem; --pad: var(--side); --l: 1.6rem; --r: 1.6rem; }
+  #viewer > :global(.one[data-lies]) { --b: 8.8rem; }
   /* what scrolls up under the bar fades out before it reaches the bar's own words */
   aside { -webkit-mask-image: linear-gradient(#0000 calc(var(--bar) - 34px), #000 calc(var(--bar) + 6px)); mask-image: linear-gradient(#0000 calc(var(--bar) - 34px), #000 calc(var(--bar) + 6px)); overflow-y: auto; padding: 0 clamp(1.5rem, 2.6vw, 3rem) 3rem; border-left: 1px solid var(--edge); display: grid; gap: 2.4rem; align-content: start; }
   aside header { display: grid; gap: 1rem; padding-top: calc(var(--bar) + 1.2rem); }
-  h1 { font-size: clamp(3.2rem, 5vw, 6rem); }
+  h1 { font-size: clamp(1.9rem, 2.9vw, 3.6rem); }
   .lede { font-size: 1.05rem; }
-  .own { color: var(--paper); font: italic 400 1.5rem/1.25 var(--display); }
+  .own { color: var(--paper); font-weight: 600; }
   aside section { display: grid; gap: 0.7rem; }
-  h2 { font-size: 1.9rem; letter-spacing: -0.035em; display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  h2 { font-size: 1.22rem; letter-spacing: -0.018em; display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
   /* (the day that the figures are of stays in sight) */
   .month h2 { position: sticky; top: var(--bar); z-index: 2; margin: -0.5rem 0 -0.3rem; padding: 0.5rem 0 0.4rem; background: var(--ground); }
   .month > .soft { margin-bottom: 0.4rem; }
-  #date { font-size: 0.72rem; color: var(--paper); }
+  #date { font-size: 0.9rem; }
   .meets a { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 1rem; padding: 0.7rem 0; border-top: 1px solid var(--edge); }
   .meets h2 { margin-bottom: 0.3rem; }
-  .meets img { width: 64px; height: 64px; border-radius: 50%; background: #000; object-fit: cover; }
-  .meets b { display: block; font: 400 1.45rem/1.15 var(--display); letter-spacing: -0.02em; }
+  .meets img { width: 64px; height: 64px; border-radius: 50%; background: var(--ground); object-fit: cover; }
+  .meets b { display: block; font-weight: 600; line-height: 1.3; }
   .meets small { font-size: 0.84rem; color: var(--soft); }
   .meets i { font-style: normal; font-size: 0.84rem; color: var(--soft); border-bottom: 1px solid var(--edge); white-space: nowrap; }
-  .meets a:hover i { color: var(--paper); border-color: var(--peach); }
+  .meets a:hover i { color: var(--paper); border-color: var(--paper); }
   .next .second { padding: 0.7rem 0; }
   @media (max-width: 880px) {
     #viewer { grid-template-columns: minmax(0, 1fr); height: auto; }
     #viewer > :global(.one) { height: 74svh; min-height: 440px; --b: 7.2rem; --l: 1.1rem; --r: 1.1rem; }
+    #viewer > :global(.one[data-lies]) { --high: 56px; --b: 8rem; }
     aside { border-left: 0; border-top: 1px solid var(--edge); overflow: visible; -webkit-mask-image: none; mask-image: none; }
     aside header { padding-top: 2.2rem; }
     .month h2 { top: 0; }
@@ -112,14 +118,13 @@ const told = meets.map((m) => {
 
 <script>
   import type { Made } from '../../grown/made';
-  import { placeOf } from '../../grown/places';
   import { Reads } from '../../grown/reads';
   import { Stage } from '../../grown/stage';
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T, { slug, ...made } = JSON.parse($('made').textContent!) as Made & { slug: string }, viewer = $('viewer');
-  const stage = new Stage($('stage'), { day: (t) => reads.at(t), there: () => { viewer.style.setProperty('--own', $('stage').style.getPropertyValue('--own')); reads.began(stage.studio.came!.points); } });
-  const reads = new Reads($('reads'), placeOf(made.place)!, made.days, $('date'), (t) => stage.studio.seek(t));
-  void stage.open(made, `/bodies/${slug}.body`, made.days.length).catch((e) => console.warn(e)); viewer.style.setProperty('--own', $('stage').style.getPropertyValue('--own'));
+  const stage = new Stage($('stage'), { day: (t) => reads.at(t), there: () => { if (!made.kind) reads.began(stage.studio.came!.points); } });
+  const reads = new Reads($('reads'), made, $('date'), (t) => stage.studio.seek(t));
+  void stage.open(made, `/bodies/${slug}.body`, made.days.length).catch((e) => console.warn(e));
 
   // (what is seen is what is saved)
   $('save').addEventListener('click', async () => { if (!stage.studio.ready) return; const a = document.createElement('a'); a.href = URL.createObjectURL(await stage.studio.shot()); a.download = `coexistence-${slug}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); });
