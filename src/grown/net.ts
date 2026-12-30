@@ -5,7 +5,7 @@
 // an earthquake has marked, is written into it here.
 
 import { innerOf, type Inner } from './inner.ts';
-import { chance, clamp, mix, ownWander, smooth, type Grown } from './sim.ts';
+import { chance, clamp, clear, mix, ownWander, smooth, type Grown } from './sim.ts';
 import { SHELLS } from './laid.ts';
 import { wallOf } from './walls.ts';
 import { spot } from './trunk.ts';
@@ -54,6 +54,7 @@ export interface Net extends Pose {
   /** by cell, where a body is a month on its side: how thick its wall is there, from clear lace to a closed plate */
   coat?: Float32Array; /** and whether it was closed from the first, as a shell is */ plate?: Uint8Array;
   /** which of the lines that its growing left runs through a junction (walls.ts) */ lines?: Float32Array;
+  /** by junction: the arm on whose fine part it lies, and less than nothing where it lies on none */ arm: Int16Array;
   /** what stands up from its wall (walls.ts): by junction and by thread how far, and which way, and the day it was laid */
   lift?: { J: Float32Array; M: Float32Array; ofJ: Float32Array; ofM: Float32Array };
 }
@@ -68,6 +69,8 @@ export const isPore = ({ shut, fill, one }: Net, i: number): boolean => !shut[i]
 /** half the width of a thread just made, and what age adds; its depth to its width; and how readily rain takes a young wall away */
 export interface Look { thread: number; age: number; depth: number; melt: number }
 export const FULL: Look = { thread: 0.0034, age: 0.0040, depth: 1.18, melt: 1 };
+/** how many days later what stands up from a wall may rise, for how far away it is */
+const APART = 35;
 /** how much a thread that comes to the lip of a wide opening from outside holds it back, against how the lip pulls along itself */
 const HOLDS = 0.22;
 
@@ -111,6 +114,9 @@ export function netOf(g: Grown, now = 31, look: Look = FULL): Net {
   // how far each cell is from the middle of a point: where that is little, there is no room for a pore
   const slim = new Float32Array(nc).fill(9), solid = new Float32Array(nc).fill(1e9);
   cells.forEach((v, i) => { for (const s of g.strands) { const P = s.path; for (let k = 28; k < P.length; k += 4) { const d = Math.hypot(x[v * 3] - P[k], x[v * 3 + 1] - P[k + 1], x[v * 3 + 2] - P[k + 2]); if (d < slim[i]) slim[i] = d; if (d < 0.0150 && s.laid[k / 4] < solid[i]) solid[i] = s.laid[k / 4]; } } });
+  // (While an arm grows, most of what will line it is still close behind its end, and has no room for a pore there either. So a cell is closed from the day on which what it comes of lay that near to the strand, and not only once that has come as far as where it will lie: its skin would stand open all round behind its end)
+  { const fine = g.moments.map((m) => new Int8Array(m.count)), by1 = (w: number, v: number) => { const { day, x } = g.moments[w]; for (const { path: P, laid } of g.strands) for (let k = 28; k < P.length && laid[k / 4] <= day; k += 4) { const a = x[v * 3] - P[k], b = x[v * 3 + 1] - P[k + 1], c = x[v * 3 + 2] - P[k + 2]; if (a * a + b * b + c * c < 0.000225) return 1; } return 2; };
+    cells.forEach((v, i) => { if (slim[i] >= 0.0150) return; for (let w = 0; w < g.moments.length && g.moments[w].day < solid[i]; w++) { let u = v; while (u >= g.moments[w].count) u = parent[u]; if ((fine[w][u] ||= by1(w, u)) === 1) solid[i] = g.moments[w].day; } }); }
 
   // The cells press on one another and their walls pull, as in a foam: a cell that was let grow large pushes its walls out
   // until the push and the pull are even. All of it goes along the skin, and hardly out of it.
@@ -121,6 +127,8 @@ export function netOf(g: Grown, now = 31, look: Look = FULL): Net {
   // (the pores of a basket are drawn out along the way it went, in rows; and on its arms they are not. `drawn` is by cell that way, and how many times longer than wide a pore comes to be)
   const drawn = new Float32Array(nc * 4), rows = g.build?.kind === 'basket' ? mix(1.6, 3.4, g.build.rows) : 1; if (rows > 1) for (let i = 0; i < nc; i++) { const o = i * 3, { a } = spot(g.trunk!, C[o], C[o + 1], C[o + 2]), u = a[0] * Cn[o] + a[1] * Cn[o + 1] + a[2] * Cn[o + 2], w = a.map((v, c) => v - u * Cn[o + c]), l = Math.hypot(...w) || 1; drawn.set(w.map((v) => v / l), i * 4); drawn[i * 4 + 3] = mix(1, rows, smooth(0.25, 0.75, l) * smooth(0.03, 0.09, slim[i])); }
   const from = J.slice(), leash = new Float32Array(nj); for (let j = 0; j < nj; j++) for (let s = 0; s < 3; s++) { const q = next[j * 3 + s] * 3, o = j * 3; leash[j] += Math.hypot(J[q] - J[o], J[q + 1] - J[o + 1], J[q + 2] - J[o + 2]) * 0.65; }
+  // (Where an arm is too fine for pores its cells do not press on one another. They grew evenly round its strand, and stay so: that few round so narrow a thing would only be pushed past each other, and its end would be twisted off)
+  for (let j = 0; j < nj; j++) leash[j] *= smooth(0.0150, 0.0300, Math.min(slim[index[tri[j * 3]]], slim[index[tri[j * 3 + 1]]], slim[index[tri[j * 3 + 2]]]));
   // (the rim of a wide opening: by thread and by junction. It is known when the openings are)
   const edge = new Uint8Array(nk), lip = new Uint8Array(nj);
   const settle = (times: number) => { for (let pass = 0; pass < times; pass++) {
@@ -134,7 +142,7 @@ export function netOf(g: Grown, now = 31, look: Look = FULL): Net {
     }
     const was = J.slice();
     for (let j = 0; j < nj; j++) {
-      const o = j * 3; let dx = 0, dy = 0, dz = 0, m = 0, l = 0; for (let s = 0; s < 3; s++) { const q = next[o + s] * 3, f = gone[by[o + s]] ? 0.06 : lip[j] && !edge[by[o + s]] ? HOLDS : 1, ex = was[q] - was[o], ey = was[q + 1] - was[o + 1], ez = was[q + 2] - was[o + 2]; dx += ex * f; dy += ey * f; dz += ez * f; m += f; l += Math.hypot(ex, ey, ez) / 3; }
+      if (!leash[j]) continue; const o = j * 3; let dx = 0, dy = 0, dz = 0, m = 0, l = 0; for (let s = 0; s < 3; s++) { const q = next[o + s] * 3, f = gone[by[o + s]] ? 0.06 : lip[j] && !edge[by[o + s]] ? HOLDS : 1, ex = was[q] - was[o], ey = was[q + 1] - was[o + 1], ez = was[q + 2] - was[o + 2]; dx += ex * f; dy += ey * f; dz += ez * f; m += f; l += Math.hypot(ex, ey, ez) / 3; }
       dx = dx / m * 0.36 + push[o] * 0.42; dy = dy / m * 0.36 + push[o + 1] * 0.42; dz = dz / m * 0.36 + push[o + 2] * 0.42;
       const u = (dx * Jn[o] + dy * Jn[o + 1] + dz * Jn[o + 2]) * 0.86; dx -= u * Jn[o]; dy -= u * Jn[o + 1]; dz -= u * Jn[o + 2]; const d = Math.hypot(dx, dy, dz), f = d > 0.22 * l ? 0.22 * l / d : 1;
       J[o] = was[o] + dx * f; J[o + 1] = was[o + 1] + dy * f; J[o + 2] = was[o + 2] + dz * f;
@@ -152,14 +160,14 @@ export function netOf(g: Grown, now = 31, look: Look = FULL): Net {
   const gates: Gate[] = [], gate = new Int16Array(nc).fill(-1);
   // (an arm keeps its wall, and a ring of bone round its foot: a window that opens beside it goes no further than to that)
   const limb = new Uint8Array(nc); if (g.trunk && g.mouths?.length) cells.forEach((_, i) => { for (const s of g.strands) { const P = s.path; for (let k = 28; k < P.length; k += 4) if (Math.hypot(C[i * 3] - P[k], C[i * 3 + 1] - P[k + 1], C[i * 3 + 2] - P[k + 2]) < 1.5 * P[k + 3] + 0.012) { limb[i] = 1; return; } } });
-  // The mouths that its way of building leaves: all the cells that lie before one, in one piece. They were never closed: a wall in there is gone as soon as it comes up, and one that would come up in a mouth that is open already never does (it would only ever be a hair, and a row of white specks)
+  // The mouths that its way of building leaves: all the cells that lie before one, in one piece. They were never closed: a wall in there is gone as soon as it comes up, from the middle outward, so that none of them is ever left hanging loose; and one that would come up in a mouth that is open already never does (it would only ever be a hair, and a row of white specks)
   for (const m of g.mouths ?? []) {
     const L = m.line, lies = (i: number) => { if (L) { let e = 9; for (let k = 0; k < L.length; k += 4) e = Math.min(e, Math.hypot(C[i * 3] - L[k], C[i * 3 + 1] - L[k + 1], C[i * 3 + 2] - L[k + 2]) / L[k + 3] * m.wide); return { u: 0, side: e }; } const d = [0, 1, 2].map((c) => C[i * 3 + c] - m.at[c]), u = d[0] * m.way[0] + d[1] * m.way[1] + d[2] * m.way[2]; const l = m.along ? d[0] * m.along[0] + d[1] * m.along[1] + d[2] * m.along[2] : 0; return { u, side: Math.sqrt(Math.max(0, d[0] ** 2 + d[1] ** 2 + d[2] ** 2 - u * u - l * l * (1 - 1 / (m.longer ?? 1) ** 2))) }; };
     let first = -1, best = 9; for (let i = 0; i < nc; i++) { if (limb[i]) continue; const { u, side } = lies(i), d = Math.hypot(u, side); if (d < best) { best = d; first = i; } } if (first < 0 || best > m.wide) continue;
     const all = new Set([first]); for (const i of all) for (const r of ring[cells[i]]) { const q = index[r]; if (all.has(q) || gate[q] >= 0 || slim[q] < 0.05 || limb[q]) continue; const { u, side } = lies(q); if (side < m.wide && u > -1.1 * m.wide) all.add(q); }
     for (const q of [...all].flatMap((i) => ring[cells[i]].map((v) => index[v]))) if (!all.has(q) && gate[q] < 0 && !limb[q]) { const r = ring[cells[q]]; if (r.filter((v) => all.has(index[v])).length > r.length / 2) all.add(q); }
     const own = [...all]; if (own.length < 3) continue; const wide = own.reduce((w, i) => Math.max(w, Math.hypot(C[i * 3] - C[first * 3], C[i * 3 + 1] - C[first * 3 + 1], C[i * 3 + 2] - C[first * 3 + 2])), 0) + bore[first];
-    for (const i of own) for (const w of walls[i]) { const e = w < 0 ? -w - 1 : w; if (w >= 0 && all.has(index[between[e * 2]]) && all.has(index[between[e * 2 + 1]])) { gone[e] = 1; melt[e] = since[e] < m.day ? m.day + 0.2 + 0.5 * lot[e] : since[e] - 1; } }
+    for (const i of own) for (const w of walls[i]) { const e = w < 0 ? -w - 1 : w; if (w >= 0 && all.has(index[between[e * 2]]) && all.has(index[between[e * 2 + 1]])) { gone[e] = 1; melt[e] = since[e] < m.day ? m.day + 0.2 + 0.6 * clamp(Math.min(lies(index[between[e * 2]]).side, lies(index[between[e * 2 + 1]]).side) / m.wide) : since[e] - 1; } }
     for (const i of own) { gate[i] = gates.length; group[i] = first; size[i] = 1; } size[first] = Math.min(255, own.length); gates.push({ cells: own, day: m.day, wide, mouth: true });
   }
   const mouths = gates.length;
@@ -200,6 +208,9 @@ export function netOf(g: Grown, now = 31, look: Look = FULL): Net {
   // out and gathers in the corners: its rim is a lip that draws itself round, and what comes to it from outside hardly holds it back
   if (g.trunk) for (let e = 0; e < nk; e++) if ((gate[index[between[e * 2]]] >= 0) !== (gate[index[between[e * 2 + 1]]] >= 0)) edge[e] = lip[ends[e * 2]] = lip[ends[e * 2 + 1]] = 1;
   settle(gates.length ? 18 : 9);
+  // (Nor does a wall of an arm come nearer to its strand than the cells do that it stands between: those are so few round so narrow a thing that it would go straight across, and pinch it in)
+  const arm = Int16Array.from({ length: nj }, (_, j) => { if (Math.min(slim[index[tri[j * 3]]], slim[index[tri[j * 3 + 1]]], slim[index[tri[j * 3 + 2]]]) > 0.030) return -1; let near = 9, best = -1; g.strands.forEach(({ path: P }, i) => { for (let k = 28; k < P.length; k += 4) { const d = Math.hypot(J[j * 3] - P[k], J[j * 3 + 1] - P[k + 1], J[j * 3 + 2] - P[k + 2]); if (d < near) { near = d; best = i; } } }); return best; });
+  { const to = [0, 0, 0]; for (let j = 0; j < nj; j++) { if (arm[j] < 0) continue; const s = g.strands[arm[j]], o = j * 3, m = clear(s, g.days.length, s.p, s.at, J[o], J[o + 1], J[o + 2], to); for (let k = 0; k < 3; k++) J[o + k] += to[k] * m; } }
   // (such an opening is as wide as all of it is, for whatever stands round it)
   for (const o of gates) { let A = 0, P = 0; for (const i of o.cells) { A += areas[i]; for (const w of walls[i]) { const e = w < 0 ? -w - 1 : w; if (gone[e]) continue; const p = ends[e * 2] * 3, q = ends[e * 2 + 1] * 3; P += Math.hypot(J[p] - J[q], J[p + 1] - J[q + 1], J[p + 2] - J[q + 2]); } } o.wide = 2 * A / P; for (const i of o.cells) bore[i] = o.wide; }
 
@@ -249,6 +260,9 @@ export function netOf(g: Grown, now = 31, look: Look = FULL): Net {
     const piece = Int16Array.from({ length: nj }, (_, j) => wall!.piece(J[j * 3], J[j * 3 + 1], J[j * 3 + 2])), other = new Int16Array(nj).fill(-1), near = new Float32Array(nj).fill(9);
     for (let i = 0; i < nc; i++) for (const j of loop[i]) for (const q of loop[i]) if (piece[q] !== piece[j]) { const d = Math.hypot(J[j * 3] - J[q * 3], J[j * 3 + 1] - J[q * 3 + 1], J[j * 3 + 2] - J[q * 3 + 2]); if (d < near[j]) { near[j] = d; other[j] = piece[q]; } }
     for (let j = 0; j < nj; j++) lift.ofJ[j] = wall!.raise(J[j * 3], J[j * 3 + 1], J[j * 3 + 2], lift.J.subarray(j * 3, j * 3 + 3), piece[j], other[j]);
+    // (A plate rises as one, once the last of it is laid. And beside whatever rises late nothing is up long before it: or what lies between the two would be drawn out into a splinter)
+    { const late = new Map<number, number>(), end = g.days.length - 1.9; if ((g.build!.wall ?? g.build!.kind) === 'ledges') { for (let j = 0; j < nj; j++) if (piece[j] >= 0 && lift.ofJ[j] >= 0) late.set(piece[j], Math.max(late.get(piece[j]) ?? 0, Math.min(end, lift.ofJ[j]))); for (let j = 0; j < nj; j++) if (piece[j] >= 0 && lift.ofJ[j] >= 0) lift.ofJ[j] = late.get(piece[j])!; }
+      for (let more = 1, k = 0; more && k < 60; k++) { more = 0; for (let e = 0; e < nk; e++) for (let s = 0; s < 2; s++) { const p = ends[e * 2 + s], q = ends[e * 2 + 1 - s]; if (lift.ofJ[p] < 0 || lift.ofJ[q] < 0 || (piece[p] >= 0 && piece[p] !== piece[q])) continue; const t = lift.ofJ[p] - APART * Math.hypot(J[p * 3] - J[q * 3], J[p * 3 + 1] - J[q * 3 + 1], J[p * 3 + 2] - J[q * 3 + 2]); if (t > lift.ofJ[q] + 1e-3) { lift.ofJ[q] = t; more = 1; } } } }
     for (let e = 0; e < nk; e++) {
       const p = ends[e * 2], q = ends[e * 2 + 1]; if (piece[p] < 0 || piece[q] < 0 || lift.ofJ[p] < 0 || lift.ofJ[q] < 0) { lift.ofM[e] = piece[p] < 0 && piece[q] < 0 ? wall!.raise(M[e * 3], M[e * 3 + 1], M[e * 3 + 2], lift.M.subarray(e * 3, e * 3 + 3)) : -1; continue; }
       // (a thread goes with its two ends; and one that runs along such an edge runs straight)
@@ -257,5 +271,5 @@ export function netOf(g: Grown, now = 31, look: Look = FULL): Net {
   }
   // (the lines in it. An arm has none: it has not grown from edge to edge, but on from its end)
   const lines = wall && Float32Array.from({ length: nj }, (_, j) => wall.lines(J[j * 3], J[j * 3 + 1], J[j * 3 + 2]));
-  return { ...(g.bone ? { bone: g.bone } : {}), ...(coat ? { coat } : {}), ...(lift ? { lift } : {}), ...(lines ? { lines } : {}), ...(shell ? { plate } : {}), round, pin, inner, gates, cells, junctions: nj, threads: nk, needles, begun, firm, solid, fill, gone, one: group.map((_, i) => root(i)), J, Jn, between: Int32Array.from(between, (v) => index[v]), ends: Int32Array.from(ends), M, Mn, wide, deep, since, form, fat, most, thin, jolt, shook, melt, tender, old, C, Cn, bore, shut, loop, walls };
+  return { arm, ...(g.bone ? { bone: g.bone } : {}), ...(coat ? { coat } : {}), ...(lift ? { lift } : {}), ...(lines ? { lines } : {}), ...(shell ? { plate } : {}), round, pin, inner, gates, cells, junctions: nj, threads: nk, needles, begun, firm, solid, fill, gone, one: group.map((_, i) => root(i)), J, Jn, between: Int32Array.from(between, (v) => index[v]), ends: Int32Array.from(ends), M, Mn, wide, deep, since, form, fat, most, thin, jolt, shook, melt, tender, old, C, Cn, bore, shut, loop, walls };
 }

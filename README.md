@@ -1,6 +1,6 @@
 # COEXISTENCE
 
-A website for Mot Lopez's COEXISTENCE: bodies of bone, tissue and gel that are formed by real
+A website for Montserrat Lopez's COEXISTENCE: bodies of bone, tissue and gel that are formed by real
 places and live by what those places are doing now.
 
 - **Exhibition** (`/exhibition`): two bodies in one dark room, through three months of days. They grow side by

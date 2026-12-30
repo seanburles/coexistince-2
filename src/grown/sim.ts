@@ -99,6 +99,17 @@ const STEPS = 48;
 const DRAWN = { point: 1.5, end: 0.12, long: 0.5 };
 /** the finest a strand is, how far off it the skin stands, and the narrowest tube of skin there can be */
 const FINE = 0.0012, SKIN = 0.0042, HUG = 0.0088;
+/** how broad a strand stands at one of its nodes on a day on which its skin ends at the node `at` */
+const broadOf = (s: Pick<Strand, 'path' | 'laid'>, k: number, t: number, at: number) => FINE + (s.path[k * 4 + 3] - FINE) * smooth(-0.3, 2.8, t - s.laid[k]) * smooth(-2, 17, at - k);
+/** how far off a strand its skin stands on a day, between two of its nodes */
+export const stands = (s: Pick<Strand, 'path' | 'laid'>, k: number, f: number, t: number, at: number) => Math.max(HUG, mix(broadOf(s, k, t, at), (k + 1) * 4 < s.path.length ? broadOf(s, k + 1, t, at) : FINE, f) + SKIN);
+/** How far from a strand its skin stands on a day, at the least: `p` is where it ended then, and `at` the node at which its skin did. It gives how far a place is to be moved away from it for that, and which way (x, y, z, in `to`); nothing where it stands far enough */
+export function clear(s: Strand, t: number, p: ArrayLike<number>, at: number, x: number, y: number, z: number, to: number[]): number {
+  const P = s.path, n = P.length / 4; let near = 9, g = 4, w = 0, end = false, dx = 0, dy = 0, dz = 0; for (let k = 4; k < n && (k < 8 || s.laid[k] <= t); k++) {
+    const a = k * 4, last = k + 1 >= n || (k > 6 && s.laid[k + 1] > t), ux = (last ? p[0] : P[a + 4]) - P[a], uy = (last ? p[1] : P[a + 5]) - P[a + 1], uz = (last ? p[2] : P[a + 6]) - P[a + 2], rx = x - P[a], ry = y - P[a + 1], rz = z - P[a + 2], m = (rx * ux + ry * uy + rz * uz) / (ux * ux + uy * uy + uz * uz + 1e-12), f = m < 0 ? 0 : m > 1 ? 1 : m, ex = rx - ux * f, ey = ry - uy * f, ez = rz - uz * f, e = ex * ex + ey * ey + ez * ez;
+    if (e < near) { near = e; g = k; w = f; end = last; dx = ex; dy = ey; dz = ez; } }
+  near = Math.sqrt(near); if (near < 1e-5) return 0; const much = Math.max(HUG, mix(broadOf(s, g, t, at), end ? FINE : broadOf(s, g + 1, t, at), w) + SKIN) - near; if (much <= 0) return 0; to[0] = dx / near; to[1] = dy / near; to[2] = dz / near; return much;
+}
 /** how far off what lives in it the wall stands */
 const OFF = 0.045;
 /** how fast a point goes at an age (in days), and how much of its way it still has before it: by its own vigour, whatever the days will bring */
@@ -197,7 +208,7 @@ export function grow(days: Day[], habit: Habit, keepEvery = 0, heard?: (day: num
   };
   const way = [0, 0, 0, 0], stick = new Float32Array(plan ? MOST : 0), laid3 = new Float32Array(plan ? MOST * 3 : 0), near = new Float32Array(MOST).fill(9), busy = new Float32Array(MOST), ripe = new Float32Array(MOST), hold = new Float32Array(MOST), nigh = new Uint8Array(MOST), by = new Int16Array(MOST * 2).fill(-1), node = new Int16Array(MOST * 2);
   /** how broad a strand stands at one of its nodes by now: always fine where the skin ends, and thickening behind that for two days or three */
-  const broad = (s: Strand, k: number, t: number) => FINE + (s.path[k * 4 + 3] - FINE) * smooth(-0.3, 2.8, t - s.laid[k]) * smooth(-2, 17, s.at - k);
+  const broad = (s: Strand, k: number, t: number) => broadOf(s, k, t, s.at);
   /** whether a node stands in the free part of its point, clear of the body and of the way it broadens into it */
   const free = (s: Strand, k: number) => smooth(0.8, 2.0, (k - 7) * 0.014 / s.flare);
   const moments: Moment[] = [], quakes: { day: number; magnitude: number }[] = [];

@@ -4,7 +4,8 @@
 // in each of those moments. Two cells that had not yet parted are still one: the wall between them is not there yet, and
 // the threads round them run on without it. What has set stands where it stands from then on.
 
-import { clamp, mix, smooth, type Grown } from './sim.ts';
+import { clamp, clear, mix, smooth, type Grown } from './sim.ts';
+import { armsOf } from './arms.ts';
 import { innerOn } from './inner.ts';
 import { FULL, girth, type Net, type Pose } from './net.ts';
 
@@ -27,18 +28,21 @@ export function lifeOf(g: Grown, net: Net): Life {
   const next = new Int32Array(nj * 3), by = new Int32Array(nj * 3), used = new Uint8Array(nj), three = new Int32Array(nj * 3), had = new Uint8Array(nj);
   for (let e = 0; e < nk; e++) { const p = ends[e * 2], q = ends[e * 2 + 1]; by[p * 3 + used[p]] = e; next[p * 3 + used[p]++] = q; by[q * 3 + used[q]] = e; next[q * 3 + used[q]++] = p; }
   for (let i = 0; i < nc; i++) for (const j of loop[i]) three[j * 3 + had[j]++] = i;
-  const life: Life = { days: new Float32Array(K), J: [], Jn: [], set: [], ends: [], at: [], bow };
+  const arms = armsOf(g, net), life: Life = { days: new Float32Array(K), J: [], Jn: [], set: [], ends: [], at: [], bow };
   g.moments.forEach((m, w) => {
     const t = (life.days[w] = m.day), x = m.x, was = Int32Array.from(net.cells, (v) => { while (v >= m.count) v = parent[v]; return v; });
     // the way out at each cell, as the skin stood then
     const cn = new Float32Array(m.count * 3); m.ring.forEach((R, v) => { const n = R.length, o = v * 3; let a = 0, b = 0, c = 0; for (let k = 0; k < n; k++) { const p = R[k] * 3, q = R[(k + 1) % n] * 3, ux = x[p] - x[o], uy = x[p + 1] - x[o + 1], uz = x[p + 2] - x[o + 2], vx = x[q] - x[o], vy = x[q + 1] - x[o + 1], vz = x[q + 2] - x[o + 2]; a += uy * vz - uz * vy; b += uz * vx - ux * vz; c += ux * vy - uy * vx; } const l = Math.hypot(a, b, c) || 1; cn[o] = a / l; cn[o + 1] = b / l; cn[o + 2] = c / l; });
     const J = new Float32Array(nj * 3), N = new Float32Array(nj * 3), T = new Float32Array(nj * 3);
     for (let j = 0; j < nj; j++) { const o = j * 3; for (let s = 0; s < 3; s++) { const v = was[three[o + s]] * 3; for (let k = 0; k < 3; k++) { J[o + k] += x[v + k] / 3; N[o + k] += cn[v + k]; } } const l = Math.hypot(N[o], N[o + 1], N[o + 2]) || 1; N[o] /= l; N[o + 1] /= l; N[o + 2] /= l; }
+    arms(t, m.ends, J, N);
     // (only a wall that is there can pull)
     const pull = Float32Array.from(since, (s, e) => (0.02 + smooth(0, 0.8, t - s)) * (gone[e] ? mix(1, 0.06, smooth(melt[e], melt[e] + 1, t)) : 1));
     // (and as long as the skin is soft it is stretched smooth: no cell of it stands up from among its neighbours. Only where a point pushes it out is it left as it is)
     const tight = new Float32Array(nj); for (let j = 0; j < nj; j++) { const o = j * 3; let soft = 0; for (let s = 0; s < 3; s++) soft += 1 - smooth(0.2, 0.9, m.set[was[three[o + s]]]); soft /= 3; if (soft > 0) for (const e of m.ends) soft *= smooth(0.03, 0.09, Math.hypot(J[o] - e.q[0], J[o + 1] - e.q[1], J[o + 2] - e.q[2])); tight[j] = mix(0.86, 0.10, soft); }
     for (let pass = 0; pass < 12; pass++) { T.set(J); for (let j = 0; j < nj; j++) { const o = j * 3; let dx = 0, dy = 0, dz = 0, f = 0; for (let s = 0; s < 3; s++) { const q = next[o + s] * 3, p = pull[by[o + s]]; dx += (T[q] - T[o]) * p; dy += (T[q + 1] - T[o + 1]) * p; dz += (T[q + 2] - T[o + 2]) * p; f += p; } dx *= 0.45 / f; dy *= 0.45 / f; dz *= 0.45 / f; const u = (dx * N[o] + dy * N[o + 1] + dz * N[o + 2]) * tight[j]; J[o] = T[o] + dx - u * N[o]; J[o + 1] = T[o + 1] + dy - u * N[o + 1]; J[o + 2] = T[o + 2] + dz - u * N[o + 2]; } }
+    // (and round the end of an arm, where all that will line it is still close together, its walls keep off its strand as its cells do)
+    { const to = [0, 0, 0]; for (let j = 0; j < nj; j++) { const i = net.arm[j]; if (i < 0 || i >= m.ends.length) continue; const { p, at } = m.ends[i], o = j * 3, h = clear(g.strands[i], t, p, at, J[o], J[o + 1], J[o + 2], to); for (let k = 0; k < 3; k++) J[o + k] += to[k] * h; } }
     life.J.push(J); life.Jn.push(N); life.set.push(Float32Array.from(was, (v) => m.set[v]));
     life.ends.push(Float32Array.from(m.ends.flatMap((e) => [...e.p, ...e.q]))); life.at.push(Float32Array.from(m.ends, (e) => e.at));
   });
@@ -77,8 +81,10 @@ export function poser(g: Grown, net: Net, life: Life): (t: number) => Stand {
     // (on a body whose days lie in its wall that number says which of their lines runs there: see walls.ts)
     const Q = g.mass.path; if (net.lines) for (let j = 0; j < nj; j++) p.warm![j] = 2 + net.lines[j]; else for (let j = 0; j < nj; j++) { let d = 9; for (let k = 0; k < Q.length && g.mass.laid[k / 4] <= t; k += 8) { const x = J[j * 3] - Q[k], y = J[j * 3 + 1] - Q[k + 1], z = J[j * 3 + 2] - Q[k + 2], e = Math.sqrt(x * x + y * y + z * z) - Q[k + 3]; if (e < d) d = e; } p.warm![j] = Math.exp(-Math.max(0, d) / 0.075); }
     p.needles.clear(); g.strands.forEach((s, i) => {
-      if (tips[i] < 0 || t <= s.born + 0.05) return; const E = life.ends[w], F = life.ends[w + 1], P = s.path, v = (k: number) => (i * 6 < E.length ? mix(E[i * 6 + k], F[i * 6 + k], u) : F[i * 6 + k]), at = mix(life.at[w][i] ?? 7, life.at[w + 1][i] ?? 7, u), way = [v(3), v(4), v(5)];
-      const px = v(0), py = v(1), pz = v(2), all = Math.hypot(px - way[0], py - way[1], pz - way[2]); for (let k = Math.ceil(at) * 4; k < P.length && s.laid[k / 4] <= t; k += 4) if (Math.hypot(P[k] - px, P[k + 1] - py, P[k + 2] - pz) < all) way.push(P[k], P[k + 1], P[k + 2]); way.push(px, py, pz); p.needles.set(tips[i], way);
+      if (tips[i] < 0 || t <= s.born + 0.05) return; const E = life.ends[w], F = life.ends[w + 1], P = s.path, v = (k: number) => (i * 6 < E.length ? mix(E[i * 6 + k], F[i * 6 + k], u) : F[i * 6 + k]), at = mix(life.at[w][i] ?? 7, life.at[w + 1][i] ?? 7, u), way: number[] = [], up = [0, 0, 0];
+      // (from a little before its last cell on: so it is known which way it goes there. And where what stands up from the wall takes that cell along, it goes along too)
+      if (net.lift) { const js = net.loop[tips[i]]; for (const j of js) { if (net.lift.ofJ[j] < 0) continue; const k = smooth(RISES[0], RISES[1], t - net.lift.ofJ[j]) / js.length; for (let c = 0; c < 3; c++) up[c] += net.lift.J[j * 3 + c] * k; } }
+      for (let k = Math.max(0, Math.floor(at) - 3) * 4; k < P.length && s.laid[k / 4] <= t; k += 4) way.push(P[k] + up[0], P[k + 1] + up[1], P[k + 2] + up[2]); way.push(v(0) + up[0], v(1) + up[1], v(2) + up[2]); p.needles.set(tips[i], way);
     });
     return p;
   };
