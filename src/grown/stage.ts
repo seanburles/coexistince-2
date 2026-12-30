@@ -1,6 +1,6 @@
 // What moves the stage of one body (src/components/Body.astro): its days, its lights, and the body itself (studio.ts).
 
-import { coloursMade, daysMade, fromMade, type Made } from './made';
+import { coloursMade, daysMade, fromMade, outsOf, type Made } from './made';
 import type { Light } from './room';
 import { Studio, type Hears, type Options } from './studio';
 import { mix } from './sim';
@@ -31,7 +31,7 @@ export class Stage {
   /** This body is to stand here: read from where it is kept, or grown in view (by itself, if it is another one altogether: `fresh`). Whether it came to be seen: another may have been asked for meanwhile */
   open(made: Made, url?: string, day = 31, fresh = false): Promise<boolean> { this.made = made; this.shown = -1; this.days(made); return this.studio.open(fromMade(made, url && new URL(url, location.href).href), coloursMade(made), day, fresh); }
   /** the same body in other colours, or with more or less that comes out of it */
-  colour(made: Made) { this.made = made; const c = coloursMade(made); this.studio.colour(c); this.studio.outs(made.tint); }
+  colour(made: Made) { this.made = made; const c = coloursMade(made); this.studio.colour(c); this.studio.outs(outsOf(made.kind, made.tint)); }
   light(to: Light) { this.studio.by(to); for (const b of this.root.querySelectorAll<HTMLElement>('[data-light]')) b.setAttribute('aria-pressed', String(b.dataset.light === to)); }
   /** which of its days a time is in */
   of(t: number) { return Math.min((this.made?.days.length ?? this.many) - 1, Math.floor(Math.max(0, t - 1e-6))); }
@@ -74,6 +74,6 @@ export class Stage {
     const over = Math.max(66, clear - high - 14), pole = over + on2 * (high + 3); this.figure.style.transform = `translate(${up[0].toFixed(1)}px, ${pole.toFixed(1)}px)`; this.figure.style.setProperty('--pole', `${Math.max(0, up[1] - pole).toFixed(1)}px`); says.style.transform = `translate(${(-slide).toFixed(1)}px, ${(over - pole).toFixed(1)}px)`;
     // (and at the last few places where a day did something it says what, unless that is just what stands there already)
     if (!this.cover || this.turns++ % 4 === 0) this.cover = studio.cover(box.width, box.height, ox, oy);
-    layTags(this.tags, lately(made!, d.signs, t, this.tags.length, true), t, this.told, (s) => put(...(there(s.at, s.rides, t) as [number, number, number])) as [number, number], mid, { l: 0, t: 70, r: box.width, b: foot[1] - 14 }, [[from - 10, over, from + wide, over + high]], [this.cover ?? body]);
+    layTags(this.tags, lately(made!, d.signs, t, this.tags.length, true), t, this.told, (s) => (s.at ? put(...(there(s.at, s.rides, t) as [number, number, number])) : [0, 0]) as [number, number], mid, { l: 0, t: 70, r: box.width, b: foot[1] - 14 }, [[from - 10, over, from + wide, over + high]], [this.cover ?? body]);
   }
 }

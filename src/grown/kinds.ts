@@ -24,14 +24,20 @@ import type { By } from './plans.ts';
 
 /** What each is called, what the water does that it is made by, and how it is to be read: one plain sentence, for whoever sees it the first time. And what stands out of it: one of those, and what gives them */
 export const CALLED: Record<Laid, { name: string; water: string; looks: string; limb: [one: string, by: string] }> = {
-  rooms: { name: 'Rooms and necks', water: 'The water rises and falls', looks: 'It swells into a room each time the water rose, and draws in to a neck each time it fell.', limb: ['arm', 'how often the water rose'] },
-  mantle: { name: 'A folded mantle', water: 'The water is warmer than the air', looks: 'A thin mantle folds along both its sides: the warmer the water was than the air, the wider it reaches.', limb: ['streamer', 'the warmth of its water'] },
-  waist: { name: 'A waist', water: 'The river stands high', looks: 'Its waist is the surface of the river: below that its arms are long, and above it they are short.', limb: ['arm', 'how long it was under water'] },
-  basket: { name: 'An open basket', water: 'The water falls as rain', looks: 'It is a basket of long pores: the more rain fell, the broader it is and the wider they stand. Every day of heavy rain put a spine in its crown, for as long as there was room.', limb: ['spine', 'its days of heavy rain'] },
-  shield: { name: 'A shield with spines', water: 'The water dries away', looks: 'It dried to a broad shield, with a spine for every pool that was left.', limb: ['spine', 'its pools, or the rain that dried again'] },
-  slit: { name: 'A closed shell', water: 'The water is frozen', looks: 'It is a closed shell, open along its back only as far as something could thaw.', limb: ['spine', 'its windiest days'] },
-  ledges: { name: 'A shell with ledges', water: 'The shore moves', looks: 'It has a ledge at every shore that the water came to.', limb: ['spine', 'its maker alone'] },
+  rooms: { name: 'A row of rooms', water: 'The water rises and falls', looks: 'It buds: each time the water has risen it blows up one more round room, the larger the higher that rose.', limb: ['arm', 'how often the water rose'] },
+  mantle: { name: 'A folded mantle', water: 'The water is warmer than the air', looks: 'It spreads like a leaf: a slim body with a thin sheet in folds along both its sides. The warmer the water was than the air, the wider the sheet and the more folds there are in it.', limb: ['streamer', 'the warmth of its water'] },
+  waist: { name: 'A stem on long arms', water: 'The river stands high', looks: 'It reaches first and stands up after: a slim stem on long arms. Its waist is where the surface of the river was, and one pair of arms after another grows for as long as it is below that.', limb: ['arm', 'how long it was under water'] },
+  basket: { name: 'An open basket', water: 'The water falls as rain', looks: 'It stands open, as a basket of long pores: the more rain fell, the broader it is and the wider they stand. Every day of heavy rain put a spine in its crown, for as long as there was room.', limb: ['spine', 'its days of heavy rain'] },
+  shield: { name: 'A round shield', water: 'The water dries away', looks: 'It widens all round at once, in plates, as ground does that dries. Where pools were left it stands open in basins, and a spine stands up for them.', limb: ['spine', 'its pools, or the rain that dried again'] },
+  slit: { name: 'A closed pod', water: 'The water is frozen', looks: 'It is curled up: a pod of bands that lie over one another, and the colder it was the closer they follow. It is open along its back only as far as something could thaw.', limb: ['spine', 'its windiest days'] },
+  ledges: { name: 'A shell in a crust', water: 'The shore moves', looks: 'It winds up as a snail’s shell does, in a crust of flat plates that lie over one another. The further the shore moved on a day, the further the plates of that day stand off, as salt does that flakes.', limb: ['thorn', 'the days on which its shore moved far'] },
 };
+
+/** What of some of them goes through the wall into the water, where all others have threads: brine from under the ice, cells, salt, or what an acid pool gives off (drift.ts) */
+export type Sort = 'brine' | 'cells' | 'salt' | 'gas';
+const SENDS: Partial<Record<Laid, Sort>> = { waist: 'cells', basket: 'cells', slit: 'brine', ledges: 'salt', shield: 'gas' };
+/** (one that two others have made does as the one whose wall it has, if anything goes through that) */
+export const sendsOf = (kind?: Laid, wall?: Laid): Sort | null => (kind && ((wall && SENDS[wall]) || SENDS[kind])) || null;
 
 /** a month as a whole, in the measures it was read in */
 export interface Month {

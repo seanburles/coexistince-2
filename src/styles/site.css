@@ -46,9 +46,10 @@ p { margin: 0; text-wrap: pretty; }
 .bar { position: absolute; inset: 0 0 auto 0; height: var(--bar); z-index: 20; display: flex; align-items: center; justify-content: space-between; padding-inline: var(--side); }
 .bar .brand { font: 650 expanded 0.95rem/1 var(--type); letter-spacing: 0.01em; }
 .bar nav { position: absolute; left: 50%; translate: -50% 0; display: flex; gap: clamp(2rem, 3.4vw, 4rem); }
-.bar nav a { font-size: 0.95rem; padding: 0.5rem 0; color: var(--soft); border-bottom: 1px solid transparent; transition: color 0.2s; }
+.bar nav a { position: relative; font-size: 0.95rem; padding: 0.5rem 0; color: var(--soft); border-bottom: 1px solid transparent; transition: color 0.2s; }
 .bar nav a:hover { color: var(--paper); }
-.bar nav a[aria-current='page'] { color: var(--paper); border-color: var(--paper); }
+.bar nav a[aria-current='page'] { color: var(--paper); }
+.bar nav i { position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--paper); }
 .bar .now { text-align: right; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30vw; transition: opacity 0.4s; }
 .bar .now b { font-weight: 600; color: var(--paper); }
 
@@ -104,6 +105,16 @@ footer.foot p { max-width: 46em; }
   .bar nav { gap: 1rem; }
   .bar nav a { font-size: 0.86rem; }
 }
+/* From one page to the next (Turning.astro): the bar stays where it is, and the line under its names goes over to the new one. Under it the one page fades into
+   the dark, and the other comes out of that. The picture of a body that somebody has clicked on stays, and lies down where the body itself will be */
+html.leaves :is(main, .foot, .meeting) { opacity: 0; transition: opacity 0.22s ease-in; }
+html.comes :is(main, .foot) { animation: comes 0.6s ease-out backwards; }
+html.comes.lands main { animation: none; }
+html.lands main > :not(#stage), html.lands #stage > :not(img) { animation: comes 0.8s 0.15s ease-out backwards; }
+html.lands #stage { overflow: visible; z-index: 1; }
+@keyframes comes { from { opacity: 0; } }
+img.goes { position: fixed; z-index: 15; margin: 0; max-width: none; pointer-events: none; mix-blend-mode: screen; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

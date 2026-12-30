@@ -6,11 +6,14 @@
 
 import type { Laid } from './laid.ts';
 import type { Day } from './sim.ts';
+import type { Trunk } from './trunk.ts';
 
 /** What a body that lies on its side is like, by its place and its month (see kinds.ts): each from nothing to one */
 export interface Build {
   kind: Laid;
+  /** whose wall it has, if that is not the one of its kind: a body that two others made together grows as the one of them does, and has the wall of the other */ wall?: Laid;
   /** how large it is, against the others of its kind */ size: number;
+  /** and how much of their size it can come to, if it has only a part of their days: one, where this is left out */ part?: number;
   /** how slender its arms are */ slender: number;
   /** what chance has in it apart from its cells: where its wall is thick and where it is thin, and how it lies in there. A whole number, and one to each body */ lot?: number;
   /** how long its pores are the way it grows */ rows: number;
@@ -24,13 +27,13 @@ export interface Mouth { at: number[]; way: number[]; wide: number; day: number;
 /** an arm that is to begin: which way, how long, where it sets out from; how thick it is, the way out and the way along the body where it begins, and from which to which angle between the two it turns */
 export interface Start { u: number[]; long: number; from: number[]; arm: { thick: number; out: number[]; along: number[]; from: number; to: number; /** how much faster than others it grows */ pace?: number } }
 /** what a plan knows of the hour */
-export interface Now { t: number; dt: number; flow: number; wind: number; cold: number; wet: number; moist: number; wx: number; wz: number; /** the place's own reading (see laid.ts) */ own: number; /** how far it is drawn toward the other one by its side, or kept off it: to the right, and up its back */ px: number; pz: number; day: Day }
+export interface Now { t: number; dt: number; flow: number; wind: number; cold: number; wet: number; moist: number; wx: number; wz: number; /** the place's own reading (see laid.ts) */ own: number; /** how far it is drawn toward the other one by its side, or kept off it: to the right, and up its back */ px: number; pz: number; /** how much it has had of the other one, up to one, or has given it, down to less one (course.ts) */ fed: number; day: Day }
 
 export interface Plan {
   /** the living end, how broad it is, and the way it goes */ front: number[]; wide: number; axis: number[];
-  /** its slices (see trunk.ts); and balls that lie within it, each x, y, z, how large, and the day it was laid */ trunk: number[]; balls: number[][];
+  /** its slices (see trunk.ts); and balls that lie within it, each x, y, z, how large, and the day it was laid */ trunk: Trunk; balls: number[][];
   mouths: Mouth[];
-  /** how large the ball is that it begins as, against that of an older body; how large a cell can be on an arm for the room it has there */ begins: number; close: number;
+  /** how large the ball is that it begins as, against that of an older body; how large a cell can be on an arm for the room it has there */ begins: number; close: number; /** how much sooner than an older one it sets; and how much more alike its pores are */ sets: number; even: number;
   /** a step of time: and the arms that begin in it */ step(n: Now): Start[];
   /** which way the pores are drawn out at a place, and how many times longer than wide they may grow */ grain(x: number, y: number, z: number, to: number[]): number;
   /** how fast a place on its wall is held to what was laid there, from nothing to one, and which way that lies */ sticks(x: number, y: number, z: number, to: number[]): number;

@@ -27,7 +27,7 @@ const shown = (e: Entry): { r: string; at?: string } => {
       <header>
         <p class="meta">Specimens</p>
         <h1>Grown from real days</h1>
-        <p class="lede">Each body is a month lying on its side, at one place on Earth. Its tail is the first day and its front the last. What the water did there drew its outline, and the row under each shows that, day by day.</p>
+        <p class="lede">Each body is a month lying on its side, at one place on Earth. Its tail is the first day and its front the last. What the water did there decided how it grew, and the row under each shows that, day by day.</p>
       </header>
       {born.map((e) => <Lying id={e.id} name={e.data.name} made={e.data} wide={e.data.wide} span={e.data.span} level={2} />)}
     </section>
@@ -79,6 +79,8 @@ const shown = (e: Entry): { r: string; at?: string } => {
   .born header { grid-column: 1 / -1; }
   .born h1 { font-size: clamp(2rem, 4vw, 5rem); }
   .born :global(h2) { font-size: clamp(1.3rem, 1.75vw, 2.2rem); }
+  /* (the last, if it has a row to itself, stands in the middle of that) */
+  .born > :global(.lying:last-child:nth-child(even)) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 2vw); }
   .earlier { padding-top: clamp(4rem, 8vw, 8rem); }
   .earlier > header h2 { font-size: clamp(1.5rem, 2.15vw, 2.7rem); }
   .gallery { margin-top: clamp(3rem, 5vw, 5rem); display: grid; grid-template-columns: repeat(3, 1fr); gap: 5rem 3.3vw; }
@@ -125,6 +127,7 @@ const shown = (e: Entry): { r: string; at?: string } => {
   @media (max-width: 720px) {
     .gallery { grid-template-columns: 1fr; gap: 3.4rem; }
     .born { grid-template-columns: minmax(0, 1fr); gap: 3rem; }
+    .born > :global(.lying:last-child:nth-child(even)) { width: 100%; }
     .meeting { left: 0.8rem; right: 0.8rem; translate: none; max-width: none; gap: 0.5rem; }
     @keyframes rise { from { opacity: 0; translate: 0 14px; } }
     .meeting ol { flex: 1; gap: 0.45rem; }

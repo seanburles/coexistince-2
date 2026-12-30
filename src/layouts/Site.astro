@@ -2,6 +2,7 @@
 // The frame every public page stands in: the bar, the page, and the credits under it.
 import '@fontsource-variable/mona-sans/wdth.css';
 import '../styles/site.css';
+import Turning from '../components/Turning.astro';
 
 interface Props {
   title?: string;
@@ -20,7 +21,7 @@ const here = Astro.url.pathname;
 const site = Astro.site ?? new URL(Astro.url.origin);
 const name = title ? `${title} · COEXISTENCE` : 'COEXISTENCE · Mot Lopez';
 const address = new URL(here, site).href;
-const card = image ?? { src: '/og.jpg', width: 1200, height: 630, alt: 'Two organisms of COEXISTENCE side by side in the dark, each a pale lattice with living tissue inside it that comes out through its pores: one orange, with a folded mantle, and one green, with long arms.' };
+const card = image ?? { src: '/og.jpg', width: 1200, height: 630, alt: 'Two organisms of COEXISTENCE that touch in the dark, each a pale lattice with living tissue inside it: one orange, spread in folded sheets, and one green, with many long arms.' };
 const links = [['/exhibition', 'Exhibition'], ['/specimens', 'Specimens'], ['/about', 'About']];
 ---
 
@@ -50,13 +51,15 @@ const links = [['/exhibition', 'Exhibition'], ['/specimens', 'Specimens'], ['/ab
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={new URL(card.src, site).href} />
     <meta name="twitter:image:alt" content={card.alt} />
+    <Turning />
   </head>
   <body>
     <header class="bar">
       <a class="brand" href="/" aria-label="COEXISTENCE, home">COEXISTENCE</a>
       <nav aria-label="Main">
-        {links.map(([href, name]) => <a href={href} aria-current={here.startsWith(href) ? 'page' : undefined}>{name}</a>)}
+        {links.map(([href, name]) => <a href={href} aria-current={here.startsWith(href) ? 'page' : undefined} data-astro-prefetch>{name}{here.startsWith(href) && <i aria-hidden="true"></i>}</a>)}
       </nav>
+      <script is:inline>window.__turning?.line(document.querySelector('.bar nav i'));</script>
       <p class="meta quiet now" id="now" aria-live="off"></p>
     </header>
     <slot />

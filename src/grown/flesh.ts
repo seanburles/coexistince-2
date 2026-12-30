@@ -10,7 +10,6 @@ import type { Stand } from './life.ts';
 import type { Net, Pose } from './net.ts';
 import type { Hole } from './out.ts';
 import { normals, rounded } from './shape.ts';
-import { SLICE, spot } from './trunk.ts';
 
 type Standing = Pick<Pose, 'J' | 'Jn'> & { day: number }; type Turned = { pos: Float32Array; nor: Float32Array; kind: Float32Array };
 export interface Tissue { corners: number; index: Uint32Array; /** puts it where it stood at a time */ place(p: Standing, to: Turned): void; /** the same a little at a time: in so many steps, one after the other and nothing else between them */ steps: number; step(k: number, p: Standing, to: Turned): void }

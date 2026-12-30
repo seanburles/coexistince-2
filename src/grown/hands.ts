@@ -4,7 +4,7 @@
 // less one at the one end and one at the other. It moves one part of how the body grows (sim.ts) and deals no new chances, so the
 // body stays the one it was.
 
-import { CALLED } from './kinds.ts';
+import { CALLED, sendsOf, type Sort } from './kinds.ts';
 import type { Laid } from './laid.ts';
 import type { Tint } from './palette.ts';
 import { clamp, mix, type Habit } from './sim.ts';
@@ -43,11 +43,15 @@ export const TINTS: { key: keyof Tint; name: string; less: string; more: string;
 ];
 
 /** And of what comes out of it: that is seen at once too. There is less of it, or more, one after another; and what there is stands out further */
-export interface Outs { sacs?: number; threads?: number }
-export const OUTS: { key: keyof Outs; name: string; less: string; more: string; by: string }[] = [
+export interface Outs { sacs?: number; threads?: number; /** and of what goes from it into the water, if it is one of that sort (drift.ts) */ sends?: number }
+const OUTS: { key: 'sacs' | 'threads'; name: string; less: string; more: string; by: string }[] = [
   { key: 'sacs', name: 'Its sacs', less: 'None', more: 'Many, and full', by: 'the rain and the warmth of its month' },
   { key: 'threads', name: 'Its tendrils', less: 'None', more: 'Many, and long', by: 'the water that ran by it' },
 ];
+
+/** One that shares something with the water has that where others have their tendrils */
+const SENT: Record<Sort, string> = { brine: 'the iron in the water under its ice', cells: 'the water that carries life away', salt: 'the water that draws back and leaves it', gas: 'the pools that it dried from' };
+export const outsFor = (kind?: Laid): typeof OUTS => { const s = sendsOf(kind); return OUTS.map((o) => (s && o.key === 'threads' ? { key: o.key, name: 'Its wisps', less: 'None', more: 'Many', by: SENT[s] } : o)); };
 
 const times = (v: number, h: number | undefined, much: number) => v * 2 ** ((h ?? 0) * much);
 /** a habit as these hands have moved it */

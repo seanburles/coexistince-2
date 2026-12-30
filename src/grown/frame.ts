@@ -1,5 +1,7 @@
 // Where to look at a body from, for all of it to be in the picture.
 
+import type { Laid } from './laid.ts';
+
 type V = [number, number, number];
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: V): V => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2] / l]; };
 
@@ -23,13 +25,21 @@ export interface Stance { turn: number; rise: number; lean: number }
 export const FIRST = { turn: 290, rise: -8, lean: 0, fov: 19, fill: 0.86 };
 /** A month that lies on its side is seen lying: its tail to the left and its front to the right, a little from above. So each of its days is over the same day of the chart below it */
 export const LYING: Stance = { turn: -22, rise: 4, lean: 90 };
-/** and how it is held where two of them meet, or on its own in a high window: its front up, seen from its back */
+/** Two kinds do not lie along a line. A shell that winds is seen from its side, and a round shield from over its plates: their days go round, or outward, and a line from the chart shows where each of them is */
+const WOUND: Partial<Record<Laid, Stance>> = { ledges: { turn: 78, rise: 6, lean: 0 }, shield: { turn: 25, rise: -48, lean: 0 } };
+export const straight = (kind?: Laid): boolean => !kind || !WOUND[kind];
+export const lyingOf = (kind?: Laid): Stance => (kind && WOUND[kind]) || LYING;
+/** and how it is held on its own in a high window: its front up, seen from its back */
 export const UPRIGHT: Stance = { turn: 0, rise: 18, lean: 0 };
+/** How each kind is held where two of them meet: so that what is its own can be seen, and its front, or its mouth, or where it stands open, is toward the other one. These are for the one on the left; the one on the right is held the other way round */
+const HELD: Record<Laid, Stance> = { rooms: { turn: 20, rise: 8, lean: 0 }, mantle: { turn: -10, rise: 10, lean: 35 }, waist: { turn: 20, rise: 10, lean: 0 }, basket: { turn: 20, rise: 14, lean: 0 }, shield: { turn: 25, rise: -48, lean: 0 }, slit: { turn: -36, rise: 12, lean: 8 }, ledges: { turn: 78, rise: 6, lean: 0 } };
+export const heldOf = (kind: Laid, left: boolean): Stance => { const h = HELD[kind]; return left ? h : { turn: -h.turn, rise: h.rise, lean: -h.lean }; };
 /** the line that whoever drags it turns it about: the one of the body's three that stands upright in the picture */
 export const axisOf = (lean: number): V => { const c = lean * Math.PI / 180; return [-Math.sin(c), Math.cos(c), 0]; };
-/** How one that lies on its side lies in its picture, which is a square: how wide it is to its height there, and where its first day is and where its last, from the left edge to the right. (`trunk` has six numbers to a place along it, and begins each with where that is) */
-export function lying(outline: ArrayLike<number>, centre: V, trunk: ArrayLike<number>): { wide: number; span: [number, number] } {
-  const { side } = sideOf(LYING.turn, LYING.rise, LYING.lean), up = axisOf(LYING.lean), right = unit(cross(up, side)), { at, far, wide } = framed(outline, centre, side, up, FIRST.fov, FIRST.fill), t = Math.tan(FIRST.fov * Math.PI / 360);
+/** How one that lies on its side lies in its picture, which is a square: how wide it is to its height there, and where its first day is and where its last, from the left edge to the right. (`trunk` has six numbers to a place along it, and begins each with where that is.) One whose days go round, or outward, has its chart under all of it */
+export function lying(outline: ArrayLike<number>, centre: V, trunk: ArrayLike<number>, kind?: Laid): { wide: number; span: [number, number] } {
+  const { turn, rise, lean } = lyingOf(kind), { side } = sideOf(turn, rise, lean), up = axisOf(lean), right = unit(cross(up, side)), { at, far, wide } = framed(outline, centre, side, up, FIRST.fov, FIRST.fill), t = Math.tan(FIRST.fov * Math.PI / 360);
   const across = (o: number) => { const v: V = [trunk[o] - at[0], trunk[o + 1] - at[1], trunk[o + 2] - at[2]]; return Number((0.5 + dot(v, right) / (far - dot(v, side)) / t / 2).toFixed(4)); };
+  if (!straight(kind)) { const half = FIRST.fill * Math.min(1, wide) / 2; return { wide: Number(wide.toFixed(3)), span: [Number((0.5 - half).toFixed(4)), Number((0.5 + half).toFixed(4))] }; }
   return { wide: Number(wide.toFixed(3)), span: [across(0), across(trunk.length - 6)] };
 }

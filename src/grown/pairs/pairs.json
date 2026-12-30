@@ -2,12 +2,12 @@
   "about": "One row to a day at each place. Weather, waves and rivers: Open-Meteo, modelled. The river by Grand Prismatic: USGS gauge 06036905, measured. own: what the water did where that is measured (src/grown/own.json). Earthquakes: USGS catalogue, within 300 km. Written by scripts/pairs.ts.",
   "each": 3,
   "pairs": [
-    {"a": "grand-prismatic", "b": "manaus", "bodies": [{"file": "grand-prismatic.with.manaus", "from": "1xo2k2"},{"file": "manaus.with.grand-prismatic", "from": "axbsuh"}]},
-    {"a": "manaus", "b": "blood-falls", "bodies": [{"file": "manaus.with.blood-falls", "from": "evnb1v"},{"file": "blood-falls.with.manaus", "from": "9ns9k9"}]},
-    {"a": "blood-falls", "b": "axial", "bodies": [{"file": "blood-falls.with.axial", "from": "6hakvo"},{"file": "axial.with.blood-falls", "from": "yvckf8"}]},
-    {"a": "axial", "b": "dallol", "bodies": [{"file": "axial.with.dallol", "from": "162ydjo"},{"file": "dallol.with.axial", "from": "1156fu6"}]},
-    {"a": "dallol", "b": "great-salt-lake", "bodies": [{"file": "dallol.with.great-salt-lake", "from": "1l6nkgk"},{"file": "great-salt-lake.with.dallol", "from": "1dmaap2"}]},
-    {"a": "great-salt-lake", "b": "grand-prismatic", "bodies": [{"file": "great-salt-lake.with.grand-prismatic", "from": "bsrcwz"},{"file": "grand-prismatic.with.great-salt-lake", "from": "utzrwm"}]}
+    {"a": "grand-prismatic", "b": "manaus", "bodies": [{"file": "grand-prismatic.with.manaus", "from": "1dvjxhm"},{"file": "manaus.with.grand-prismatic", "from": "125cq8f"}], "child": {"file": "grand-prismatic.and.manaus", "from": "1mdebek"}},
+    {"a": "manaus", "b": "blood-falls", "bodies": [{"file": "manaus.with.blood-falls", "from": "25cgiz"},{"file": "blood-falls.with.manaus", "from": "1v9lrr8"}]},
+    {"a": "blood-falls", "b": "axial", "bodies": [{"file": "blood-falls.with.axial", "from": "96f8wl"},{"file": "axial.with.blood-falls", "from": "1r7lgck"}]},
+    {"a": "axial", "b": "dallol", "bodies": [{"file": "axial.with.dallol", "from": "1lujd3m"},{"file": "dallol.with.axial", "from": "1xcm6r0"}]},
+    {"a": "dallol", "b": "great-salt-lake", "bodies": [{"file": "dallol.with.great-salt-lake", "from": "zm3xit"},{"file": "great-salt-lake.with.dallol", "from": "4yw3b7"}], "child": {"file": "dallol.and.great-salt-lake", "from": "xqnug6"}},
+    {"a": "great-salt-lake", "b": "grand-prismatic", "bodies": [{"file": "great-salt-lake.with.grand-prismatic", "from": "1u5azfp"},{"file": "grand-prismatic.with.great-salt-lake", "from": "1oime5c"}]}
   ],
   "made": {
     "grand-prismatic": {"name": "Grand Prismatic", "other": 0, "kind": "mantle", "usual": {"10": {"wind": [2.9,6.1,7.4,8.5,9.6,10.8,12,13.3,15.2,18.6,28.4], "air": [-16.7,-3.9,-1.5,0.1,1.8,3.1,4.5,5.7,7.6,9.7,12.5], "wet": [0.2,0.5,0.8,1.2,1.8,2.5,4.4,5.7,8.1,12.9,46.9]}, "11": {"wind": [2.6,6.1,7.4,8.7,10,11.3,12.7,14.5,16.3,19.4,31.7], "air": [-18.7,-9.7,-8.1,-6.1,-5.1,-3.2,-1.7,-0.2,1.9,2.9,7.2], "wet": [0.2,0.4,0.7,1.3,1.8,2.6,3.2,4.1,5.5,8.2,23.5]}, "12": {"wind": [3.7,5.7,6.8,8.5,10.8,12.6,14.9,17.4,19.4,22.4,33.4], "air": [-25.6,-13.5,-11.6,-9.9,-8.5,-7.3,-5.9,-4.7,-3.3,-1.5,3.1], "wet": [0.2,0.3,0.7,1.2,1.9,2.7,3.5,4.7,5.9,10,33.7]}}, "ph": 8.3, "hands": {}, "tint": {}},

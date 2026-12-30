@@ -1,0 +1,36 @@
+---
+// From one page of the site to the next. A browser puts the new page in the place of the old one at once, and between two pages in the dark
+// that is a jolt. So the page that is left fades first, and the one that comes begins in the dark; and what both of them have goes over from
+// where it was: the line under the names in the bar, and the picture of a body that somebody has clicked on. (site.css has how that looks.)
+// Browsers can do such a thing themselves by now, from a picture they take of the page that is left; but some versions of Chrome show a white
+// sheet for that. This is the same in all of them. Whoever has asked for little movement gets the next page as it is.
+---
+<script is:inline>
+  (() => {
+    const root = document.documentElement, KEY = 'coexistence:turn', OUT = 230; if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = (e) => { const { left, top, width, height } = e.getBoundingClientRect(); return [left, top, width, height]; }, seen = ([l, t, w, h]) => w > 0 && t < innerHeight && t + h > 0 && l < innerWidth && l + w > 0, ease = 'cubic-bezier(0.3, 0, 0.1, 1)';
+
+    // --- a page that comes, if it comes from another one of these ---
+    let from = null; try { from = JSON.parse(sessionStorage.getItem(KEY)); sessionStorage.removeItem(KEY); } catch { /* then it only fades in */ }
+    const kind = performance.getEntriesByType('navigation')[0]?.type; if (from && Date.now() - from.at < 20000 && kind !== 'reload') root.classList.add('comes'); else { from = null; if (kind === 'back_forward') root.classList.add('comes'); }
+    addEventListener('load', () => setTimeout(() => root.classList.remove('comes', 'lands'), 1500));
+    /** (called where the thing itself stands in the page, before that is seen for the first time) */
+    window.__turning = {
+      line(e) { if (!e || !from?.line) return; const [l0, , w0] = from.line, [l, , w] = box(e); e.animate([{ transform: `translateX(${l0 - l}px) scaleX(${w0 / w})` }, { transform: 'none' }], { duration: 560, easing: ease }); },
+      picture(e) { if (!from?.picture || new URL(e.src).pathname !== from.picture) return; const [l0, t0, w0, h0] = from.box, [l, t, w, h] = box(e), { e: x, f: y } = new DOMMatrix(getComputedStyle(e).transform); if (!w) return; root.classList.add('lands'); e.decoding = 'sync'; e.animate([{ transform: `translate(${x + l0 + w0 / 2 - l - w / 2}px, ${y + t0 + h0 / 2 - t - h / 2}px) scale(${w0 / w})` }, { transform: `translate(${x}px, ${y}px) scale(1)` }], { duration: 760, easing: ease }); },
+    };
+
+    // --- and a page that is left by one of its links ---
+    addEventListener('click', (e) => {
+      const a = e.target.closest?.('a[href]'); if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || (a.target && a.target !== '_self') || a.hasAttribute('download') || a.origin !== location.origin || (a.pathname === location.pathname && a.search === location.search)) return;
+      e.preventDefault(); const line = document.querySelector('.bar nav i'), image = /^\/specimens\/[^/]+$/.test(a.pathname) ? a.querySelector('img') : null, at = image && box(image), goes = at && seen(at) && image.complete, to = { at: Date.now(), ...(line ? { line: box(line) } : {}), ...(goes ? { picture: new URL(image.currentSrc || image.src).pathname, box: at } : {}) };
+      if (goes) { const copy = image.cloneNode(); copy.className = 'goes'; copy.removeAttribute('loading'); copy.style.cssText = `left:${at[0]}px;top:${at[1]}px;width:${at[2]}px;height:${at[3]}px;object-fit:${getComputedStyle(image).objectFit}`; document.body.append(copy); image.style.visibility = 'hidden'; }
+      try { sessionStorage.setItem(KEY, JSON.stringify(to)); } catch { /* then it only goes */ } root.classList.add('leaves'); setTimeout(() => location.assign(a.href), OUT);
+      // (if nothing comes of it, it is there again)
+      setTimeout(stays, 9000, image);
+    });
+    const stays = (image) => { root.classList.remove('leaves'); for (const c of document.querySelectorAll('img.goes')) c.remove(); if (image?.style) image.style.visibility = ''; for (const i of document.querySelectorAll('main a img[style*="hidden"]')) i.style.visibility = ''; };
+    // (one that is gone back to is as it was left: in the dark)
+    addEventListener('pageshow', (e) => { if (e.persisted) { stays(); root.classList.remove('comes', 'lands'); void root.offsetWidth; root.classList.add('comes'); setTimeout(() => root.classList.remove('comes'), 1500); } });
+  })();
+</script>

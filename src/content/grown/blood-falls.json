@@ -10,9 +10,9 @@
   "tint": {},
   "from": "c540gz",
   "points": 4,
-  "pores": 4656,
-  "wide": 2.149,
-  "span": [0.1064, 0.8601],
+  "pores": 241,
+  "wide": 2.166,
+  "span": [0.1247, 0.8896],
   "days": [
     {"date": "2025-12-01", "air": -6.1, "snow": 0, "rain": 0, "wet": 0, "sun": 34.83, "wind": 5.6, "u": 5.3, "v": -1.9, "ground": -27.85, "sea": null, "waves": null, "tide": null, "took": 2.3, "river": null, "quakes": 0, "magnitude": 0, "own": 10500},
     {"date": "2025-12-02", "air": -8.9, "snow": 0, "rain": 0, "wet": 0, "sun": 34.42, "wind": 2.1, "u": 1.2, "v": -0.7, "ground": -27.85, "sea": null, "waves": null, "tide": null, "took": 2, "river": null, "quakes": 0, "magnitude": 0, "own": 10500},

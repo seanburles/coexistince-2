@@ -5,6 +5,7 @@
 // mass inside it. Reading that back takes a moment. Nothing in it is a picture or a model. All that is seen is still made from it here.
 
 import type { Day, Grown, Moment, Strand } from './sim.ts';
+import { trunkOf } from './trunk.ts';
 
 /** how finely a place is written down: fifty times finer than the finest thread is wide */
 const FINE = 16384;
@@ -52,5 +53,7 @@ export function recall(b: Uint8Array): Grown & { from: string } {
     moments.push({ day: kept[w * 2], count, x: Float32Array.from(now, (v) => v / FINE), set: Float32Array.from(set, (v) => v / 255), ring, ends: ends[w] }); last = now; rings = ring; lastSet = set;
   }
   const ring: number[][] = []; for (let v = 0; v < n; v++) ring.push(take(many[o + v]));
-  return { skin: { x: Float64Array.from(floats(5)), born: floats(6), parent, set: floats(8), tformed: floats(9), want: floats(10), dead: parts[11].slice(), ring, count: n }, strands, mass, days, moments, quakes, from, ...(bone ? { bone } : {}), ...(build ? { build, mouths } : {}), ...(trunk ? { trunk } : {}) };
+  return { skin: { x: Float64Array.from(floats(5)), born: floats(6), parent, set: floats(8), tformed: floats(9), want: floats(10), dead: parts[11].slice(), ring, count: n }, strands, mass, days, moments, quakes, from, ...(bone ? { bone } : {}), ...(build ? { build, mouths } : {}), ...(trunk ? { trunk: trunkOf(build!.kind, trunk) } : {}) };
 }
+/** the same out of its file, wherever that lies */
+export const brought = async (address: string): Promise<ReturnType<typeof recall>> => { const r = await fetch(address); if (!r.ok || !r.body) throw new Error(`${r.status}`); return recall(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())); };

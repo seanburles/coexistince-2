@@ -5,7 +5,16 @@
 // opens while that comes, and closes while it goes. It goes by what has changed. What is always so at its place it is used to, and does not feel.
 // Two that are open are drawn together; two that are closed keep apart; and where one is open and the other closed they come, and
 // stop, and go back. An earthquake at either place makes both of them shrink from one another. No day knows of those after it.
+//
+// And whenever they come together something comes of it, and that goes by their two waters:
+//
+//   Water runs from where it stands high to where it stands low: so the one whose water stands the higher gives, and the other takes. It
+//   swells, and lays its days broader; and the first draws in, and lays them slimmer. Of that something stays.
+//   Where the one water is sour and the other is not, both of them lose their colour where they touch.
+//   And if they stay together for a quarter of their time, two whose waters are alike become one. Two whose waters are far apart make a new one,
+//   that is neither: the weaker water gives it its shape, and the stronger one its wall.
 
+import type { Stance } from './frame.ts';
 import { clamp, mix, smooth, type Beside, type Day } from './sim.ts';
 
 export type Be = 'attract' | 'hesitate' | 'repel';
@@ -43,5 +52,44 @@ export function courseOf(a: Day[], b: Day[]): Tie[] {
 export const pullAt = (course: Tie[], t: number): number => { const i = clamp(Math.floor(t), 0, course.length - 1); return mix(i ? course[i - 1].pull : 0, course[i].pull, smooth(0, 0.7, t - i)); };
 export const tieAt = (course: Tie[], t: number): Tie => course[clamp(Math.floor(t), 0, course.length - 1)];
 
-/** What stands beside each of them while it grows: the first stands to the left of the second. `side` is which side of it is seen, in degrees */
-export const besideOf = (course: Tie[], side: number, first: boolean): Beside => { const a = side * Math.PI / 180, k = first ? 1 : -1; return { way: [Math.cos(a) * k, 0, -Math.sin(a) * k], pull: course.map((t) => t.pull) }; };
+/** What stands beside each of them while it grows: the first stands to the left of the second. `held` is how it is held there: so the way to the other one, as that lies in itself, is what turning it back makes of straight across */
+export function besideOf(course: Tie[], held: Stance, first: boolean, fed?: number[]): Beside {
+  const [t, r, l] = [held.turn, held.rise, held.lean].map((v) => v * Math.PI / 180), k = first ? 1 : -1, x = Math.cos(l) * k, y = Math.sin(l) * Math.cos(r) * k, z = -Math.sin(l) * Math.sin(r) * k;
+  return { way: [x * Math.cos(t) + z * Math.sin(t), y, -x * Math.sin(t) + z * Math.cos(t)], pull: course.map((t) => t.pull), ...(fed?.some((v) => v) ? { fed } : {}) };
+}
+
+/** What comes of it when they are together: the one gives to the other; both of them grow pale where they touch; they become one; or they make a new one */
+export type Does = 'gives' | 'pales' | 'joins' | 'makes';
+/** from the beginning of which day, and to the end of which; and which of the two gives (or, of a new one, whose wall that has): the one whose water stood the higher while they were together */
+export interface Deed { does: Does; from: number; to: number; who: 0 | 1 }
+/** How far apart in pH two waters are that are alike, and two that are not; and for what part of all their days two have to be together, one day after another, for the rest to come of it */
+export const ALIKE = 1, UNLIKE = 3, STAY = 7 / 31;
+/** how far apart two waters are, in hundredths of a pH, that is as fine as anyone reads it */
+export const apart = (a: number, b: number): number => Math.round(Math.abs(a - b) * 100) / 100;
+/** (where nobody knows how sour one of the waters is, they are taken for neither alike nor unlike) */
+export function deedsOf(course: Tie[], a: Day[], b: Day[], ph: [number | undefined, number | undefined]): Deed[] {
+  const n = course.length, stay = Math.round(STAY * n), far = ph[0] === undefined || ph[1] === undefined ? (ALIKE + UNLIKE) / 2 : apart(ph[0], ph[1]), all: Deed[] = [], stood = (d: Day[], i: number, j: number) => { let s = 0; for (let k = i; k <= j; k++) s += d[k].own ?? 0.5; return s / (j - i + 1); }, more = (i: number, j: number): 0 | 1 => (stood(a, i, j) >= stood(b, i, j) ? 0 : 1);
+  for (let i = 0; i < n; i++) {
+    if (course[i].be !== 'attract') continue; let j = i; while (j + 1 < n && course[j + 1].be === 'attract') j++;
+    all.push({ does: far >= UNLIKE ? 'pales' : 'gives', from: i, to: j + 1, who: more(i, i) }); const day = i + stay;
+    if (day <= j && a[0].own !== undefined && b[0].own !== undefined && !all.some((d) => d.does === 'joins' || d.does === 'makes')) { if (far <= ALIKE) { all.push({ does: 'joins', from: day, to: n, who: more(i, day) }); all[all.length - 2].to = day; break; } if (far >= UNLIKE) all.push({ does: 'makes', from: day, to: n, who: more(i, day) }); }
+    i = j;
+  }
+  return all;
+}
+/** Two bodies through all of their days: what they are to each other on each, and what comes of it. (Two that have become one do not part again) */
+export function meetingOf(a: Day[], b: Day[], ph: [number | undefined, number | undefined]): { course: Tie[]; deeds: Deed[] } {
+  const course = courseOf(a, b), deeds = deedsOf(course, a, b, ph), one = deeds.find((d) => d.does === 'joins'); return { deeds, course: one ? course.map((t, i) => (i < one.from ? t : { ...t, be: 'attract', pull: Math.max(t.pull, 0.3) })) : course };
+}
+/** how much of what one has had, or has given, stays when that is over; in how many days it comes, and goes; and how much either gives to the new one that they make */
+const STAYS = 0.36, COMES = 2.4, GOES = 4, TO_IT = 0.55;
+/** How much the first of them (0) or the second (1) has had of the other by a time, up to one, or has given, down to less one */
+export function fedAt(deeds: Deed[], who: 0 | 1, t: number): number {
+  let now = 0, left = 0; for (const d of deeds) { if (t <= d.from) continue; const way = d.does === 'gives' ? (d.who === who ? -1 : 1) : d.does === 'makes' ? -TO_IT : 0; if (!way) continue; const came = smooth(0, COMES, Math.min(t, d.to) - d.from), over = smooth(0, GOES, t - d.to); now += way * came * (1 - over); left = mix(left, way * STAYS, came * over); }
+  return clamp(now + left, -1, 1);
+}
+/** How pale the two have grown by a time from waters that do not agree, up to one: it comes over them while they are together, and most of it goes again */
+export function paleAt(deeds: Deed[], t: number): number {
+  let now = 0; for (const d of deeds) { if (d.does !== 'pales' || t <= d.from) continue; now = Math.max(now, smooth(0, COMES, Math.min(t, d.to) - d.from) * mix(1, STAYS, smooth(0, GOES, t - d.to))); } return now;
+}
+export const fedOf = (deeds: Deed[], who: 0 | 1, days: number): number[] => Array.from({ length: days }, (_, i) => Math.round(1000 * fedAt(deeds, who, i + 1)) / 1000);

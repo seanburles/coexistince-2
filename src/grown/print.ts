@@ -6,8 +6,10 @@
 // second wall are left out: they are shorter than they would have to be thick, and would only snap off.
 // Only the skeleton: what lives in it is soft.
 
-import type { Net } from './net.ts';
+import { dayOf, lifeOf, poser } from './life.ts';
+import { netOf, type Net } from './net.ts';
 import { rounded, shapeOf } from './shape.ts';
+import type { Grown } from './sim.ts';
 
 export interface Print { pos: Float32Array; index: Uint32Array; /** how many of its pores are open, and how many were as it was grown */ open: number; were: number; /** how many of its threads had to be made stouter, of how many */ stouter: number; threads: number }
 
@@ -26,6 +28,9 @@ export function printOf(net: Net, mm: number, least: number): Print {
   const shape = shapeOf(thick), pos = new Float32Array(shape.corners * 3), kind = new Float32Array(shape.corners * 4), r = rounded(shape), out = new Float32Array(r.corners * 3); shape.place(thick, pos, kind); r.place(pos, kind, out, new Float32Array(r.corners * 4));
   return { pos: out, index: r.index, open, were, stouter, threads };
 }
+
+/** the same of a body as it stands on its last day. Nothing is worked out of what lives in it, so this takes a few seconds only */
+export const skeletonOf = (g: Grown, mm: number, least: number): Print => { const net = netOf(g), life = lifeOf(g, net); return printOf(dayOf(g, net, poser(g, net, life)(life.days[life.days.length - 1])), mm, least); };
 
 /** how wide a round hole goes through a pore between its walls: half its width, or less than nothing where the walls meet */
 function clear({ J, Jn, M, wide, loop, walls }: Net, i: number): number {

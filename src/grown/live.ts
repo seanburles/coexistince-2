@@ -344,7 +344,7 @@ export class Live {
   /** the picture it made last, as light and not yet as the colours of a screen */
   get picture(): THREE.Texture { return this.sharp ? this.ms.texture : this.soft.texture; }
   /** how deep that picture was, and between what: for what is laid over it */ get depth(): THREE.Texture | null { return this.ms?.depthTexture ?? null; } range: [number, number] = [1, 9];
-  /** by how much it is smaller than the photograph, where a machine has not the time for all of it */ scale = 1; sharp = false;
+  /** by how much it is smaller than the photograph, where a machine has not the time for all of it */ scale = 1; sharp = false; /** how much nearer than otherwise its bone has to be before it is bent as well as rounded */ coarser = 1;
   readonly beings: Being[] = []; /** the one that is there where nothing is said of more than one */ readonly first: Being; private marks: THREE.Mesh[] = []; private get parts() { return this.beings.flatMap((b) => b.parts); } private scene = new THREE.Scene(); private one = new THREE.Scene(); private none = new THREE.Camera(); private r: THREE.WebGLRenderer;
   /** how much what is bright shines beyond its edges; and that, for whoever finishes the picture */ shine = 0; get shone(): THREE.Texture { return this.lit[0]?.texture; } private lit: THREE.WebGLRenderTarget[] = [];
   private ms!: THREE.WebGLRenderTarget; private soft!: THREE.WebGLRenderTarget; private near8!: THREE.WebGLRenderTarget; private wide8!: THREE.WebGLRenderTarget; private w = 0; private h = 0; private full: [number, number] = [1, 1];
@@ -438,16 +438,16 @@ export class Live {
   /** What is to be drawn of a skeleton, seen from there, and how finely. `s` is how many points there are to a unit that is one unit away */
   private finely(p: Part, s: number, sharp: number, blur: number, eye: THREE.Vector3, right: THREE.Vector3, up: THREE.Vector3, back: THREE.Vector3, wide: number, high: number) {
     const net = p.net!, { round, on } = net, { from, mid, reach } = round.runs, all = net.faces; p.own.uUp.value = all ? round.quads[all * 4 - 2] - round.few - round.edges.length / 4 + 1 : 0; const plain = (g: THREE.BufferGeometry) => { for (const d of p.drawn) d.geometry = g; };
-    if (s / sharp < NEAR[0] || (p.times && !p.mids)) { plain(this.shape(net.all, 1, Math.ceil(all / BUNDLE))); for (const d of p.bent) d.visible = false; return; }
+    const near = NEAR[0] * this.coarser; if (s / sharp < near || (p.times && !p.mids)) { plain(this.shape(net.all, 1, Math.ceil(all / BUNDLE))); for (const d of p.bent) d.visible = false; return; }
     // (a run of its faces that lies outside of the picture is left out, and one that would hardly be bent anywhere is left plain)
     const pos = p.times ? null : p.of.geometry.getAttribute('position').array, mids = p.mids, W = Math.hypot(1, wide), H = Math.hypot(1, high); let changed = net.upTo !== all;
     for (let i = 0; i < mid.length && from[i] < all; i++) {
       const from3 = pos ?? mids!, o = (pos ? mid[i] : i) * 3, x = from3[o] - eye.x, y = from3[o + 1] - eye.y, z = from3[o + 2] - eye.z, far = -(x * back.x + y * back.y + z * back.z), r = reach[i]; let is = 0;
-      if (far > -r && Math.abs(x * right.x + y * right.y + z * right.z) - far * wide * 1.02 < r * W && Math.abs(x * up.x + y * up.y + z * up.z) - far * high * 1.02 < r * H) { const q = s / Math.max(0.01, far - r); is = q / (1 + q * blur * Math.max(0, Math.abs(far - sharp) - r)) > NEAR[0] ? 2 : 1; }
+      if (far > -r && Math.abs(x * right.x + y * right.y + z * right.z) - far * wide * 1.02 < r * W && Math.abs(x * up.x + y * up.y + z * up.z) - far * high * 1.02 < r * H) { const q = s / Math.max(0.01, far - r); is = q / (1 + q * blur * Math.max(0, Math.abs(far - sharp) - r)) > near ? 2 : 1; }
       if (on[i] !== is) { on[i] = is; changed = true; }
     }
     if (changed) { net.upTo = all; for (const k of [0, 1] as const) { const a = net.some[k].from, to = a.array; let n = 0, m = 0; for (let i = 0; i < mid.length && from[i] < all; i++) if (on[i] === k + 1) for (let f = from[i], z = Math.min(from[i + 1], all); f < z; f += BUNDLE) { to[n++] = f; m += (to[n++] = Math.min(z, f + BUNDLE)) - f; } a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; net.many[k] = m; net.some[k].bundles = n / 2; } }
-    const steps = Math.max(2, Math.min(Math.ceil(Math.sqrt(s / sharp / 1100)), Math.floor(Math.sqrt(MOST / 2 / Math.max(1, net.many[1]))))); plain(this.shape(net.some[0], 1));
+    const steps = Math.max(2, Math.min(Math.ceil(Math.sqrt(s / sharp / 1100 / this.coarser)), Math.floor(Math.sqrt(MOST / 2 / Math.max(1, net.many[1]))))); plain(this.shape(net.some[0], 1));
     net.steps = steps; if (!net.many[1]) { for (const d of p.bent) d.visible = false; return; }
     const g = this.shape(net.some[1], steps), tall = Math.ceil(net.some[1].bundles * BUNDLE * (steps + 1) ** 2 / ACROSS); for (const d of p.bent) d.geometry = g; if (tall > net.bent.height) net.bent.setSize(ACROSS, Math.ceil(tall * 1.25)); net.bend.geometry = this.shape(net.some[1], steps, undefined, true); (net.bend.material as THREE.RawShaderMaterial).uniforms.uSize.value.set(ACROSS, net.bent.height);
   }
@@ -503,7 +503,8 @@ export class Live {
     // (what stands nearest is drawn last)
     for (const b of all) b.far = -b.without(b.centre.clone()).sub(cam.position).dot(axes[2]); const row = [...all].sort((a, b) => b.far - a.far); for (const b of this.beings) this.stand(b, row.indexOf(b), row.length); this.marks.forEach((m, i) => { m.visible = i < row.length * FORGET.length; });
     const near = Math.max(0.05, all.length > 1 ? Math.min(...all.map((b) => b.far - b.radius * b.size * 1.15)) : s.focus - this.first.radius * 2.2), far = all.length > 1 ? Math.max(...all.map((b) => b.far + b.radius * b.size * 1.15)) : s.focus + this.first.radius * 3, top = near * Math.tan(cam.fov * Math.PI / 360) / cam.zoom, wide = top * this.w / this.h, fine = this.h * near / top / 2;
-    this.u.uLens.value.makePerspective(-wide, wide, top, -top, near, far); this.range = [near, far];
+    // (two of them share the machine: there it is bent only from half as near again, which a face of a point or two does not show)
+    this.coarser = row.length > 1 ? 1.5 : 1; this.u.uBend.value.set(NEAR[0] * this.coarser, NEAR[1] * this.coarser); this.u.uLens.value.makePerspective(-wide, wide, top, -top, near, far); this.range = [near, far];
     const list = (q: THREE.Points, to: THREE.WebGLRenderTarget) => { this.one.children = [q]; r.setRenderTarget(to); r.render(this.one, this.none); }; this.one.overrideMaterial = null;
     for (const b of this.beings) { for (const p of b.parts) for (const d of [...p.drawn, ...p.bent, ...p.plain]) d.visible = false; for (const l of b.layers) l.mesh.visible = b.rank >= 0 && b.u.uXray.value > 0.002 && ((l.mesh.material as THREE.RawShaderMaterial).uniforms.uThere.value as number) > 0.002; }
     for (const b of all) {
@@ -511,8 +512,8 @@ export class Live {
       u.uView.value.multiplyMatrices(view, b.matrix()); u.uBack.value.copy(back); u.uSharp.value.set(fine, focus, this.sharp ? 0 : 0.5 * s.open / s.focus); b.toward(u.uSky.value.set(0, 1, 0)); u.uMid.value.copy(b.centre);
       // (the lamps stand about each of them alike, and further off from one that is large)
       LAMPS.forEach((l, i) => { const at = u.uAt.value[i].copy(b.centre).addScaledVector(right, l.at[0] * k).addScaledVector(up, l.at[1] * k).addScaledVector(back, l.at[2] * k) as THREE.Vector3; u.uAim.value[i].copy(b.centre).sub(at).normalize(); u.uMuch.value[i].set(l.power * k * k, l.size * k, l.wet); L.copy(u.uAim.value[i]).negate(); WAYS.map((v, n) => [v.dot(L), n]).sort((a, c) => c[0] - a[0]).slice(0, OF).forEach(([, n], j) => { u.uNear.value[i * OF + j] = n; }); });
-      // (how the lamps come to it is worked out anew for every picture; but where there are two of them, they take turns)
-      const lamps = row.length < 2 || (this.nth + b.rank) % 2 === 0 || b.fresh; b.fresh = false;
+      // (how the lamps come to it is worked out anew for every picture; but where there are two of them, or three, they take turns)
+      const lamps = (this.nth + b.rank) % Math.max(1, row.length) === 0 || b.fresh; b.fresh = false;
       for (const p of b.parts) {
         const before = b.rank < row.length - 1; for (const d of [...p.drawn, ...p.bent, ...p.plain]) d.visible = p.of.visible && (p.net ? p.net.faces : p.of.geometry.drawRange.count) !== 0 && (d.userData.order !== PLACED || before); if (!p.of.visible) continue;
         if (p.net) { p.afar = p.plain.length > 0 && fine / b.far * b.size < AFAR * (p.afar ? 1.06 : 1); for (const d of p.plain) d.visible &&= p.afar; if (p.afar) { for (const d of [...p.drawn, ...p.bent]) d.visible = false; if (p.four && lamps) list(p.four, p.by!); continue; }

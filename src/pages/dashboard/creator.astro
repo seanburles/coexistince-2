@@ -12,7 +12,7 @@ import { getCollection, getEntry } from 'astro:content';
 import Dash from '../../layouts/Dash.astro';
 import Body from '../../components/Body.astro';
 import { monthsAt } from '../../grown/gather';
-import { handsOf, OUTS, TINTS, type HANDS } from '../../grown/hands';
+import { handsOf, outsFor, TINTS, type HANDS } from '../../grown/hands';
 import { daysMade, type Made } from '../../grown/made';
 import { nameOf, PLACES, SIX } from '../../grown/places';
 import { GROWN, read } from '../../server/grown';
@@ -77,7 +77,7 @@ const high = kind && start ? daysMade(start.body as Made).map((d) => d.own ?? 0.
       <button class="advance" id="advance" type="button" aria-expanded="false" aria-controls="advanced"><b>Advanced</b><span>Move it by hand, its colours, its words, its print</span></button>
       <div class="advanced" id="advanced" hidden>
         <p class="soft">Its place and its days made it. Each of these goes on from there, by degrees, and it stays the same body.</p>
-        {[['Its form', handsOf(kind), 'hand'], ['What comes out of it', OUTS, 'tint'], ['Its colours', TINTS, 'tint']].map(([title, all, kind]) => (
+        {[['Its form', handsOf(kind), 'hand'], ['What comes out of it', outsFor(kind), 'tint'], ['Its colours', TINTS, 'tint']].map(([title, all, kind]) => (
           <section>
             <h3>{title as string}</h3>
             {(all as typeof HANDS).map((h) => (
@@ -228,9 +228,9 @@ const high = kind && start ? daysMade(start.body as Made).map((d) => d.own ?? 0.
 </style>
 
 <script>
-  import { download } from '../../export/stl';
+  import { handOver, LEAST, saidOf } from '../../grown/press';
   import { dealt, madeFrom, weighed, type Gathered } from '../../grown/deal';
-  import { handsOf, type Hand } from '../../grown/hands';
+  import { handsOf, outsFor, type Hand } from '../../grown/hands';
   import { CALLED } from '../../grown/kinds';
   import { stampOf, type Made } from '../../grown/made';
   import { nameOf, placeOf } from '../../grown/places';
@@ -251,7 +251,7 @@ const high = kind && start ? daysMade(start.body as Made).map((d) => d.own ?? 0.
   /** what stands out of it, and its pores: on a body that stands on a point (one from before), its points */
   const counted = (arms: number, pores: number) => { const a = made?.kind ? CALLED[made.kind].limb[0] : 'point'; return `${arms || !made?.kind ? `${arms} ${a}${arms === 1 ? '' : 's'} · ` : ''}${many(pores)} pores`; };
   const stage = new Stage($('stage'), {
-    day: (t) => tell(t), growing: (day, pores) => { $('phase').textContent = `Growing · ${dated(made!.days[Math.min(made!.days.length - 1, Math.max(0, Math.ceil(day) - 1))].date)} · ${many(pores)} pores`; },
+    day: (t) => tell(t), growing: (day, pores) => { $('phase').textContent = `Growing · ${dated(made!.days[Math.min(made!.days.length - 1, Math.max(0, Math.ceil(day) - 1))].date)} · ${many(pores)} cells`; },
     counts: (arms, pores) => { $('phase').textContent = counted(arms, pores); }, there: () => { limbs(); stand(); void remember(); },
   });
   const { studio } = stage;
@@ -272,7 +272,7 @@ const high = kind && start ? daysMade(start.body as Made).map((d) => d.own ?? 0.
     $('dealt').textContent = m.other ? 'This one was dealt its kind by these, as every one after the first is.' : `The first body of a month has ${measured ? 'what is measured there' : 'what weighs most'}. Every one after it is dealt its kind by these.`;
   };
   /** the sliders by what they move on this kind of body. One that has no arms can be given some: until then there is nothing to say of how those are */
-  const named = (kind: Made['kind']) => { for (const h of handsOf(kind)) { const el = sliders.find((s) => s.dataset.key === h.key)!, l = el.closest('label')!, [less, by, more] = l.querySelectorAll('.ends span'); l.title = `Given by ${h.by}`; l.querySelector('b')!.textContent = h.name; less.textContent = h.less; by.textContent = h.by; more.textContent = h.more; el.setAttribute('aria-label', `${h.name}: from ${h.less.toLowerCase()} to ${h.more.toLowerCase()}`); } };
+  const named = (kind: Made['kind']) => { for (const h of [...handsOf(kind), ...outsFor(kind)]) { const el = sliders.find((s) => s.dataset.key === h.key)!, l = el.closest('label')!, [less, by, more] = l.querySelectorAll('.ends span'); l.title = `Given by ${h.by}`; l.querySelector('b')!.textContent = h.name; less.textContent = h.less; by.textContent = h.by; more.textContent = h.more; el.setAttribute('aria-label', `${h.name}: from ${h.less.toLowerCase()} to ${h.more.toLowerCase()}`); } };
   const limbs = () => { const none = !!made?.kind && !studio.came?.points.length; for (const el of sliders) if (['long', 'curl', 'hang'].includes(el.dataset.key!)) el.disabled = none; };
   /** which place, and which month: of the body that stands there, or of the one that is on its way */
   let at: { place: string; month: string } | null = null; const short = (m: string) => dated(`${m}-01`, { month: 'short' }).slice(0, 3), long = (m: string) => dated(`${m}-01`, { month: 'long', year: 'numeric' });
@@ -326,7 +326,7 @@ const high = kind && start ? daysMade(start.body as Made).map((d) => d.own ?? 0.
   $('advance').addEventListener('click', () => { const open = $('panel').classList.toggle('open'); $('advance').setAttribute('aria-expanded', String(open)); $('advanced').hidden = !open; });
   $('print').addEventListener('click', async () => {
     const b = $<HTMLButtonElement>('print'), mm = Number($<HTMLSelectElement>('size').value), day = made!.days[stage.of(studio.want)].date; b.disabled = true; b.textContent = 'Making it';
-    try { const { file, report: r, pores } = await studio.print(mm, 0.8, `COEXISTENCE ${name.value.trim() || nameOf(made!.place)} ${day}, units: mm`); download(file, `${(name.value.trim() || made!.place).normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase()}-${day}-${mm}mm.stl`, 'model/stl'); $('printed').textContent = `${r.sound ? 'Closed, in one piece' : `${r.open} open edges, ${r.pieces} pieces`}. ${r.size.map((v) => v.toFixed(0)).join(' × ')} mm, ${r.volume.toFixed(1)} cm³, ${many(pores.open)} of ${many(pores.were)} pores open.`; }
+    try { const p = await studio.print(mm, LEAST, `COEXISTENCE ${name.value.trim() || nameOf(made!.place)} ${day}, units: mm`); handOver(p.file, name.value.trim() || made!.place, day, mm); $('printed').textContent = saidOf(p); }
     catch (e) { say((e as Error).message, true); } b.disabled = false; b.textContent = 'Save as STL';
   });
 

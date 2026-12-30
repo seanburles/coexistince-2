@@ -19,8 +19,8 @@ export interface Life {
 /** How the body stands at a time: the net, and the day itself. */
 export interface Stand extends Pose { day: number }
 
-/** how long a new wall takes to come up to its place */
-const COME = 1.8;
+/** how long a new wall takes to come up to its place; and in which days after it was laid what stands up from it rises (walls.ts) */
+const COME = 1.8, RISES = [0.1, 2.4];
 
 export function lifeOf(g: Grown, net: Net): Life {
   const { junctions: nj, threads: nk, ends, since, melt, gone, loop } = net, nc = net.cells.length, { parent } = g.skin, K = g.moments.length, bow = new Float32Array(nk * 3);
@@ -71,9 +71,11 @@ export function poser(g: Grown, net: Net, life: Life): (t: number) => Stand {
       const c = between[e * 2], d = between[e * 2 + 1], soft = 1 - smooth(0.25, 0.95, (Sa[c] + (Sb[c] - Sa[c]) * u + Sa[d] + (Sb[d] - Sa[d]) * u) / 2), here = (p.up![e] = smooth(0, 0.6, age));
       p.tender[e] = soft; p.old[e] = smooth(4, 17, t - net.form[e]); p.wide[e] = Math.max(0.0016, girth(net, e, t, soft)) * here; p.deep[e] = Math.min(Math.max(p.wide[e], 0.0024 * here) * FULL.depth, 0.55 * thin[e]); p.left![e] = gone[e] ? 1 - smooth(melt[e], melt[e] + 0.9, t) : 0;
     }
+    if (net.lift) { const { J: up, M: mid, ofJ, ofM } = net.lift; for (let j = 0; j < nj; j++) { if (ofJ[j] < 0) continue; const k = smooth(RISES[0], RISES[1], t - ofJ[j]), o = j * 3; J[o] += up[o] * k; J[o + 1] += up[o + 1] * k; J[o + 2] += up[o + 2] * k; } for (let e = 0; e < nk; e++) { if (ofM[e] < 0) continue; const k = smooth(RISES[0], RISES[1], t - ofM[e]), o = e * 3; M[o] += mid[o] * k; M[o + 1] += mid[o + 1] * k; M[o + 2] += mid[o + 2] * k; } }
     { const end = life.days[K - 1]; for (let i = 0; i < p.fill.length; i++) p.fill[i] = net.fill[i] > 0 ? net.fill[i] * smooth(-0.5, 5, t - net.firm[i]) / smooth(-0.5, 5, end - net.firm[i]) : 0; }
     // (how near the warm mass a junction is, as far as that has come by now)
-    const Q = g.mass.path; for (let j = 0; j < nj; j++) { let d = 9; for (let k = 0; k < Q.length && g.mass.laid[k / 4] <= t; k += 8) { const x = J[j * 3] - Q[k], y = J[j * 3 + 1] - Q[k + 1], z = J[j * 3 + 2] - Q[k + 2], e = Math.sqrt(x * x + y * y + z * z) - Q[k + 3]; if (e < d) d = e; } p.warm![j] = Math.exp(-Math.max(0, d) / 0.075); }
+    // (on a body whose days lie in its wall that number says which of their lines runs there: see walls.ts)
+    const Q = g.mass.path; if (net.lines) for (let j = 0; j < nj; j++) p.warm![j] = 2 + net.lines[j]; else for (let j = 0; j < nj; j++) { let d = 9; for (let k = 0; k < Q.length && g.mass.laid[k / 4] <= t; k += 8) { const x = J[j * 3] - Q[k], y = J[j * 3 + 1] - Q[k + 1], z = J[j * 3 + 2] - Q[k + 2], e = Math.sqrt(x * x + y * y + z * z) - Q[k + 3]; if (e < d) d = e; } p.warm![j] = Math.exp(-Math.max(0, d) / 0.075); }
     p.needles.clear(); g.strands.forEach((s, i) => {
       if (tips[i] < 0 || t <= s.born + 0.05) return; const E = life.ends[w], F = life.ends[w + 1], P = s.path, v = (k: number) => (i * 6 < E.length ? mix(E[i * 6 + k], F[i * 6 + k], u) : F[i * 6 + k]), at = mix(life.at[w][i] ?? 7, life.at[w + 1][i] ?? 7, u), way = [v(3), v(4), v(5)];
       const px = v(0), py = v(1), pz = v(2), all = Math.hypot(px - way[0], py - way[1], pz - way[2]); for (let k = Math.ceil(at) * 4; k < P.length && s.laid[k / 4] <= t; k += 4) if (Math.hypot(P[k] - px, P[k + 1] - py, P[k + 2] - pz) < all) way.push(P[k], P[k + 1], P[k + 2]); way.push(px, py, pz); p.needles.set(tips[i], way);
@@ -96,7 +98,7 @@ export function dayOf(g: Grown, net: Net, p: Stand): Net {
     js.forEach((j, q) => { const a = j * 3, b = js[(q + 1) % k] * 3, ux = p.J[a] - c[0], uy = p.J[a + 1] - c[1], uz = p.J[a + 2] - c[2], vx = p.J[b] - c[0], vy = p.J[b + 1] - c[1], vz = p.J[b + 2] - c[2]; A += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2; R += Math.hypot(p.J[a] - p.J[b], p.J[a + 1] - p.J[b + 1], p.J[a + 2] - p.J[b + 2]); thick += p.wide[ws[q] < 0 ? -ws[q] - 1 : ws[q]] / k; });
     let slim = 9; for (const a of strand) for (let q = 0; q < a.length; q += 3) slim = Math.min(slim, Math.hypot(c[0] - a[q], c[1] - a[q + 1], c[2] - a[q + 2]));
     const big = 2 * A / (R + 1e-9), melted = ws.some((w) => { const e = w < 0 ? -w - 1 : w; return gone[e] && melt[e] + 0.5 <= t; });
-    cells.push(net.cells[cell[h0]]); L.push(Int32Array.from(js)); W.push(Int32Array.from(ws)); C.push(...c); Cn.push(...o.map((v) => v / l)); bore.push(big); fill.push(p.fill[cell[h0]]); shut.push(tip >= 0 || slim < 0.0150 ? 2 : !melted && big - thick < 0.0022 ? 1 : 0); if (tip >= 0) needles.set(id, p.needles.get(tip)!);
+    cells.push(net.cells[cell[h0]]); L.push(Int32Array.from(js)); W.push(Int32Array.from(ws)); C.push(...c); Cn.push(...o.map((v) => v / l)); bore.push(big); fill.push(p.fill[cell[h0]]); shut.push(tip >= 0 || slim < 0.0150 ? 2 : !melted && (net.plate?.[cell[h0]] || big - thick < 0.0022) ? 1 : 0); if (tip >= 0) needles.set(id, p.needles.get(tip)!);
   }
   const holes = new Float32Array(net.junctions).fill(1); for (let e = 0; e < net.threads; e++) for (const j of [ends[e * 2], ends[e * 2 + 1]]) holes[j] = Math.min(holes[j], up(e) ? p.old[e] : 0);
   // (a wall that is melting is thinner, until it lets go)

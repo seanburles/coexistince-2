@@ -30,8 +30,8 @@ export const grown = z.object({
   points: z.number().int().min(0).max(200), pores: z.number().int().min(0).max(100000), wide: z.number().min(0.1).max(10), span: z.tuple([z.number(), z.number()]).optional(),
   /** what its maker says of it, if anything */
   line: z.string().trim().max(240).optional(),
-  /** who it meets in the Exhibition: one of the five, with its own readings of the same days */
-  beside: z.object({ place, days, ...lying }).optional(),
+  /** who it meets in the Exhibition: one of the six, with its own readings of the same days; and the letters by which that one's body is known, if it is kept too (public/bodies/….beside.body: it is grown beside this one while one looks on, if it is not) */
+  beside: z.object({ place, days, ...lying, from: z.string().regex(/^[0-9a-z]{1,8}$/).optional() }).optional(),
 });
 
 /** a file of the site has these beside: where it stands among them, who made it, and which of the dashboard's bodies it is */

@@ -100,6 +100,9 @@ export function toSTL(g: THREE.BufferGeometry, mm: number, name = 'COEXISTENCE s
   return buf;
 }
 
+/** What is said of a file whose surface touches itself somewhere: nothing, where it does not. */
+export const seamsOf = ({ crowded: n }: Report): string => (n > 0 ? ` In ${n} place${n === 1 ? '' : 's'} two walls meet along an edge: slicers usually mend that.` : '');
+
 export function download(data: BlobPart, name: string, type: string) {
   const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement('a');

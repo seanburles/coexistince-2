@@ -11,7 +11,7 @@ const { still, label, days = 31, span, high } = Astro.props;
 ---
 
 <section class="one" id="stage" data-lies={high ? '' : undefined} style={`--days: ${days}${still ? `; --wide: ${still.wide}` : ''}${span ? `; --from: ${span[0]}; --to: ${span[1]}` : ''}`}>
-  {still && <img class="first" src={still.src} alt="" width="1600" height="1600" fetchpriority="high" />}
+  {still && <Fragment><img class="first" src={still.src} alt="" width="1600" height="1600" fetchpriority="high" /><script is:inline>window.__turning?.picture(document.currentScript.previousElementSibling);</script></Fragment>}
   <canvas aria-label={label}></canvas>
   <i class="room" aria-hidden="true"></i>
   {/* from the day in the row up to where it lies on the body; and what the last few days did there */}

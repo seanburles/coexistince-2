@@ -18,12 +18,14 @@ import { Pace } from './pace';
 import { AMBER, type Colours } from './palette';
 import type { Light } from './room';
 import { openAt, openness } from './course';
+import { asked, ownColour, type Drift } from './drift';
 import type { Outs } from './hands';
+import { sendsOf } from './kinds';
 import type { Out } from './out';
 import { clamp, smooth } from './sim';
 import { Soft, type Mood } from './soft';
 import { Spread } from './tags';
-import { about } from './touch';
+import { about, midAt, midsOf } from './touch';
 import type { Ask, Told } from './worker';
 import type { Report } from '../export/stl';
 
@@ -55,11 +57,11 @@ interface Answer<T> { done(t: T): void; bad(e: Error): void }
 class Held {
   readonly worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   /** what came first: it as it stood on the day that was asked for */ first: Extract<Told, { body: unknown }> | null = null; grows: Extract<Told, { grows: unknown }> | null = null; layers: Layers | null = null; layered = false;
-  parts: Partial<Record<'bone' | 'mass' | 'film' | 'sac' | 'thread', THREE.Mesh>> = {}; /** what comes out of it, and how open its days make it for that */ out: Out | null = null; soft: Soft | null = null; opens: number[]; still: THREE.Mesh | null = null; stillFor = -1; room: Moment[] = []; shown: Moment | null = null; waiting = false; asked = -1; at = -1; gone = false; /** whether it came to be seen is told to whoever asked for it */ given: (there: boolean) => void = () => {};
+  parts: Partial<Record<'bone' | 'mass' | 'film' | 'sac' | 'thread', THREE.Mesh>> = {}; /** what comes out of it, and how open its days make it for that */ out: Out | null = null; soft: Soft | null = null; /** and what it sends out into the water, if it is one that does (drift.ts) */ drift: Drift | null = null; /** how large it was, day by day (touch.ts) */ mids: number[][] | null = null; opens: number[]; still: THREE.Mesh | null = null; stillFor = -1; room: Moment[] = []; shown: Moment | null = null; waiting = false; asked = -1; at = -1; gone = false; /** whether it came to be seen is told to whoever asked for it */ given: (there: boolean) => void = () => {};
   constructor(public from: From, public colours: Colours, /** it is another body, and not the same one changed */ readonly fresh: boolean) { this.opens = openness(from.grow.days).map((o) => o.open); }
   ask(a: Ask, over: Transferable[] = []) { this.worker.postMessage(a, over); }
   /** what was asked of it that takes a while, and is not answered yet: the body written down, and a file for a printer. It is answered in the order in which it was asked */ keeps: Answer<Uint8Array>[] = []; files: Answer<Printed>[] = [];
-  leave(look: LookAt) { for (const a of [...this.keeps, ...this.files]) a.bad(new Error('Another body took its place meanwhile. Try again.')); this.keeps = []; this.files = []; this.gone = true; this.worker.terminate(); for (const m of [this.still, ...Object.values(this.parts)]) if (m) look.drop(m); this.still = null; this.parts = {}; this.soft?.leave(); this.soft = null; }
+  leave(look: LookAt) { for (const a of [...this.keeps, ...this.files]) a.bad(new Error('Another body took its place meanwhile. Try again.')); this.keeps = []; this.files = []; this.gone = true; this.worker.terminate(); for (const m of [this.still, ...Object.values(this.parts)]) if (m) look.drop(m); this.still = null; this.parts = {}; this.soft?.leave(); this.soft = null; this.drift?.leave(); this.drift = null; }
 }
 
 export class Studio {
@@ -97,10 +99,10 @@ export class Studio {
   /** the skin is not needed any more */ private shed() { this.look.live.bud(this.look.live.first, null); this.bud = 0; this.budded = false; this.skin = null; }
   private wear(colours: Colours) { const t = this.look.tune; for (const [k, v] of Object.entries(colours) as [keyof Colours, number[]][]) t[k].value.set(v[0], v[1], v[2]); }
   /** other colours for the body that is there: that is done at once */
-  colour(colours: Colours) { if (this.on) this.on.colours = colours; if (this.next) this.next.colours = colours; this.wear(colours); this.moved = true; }
+  colour(colours: Colours) { if (this.on) this.on.colours = colours; if (this.next) this.next.colours = colours; this.wear(colours); this.on?.drift?.colour(colours); this.moved = true; }
 
   /** and with more of what comes out of it, or less: at once too. It moves for a while then, so that one sees what that has done */
-  outs(o: Outs) { for (const h of [this.on, this.next]) if (h) { const was = h.from.outs ?? {}; if ((was.sacs ?? 0) === (o.sacs ?? 0) && (was.threads ?? 0) === (o.threads ?? 0)) continue; h.from = { ...h.from, outs: { sacs: o.sacs, threads: o.threads } }; h.soft?.wants(o); if (h === this.on) { this.stirs = true; this.rate = 1; this.since = 0; this.until = 6; this.stood = -1; } } }
+  outs(o: Outs) { for (const h of [this.on, this.next]) if (h) { const was = h.from.outs ?? {}; if ((was.sacs ?? 0) === (o.sacs ?? 0) && (was.threads ?? 0) === (o.threads ?? 0) && (was.sends ?? 0) === (o.sends ?? 0)) continue; h.from = { ...h.from, outs: { ...o } }; h.soft?.wants(o); if (h === this.on) { this.stirs = true; this.rate = 1; this.since = 0; this.until = 6; this.stood = -1; } } }
 
   /** the body that stood there is gone, and nothing is there but what grows */
   private clear() { const { look } = this; this.on?.leave(look); look.live.leaveLayers(look.live.first); this.on = null; this.ready = false; this.controls.enabled = false; this.own = false; this.goal = null; this.picked = null; this.tight = 0; this.play(false); }
@@ -117,7 +119,7 @@ export class Studio {
   private lay(h: Held) { const { grows, room } = h.grows!; h.grows = null; h.room = room; const c = room[0].bone.pos.length / 3; h.parts.bone = this.look.add({ ...grows, pos: new Float32Array(c * 3), nor: new Float32Array(c * 3), kind: new Float32Array(c * 4), raw: new Float32Array(c * 3) }, 'bone'); h.parts.bone.visible = false; }
 
   /** what comes out of it is there: it swells out of its bone little by little */
-  private comes(h: Held) { const { hull, tracks } = h.first!.body; h.soft = new Soft(h.out!, new Bones(hull, tracks, h.out!.path), this.calm).wants(h.from.outs); [h.parts.sac, h.parts.thread] = this.look.comes(h.out!, h.soft); this.rate = 1; this.until = 9; this.stirs = true; this.since = 0; this.stood = -1; this.moved = true; }
+  private comes(h: Held) { const { hull, tracks } = h.first!.body; h.soft = new Soft(h.out!, new Bones(hull, tracks, h.out!.path), this.calm).wants(h.from.outs); [h.parts.sac, h.parts.thread] = this.look.comes(h.out!, h.soft); this.rate = 1; this.until = 9; this.stirs = true; this.since = 0; this.stood = -1; this.moved = true; const b = h.from.grow.habit.build, sort = this.calm ? null : sendsOf(b?.kind, b?.wall); if (sort) h.drift = this.look.drifts.make(sort, h.colours); }
   /** It moves for a while, and then it is still for a while, and never as long as the last time. While it is still the photograph is taken */
   private stir(h: Held, dt: number) {
     const { soft } = h; if (!soft) return;
@@ -159,7 +161,7 @@ export class Studio {
   /** whoever drags it turns it about the line of it that stands upright in the picture */ private about = 0;
   private leans(lean: number) { if (lean === this.about) return; this.about = lean; const c = this.controls as unknown as Record<'_quat' | '_quatInverse', THREE.Quaternion>; c._quat.setFromUnitVectors(new THREE.Vector3(...axisOf(lean)), new THREE.Vector3(0, 1, 0)); c._quatInverse.copy(c._quat).invert(); }
   /** What it is on its days, for whoever writes something beside it: where its days lie, and what each of them did to it (body.ts) */ get days() { const b = this.on?.first?.body; return b ? { trunk: b.trunk, across: b.across, signs: b.signs } : null; }
-  /** and how it lies in its picture, if it lies on its side (frame.ts) */ get lies() { const b = this.on?.first?.body; return b?.trunk ? lying(b.outline, [b.ball.x, b.ball.y, b.ball.z], b.trunk) : null; }
+  /** and how it lies in its picture, if it lies on its side (frame.ts) */ get lies() { const b = this.on?.first?.body; return b?.trunk ? lying(b.outline, [b.ball.x, b.ball.y, b.ball.z], b.trunk, this.on!.from.grow.habit.build?.kind) : null; }
   /** where a place of it is on the page, in points from the corner of the canvas */
   onPage(x: number, y: number, z: number): [number, number] { const v = this.spot.set(x, y, z).project(this.camera); return [(v.x + 1) / 2 * this.canvas.clientWidth, (1 - v.y) / 2 * this.canvas.clientHeight]; } private spot = new THREE.Vector3();
   /** and which small squares of a page it takes up as it stands now, arms and all (tags.ts): `w` and `h` are how large that is, and `x` and `y` where its picture is on it. Some of its pores are enough to know that */
@@ -186,7 +188,7 @@ export class Studio {
     for (let k = 0; k < 400 && !(this.on.still && this.on.at === this.last && !look.live.dark && !this.black && !this.xray && !this.dark && this.lit >= 1 && this.rise >= 1 && !this.goal && this.on.soft); k++) await new Promise((r) => setTimeout(r, 20)); if (!this.on.still) throw new Error('It did not come to rest');
     // (what is seen meanwhile is the page's own last picture of it)
     this.look.show(this.done); over.width = canvas.width; over.height = canvas.height; over.getContext('2d')!.drawImage(canvas, 0, 0); over.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'; canvas.after(over); this.frozen = true;
-    this.look.air.much = 0; // (in its picture it is alone; and what comes out of it stands there as it would at the first moment)
+    this.look.air.much = this.look.drifts.much = 0; // (in its picture it is alone; and what comes out of it stands there as it would at the first moment)
     if (this.on.soft) { const { soft, opens } = this.on; soft.settle(); soft.step(this.last, 1e-6, this.mood(openAt(opens, this.last))); this.stood = -1; }
     const was = { p: camera.position.clone(), t: controls.target.clone(), up: camera.up.clone(), zoom: camera.zoom, aspect: camera.aspect, wide: this.wide, whole: this.whole, w: canvas.width, h: canvas.height, expose: look.expose, own: this.own };
     try {
@@ -310,7 +312,8 @@ export class Studio {
     if (this.moved || this.done < 1) this.settled = false;
   };
   /** the water that it is in, with what hangs in there */
-  private breathes(dt: number) { const { air, expose } = this.look; air.much = this.o.air === false ? 0 : 0.3 + 0.7 * Math.min(1, expose); if (!air.much) return; air.by(this.black, this.xray); air.step(dt, this.controls.target, this.camera.position); }
+  private breathes(dt: number) {
+    const { air, expose, drifts, live } = this.look, h = this.on, d = h?.drift; drifts.much = Math.min(1, expose); if (d && h.out) { drifts.step(dt); drifts.by(this.black, this.xray); const T = h.first!.body.trunk, t = Math.max(0, h.at); let i = 0; if (T) while (i + 11 < T.length && T[i + 11] <= t) i += 6; d.step(dt, { being: live.first, day: t, vents: h.out.vents, front: T ? T.subarray(i, i + 3) : live.first.centre.toArray(), size: clamp(midAt((h.mids ??= midsOf(h.first!.body.hull, h.first!.body.hull.length, h.first!.body.last)), t, new THREE.Vector3()) / 0.9, 0.25, 1.1), much: asked(h.from.outs?.sends), colour: (_x, _y, _z, lot) => ownColour(h.colours, lot), feels: 0 }); } air.much = this.o.air === false ? 0 : 0.3 + 0.7 * Math.min(1, expose); if (!air.much) return; air.by(this.black, this.xray); air.step(dt, this.controls.target, this.camera.position); }
   /** how far the photograph has come: how many exposures, and how much of it is seen */ get photograph() { return { count: this.on?.still || this.o.plain ? this.look.count : 0, done: this.done, each: this.each }; } get width() { return this.wide; }
 }
 /** says of which readings and habit a body is, for `kept` and for whoever reads it again */

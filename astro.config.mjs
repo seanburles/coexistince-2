@@ -11,6 +11,8 @@ const site = process.env.SITE_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL 
 export default defineConfig({
   site,
   adapter: vercel(),
+  // (the pages that the bar leads to are fetched as soon as the pointer is on their names: so the next one is there when it is asked for)
+  prefetch: { defaultStrategy: 'hover' },
   // (the Creator was a public page once: its old address leads to where it is now)
   redirects: { '/creator': '/dashboard/creator' },
 });

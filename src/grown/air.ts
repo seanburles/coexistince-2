@@ -26,7 +26,8 @@ export interface Stirs { at: THREE.Vector3; reach: number; speed: THREE.Vector3;
 /** where the picture is seen from; how deep the last one was, and between what (see live.ts) */
 export interface Through { camera: THREE.PerspectiveCamera; target: THREE.Vector3; focus: number; open: number; depth: THREE.Texture | null; near: number; far: number }
 
-const DEEP = /* glsl */ `
+/** how deep the picture is at a place of it */
+export const DEEP = /* glsl */ `
 precision highp float; precision highp sampler2D; uniform sampler2D uDepth; uniform vec2 uRange;
 float deep(vec2 q) { float z = textureLod(uDepth, q, 0.).r; return z >= 1. ? 1e4 : uRange.x * uRange.y / (uRange.y - z * (uRange.y - uRange.x)); }`;
 const SPECK_V = /* glsl */ `precision highp float;

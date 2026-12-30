@@ -6,8 +6,9 @@
 
 import { innerOf, type Inner } from './inner.ts';
 import { chance, clamp, mix, ownWander, smooth, type Grown } from './sim.ts';
-import { thicknessOf } from './laid.ts';
-import { SLICE, spot } from './trunk.ts';
+import { SHELLS } from './laid.ts';
+import { wallOf } from './walls.ts';
+import { spot } from './trunk.ts';
 
 /** How the net stands at one moment: its junctions, the middle of each thread (which lets it bow), and how stout and how soft each thread is. */
 export interface Pose {
@@ -51,13 +52,18 @@ export interface Net extends Pose {
   /** how stout its threads are, against what its days make them */
   bone?: number;
   /** by cell, where a body is a month on its side: how thick its wall is there, from clear lace to a closed plate */
-  coat?: Float32Array;
+  coat?: Float32Array; /** and whether it was closed from the first, as a shell is */ plate?: Uint8Array;
+  /** which of the lines that its growing left runs through a junction (walls.ts) */ lines?: Float32Array;
+  /** what stands up from its wall (walls.ts): by junction and by thread how far, and which way, and the day it was laid */
+  lift?: { J: Float32Array; M: Float32Array; ofJ: Float32Array; ofM: Float32Array };
 }
 /** a wide opening: the cells that were there, the day the walls between them had given way, and how wide it is: half of it */
 export interface Gate { cells: number[]; day: number; wide: number; /** it is one that the way the body is built leaves it: the mouth of a basket, a shell or a tube */ mouth?: boolean }
 
 /** how far a pore that has dried shut is filled: nothing is left of it but a pinhole */
 export const SHUT = 0.985;
+/** whether one of its cells is a pore, when all is done: it is not closed by a plate, nor has it grown shut; and of those that have run together one stands for all */
+export const isPore = ({ shut, fill, one }: Net, i: number): boolean => !shut[i] && fill[i] <= 0.9 && one[i] === i;
 
 /** half the width of a thread just made, and what age adds; its depth to its width; and how readily rain takes a young wall away */
 export interface Look { thread: number; age: number; depth: number; melt: number }
@@ -146,14 +152,14 @@ export function netOf(g: Grown, now = 31, look: Look = FULL): Net {
   const gates: Gate[] = [], gate = new Int16Array(nc).fill(-1);
   // (an arm keeps its wall, and a ring of bone round its foot: a window that opens beside it goes no further than to that)
   const limb = new Uint8Array(nc); if (g.trunk && g.mouths?.length) cells.forEach((_, i) => { for (const s of g.strands) { const P = s.path; for (let k = 28; k < P.length; k += 4) if (Math.hypot(C[i * 3] - P[k], C[i * 3 + 1] - P[k + 1], C[i * 3 + 2] - P[k + 2]) < 1.5 * P[k + 3] + 0.012) { limb[i] = 1; return; } } });
-  // The mouths that its way of building leaves: all the cells that lie before one, in one piece. They were never closed: a wall in there is gone as soon as it comes up
+  // The mouths that its way of building leaves: all the cells that lie before one, in one piece. They were never closed: a wall in there is gone as soon as it comes up, and one that would come up in a mouth that is open already never does (it would only ever be a hair, and a row of white specks)
   for (const m of g.mouths ?? []) {
     const L = m.line, lies = (i: number) => { if (L) { let e = 9; for (let k = 0; k < L.length; k += 4) e = Math.min(e, Math.hypot(C[i * 3] - L[k], C[i * 3 + 1] - L[k + 1], C[i * 3 + 2] - L[k + 2]) / L[k + 3] * m.wide); return { u: 0, side: e }; } const d = [0, 1, 2].map((c) => C[i * 3 + c] - m.at[c]), u = d[0] * m.way[0] + d[1] * m.way[1] + d[2] * m.way[2]; const l = m.along ? d[0] * m.along[0] + d[1] * m.along[1] + d[2] * m.along[2] : 0; return { u, side: Math.sqrt(Math.max(0, d[0] ** 2 + d[1] ** 2 + d[2] ** 2 - u * u - l * l * (1 - 1 / (m.longer ?? 1) ** 2))) }; };
     let first = -1, best = 9; for (let i = 0; i < nc; i++) { if (limb[i]) continue; const { u, side } = lies(i), d = Math.hypot(u, side); if (d < best) { best = d; first = i; } } if (first < 0 || best > m.wide) continue;
     const all = new Set([first]); for (const i of all) for (const r of ring[cells[i]]) { const q = index[r]; if (all.has(q) || gate[q] >= 0 || slim[q] < 0.05 || limb[q]) continue; const { u, side } = lies(q); if (side < m.wide && u > -1.1 * m.wide) all.add(q); }
     for (const q of [...all].flatMap((i) => ring[cells[i]].map((v) => index[v]))) if (!all.has(q) && gate[q] < 0 && !limb[q]) { const r = ring[cells[q]]; if (r.filter((v) => all.has(index[v])).length > r.length / 2) all.add(q); }
     const own = [...all]; if (own.length < 3) continue; const wide = own.reduce((w, i) => Math.max(w, Math.hypot(C[i * 3] - C[first * 3], C[i * 3 + 1] - C[first * 3 + 1], C[i * 3 + 2] - C[first * 3 + 2])), 0) + bore[first];
-    for (const i of own) for (const w of walls[i]) { const e = w < 0 ? -w - 1 : w; if (w >= 0 && all.has(index[between[e * 2]]) && all.has(index[between[e * 2 + 1]])) { gone[e] = 1; melt[e] = Math.max(m.day, since[e]) + 0.2 + 0.5 * lot[e]; } }
+    for (const i of own) for (const w of walls[i]) { const e = w < 0 ? -w - 1 : w; if (w >= 0 && all.has(index[between[e * 2]]) && all.has(index[between[e * 2 + 1]])) { gone[e] = 1; melt[e] = since[e] < m.day ? m.day + 0.2 + 0.5 * lot[e] : since[e] - 1; } }
     for (const i of own) { gate[i] = gates.length; group[i] = first; size[i] = 1; } size[first] = Math.min(255, own.length); gates.push({ cells: own, day: m.day, wide, mouth: true });
   }
   const mouths = gates.length;
@@ -174,12 +180,14 @@ export function netOf(g: Grown, now = 31, look: Look = FULL): Net {
     } }
   // What the days about it were like when a cell set: how damp they were, and what the water was made of, from full of lime (less one) to sour (one). Days of which that is not known say nothing
   const about = (t: number, k: 'moist' | 'acid', none: number) => { let s = 0, m = 0; for (let d = Math.max(0, Math.floor(t - 1)); d <= Math.min(g.days.length - 1, Math.floor(t + 3)); d++) { const v = g.days[d][k]; if (v !== undefined) { s += v; m++; } } return m ? s / m : none; };
-  const thick = g.trunk && thicknessOf(g.trunk, g.days, g.build!, g.bone), coat = thick && Float32Array.from({ length: nc }, (_, i) => thick(C[i * 3], C[i * 3 + 1], C[i * 3 + 2]));
+  const wall = g.trunk && wallOf(g.trunk, g.days, g.build!, g.bone), coat = wall && Float32Array.from({ length: nc }, (_, i) => wall.coat(C[i * 3], C[i * 3 + 1], C[i * 3 + 2])), shell = !!wall && SHELLS.has(g.build!.wall ?? g.build!.kind);
+  // (what is a shell is closed from the first. No pore of it is, that lies in a wide opening, or on an arm)
+  const plate = new Uint8Array(nc); if (shell) for (let i = 0; i < nc; i++) if (gate[i] < 0 && slim[i] > 0.05 && lot[(cells[i] * 3571) % nk] < wall!.shut(C[i * 3], C[i * 3 + 1], C[i * 3 + 2])) plate[i] = 1;
   const lost = new Uint8Array(nc); // (how many of a cell's corners have lost their third thread: a pore must keep its hold on the rest)
   // Rain and snow open the pores: a young wall that is wetted before it has set may melt away, and two pores are one. Some leave a stump
   for (const e of Array.from({ length: nk }, (_, i) => i).sort((p, q) => lot[p] - lot[q])) {
     const a = index[between[e * 2]], b = index[between[e * 2 + 1]], p = ends[e * 2], q = ends[e * 2 + 1], m = J.subarray(p * 3, p * 3 + 3);
-    if (tender[e] > 0.75 || Math.min(slim[a], slim[b]) < 0.045 || next[p * 3] < 0 || (coat && Math.max(coat[a], coat[b]) > 0.34)) continue;
+    if (tender[e] > 0.75 || Math.min(slim[a], slim[b]) < 0.045 || next[p * 3] < 0 || (coat && Math.max(coat[a], coat[b]) > 0.34) || plate[a] || plate[b]) continue;
     let wet = 0, day = 0; for (let d = Math.max(0, Math.floor(Math.max(since[e], form[e] - 3))); d <= Math.min(g.days.length - 1, Math.floor(form[e] + 3)); d++) if (g.days[d].wet >= wet) { wet = g.days[d].wet; day = d; }
     const patch = smooth(0.54, 0.74, wander(m[0] * 4.4, m[1] * 4.4, m[2] * 4.4, 81)), many = 2 + Math.round(3 * patch), ra = root(a), rb = root(b);
     // (and sour water eats at them too)
@@ -219,7 +227,7 @@ export function netOf(g: Grown, now = 31, look: Look = FULL): Net {
   }
   // Silica goes on being laid down where the skin has set, and fills the pores in from their rims: little of it over the
   // body, and more and more toward the end of a point, which so becomes a smooth plate with holes of every size in it
-  const firm = Float32Array.from(cells, (v) => tformed[v]), fill = Float32Array.from(cells, (v, i) => { if (gate[i] >= 0) return 0; const r = lot[(v * 6007) % nk], o = i * 3, near = 1 - smooth(0.014, 0.080, slim[i]), patch = smooth(0.50, 0.75, wander(C[o] * 5, C[o + 1] * 5, C[o + 2] * 5, 23)), some = clamp(near * (0.08 + 0.56 * r * r) + (1 - near) * 0.34 * r * r * patch, 0, 0.74), come = smooth(-0.5, 5, now - firm[i]);
+  const firm = Float32Array.from(cells, (v) => tformed[v]), fill = Float32Array.from(cells, (v, i) => { if (gate[i] >= 0 || plate[i]) return 0; const r = lot[(v * 6007) % nk], o = i * 3, near = 1 - smooth(0.014, 0.080, slim[i]), patch = smooth(0.50, 0.75, wander(C[o] * 5, C[o + 1] * 5, C[o + 2] * 5, 23)), some = clamp(near * (0.08 + 0.56 * r * r) + (1 - near) * 0.34 * r * r * patch, 0, 0.74), come = smooth(-0.5, 5, now - firm[i]);
     // (On a body that is a month on its side its thickness says how far: from clear lace to a plate with holes of every size in it, and at the thickest shut)
     if (coat) { const c = coat[i], q = smooth(0.40, 0.98, c + 0.34 * (r - 0.5)); return (size[root(i)] < 2 && lot[(v * 7841) % nk] < 0.62 * smooth(0.74, 0.96, c) ? SHUT : clamp(Math.max(0.86 * q, 0.4 * near * r), 0, 0.86)) * come; }
     // (What sets in the rain stays open. What sets in a drought dries shut, one pore after another, until it is a shell with a few holes in it; and sour water keeps some of those open. So the weeks of a month lie in it as bands)
@@ -227,7 +235,7 @@ export function netOf(g: Grown, now = 31, look: Look = FULL): Net {
     return (size[root(i)] < 2 && q < 0.80 * dry * (1 - 0.30 * Math.max(0, sour)) ? SHUT : clamp(Math.max(some, dry * (0.20 + 0.55 * r)), 0, 0.74)) * come; });
   cells.forEach((_, i) => {
     let w = 0; for (const e of walls[i]) w += wide[e < 0 ? -e - 1 : e]; w /= walls[i].length;
-    shut[i] = slim[i] < 0.0150 ? 2 : size[root(i)] < 2 && bore[i] - w < 0.0022 ? 1 : 0;
+    shut[i] = slim[i] < 0.0150 ? 2 : size[root(i)] < 2 && (plate[i] || bore[i] - w < 0.0022) ? 1 : 0;
   });
   const needles = new Map<number, number[]>(), begun = new Map<number, number>();
   for (const s of g.strands) { const P = s.path, way: number[] = [...s.q]; let k = P.length - 4; while (k > 28 && Math.hypot(P[k] - s.p[0], P[k + 1] - s.p[1], P[k + 2] - s.p[2]) < Math.hypot(s.q[0] - s.p[0], s.q[1] - s.p[1], s.q[2] - s.p[2])) k -= 4; for (k += 4; k < P.length; k += 4) way.push(P[k], P[k + 1], P[k + 2]); way.push(...s.p); if (index[s.tip] >= 0) { needles.set(index[s.tip], way); begun.set(index[s.tip], s.born); shut[index[s.tip]] = 2; } }
@@ -236,5 +244,18 @@ export function netOf(g: Grown, now = 31, look: Look = FULL): Net {
   // (and behind a wide opening there is no second wall)
   const free = Uint8Array.from({ length: nj }, (_, j) => +gates.some((o) => { let x = 0, y = 0, z = 0; for (const i of o.cells) { x += C[i * 3] / o.cells.length; y += C[i * 3 + 1] / o.cells.length; z += C[i * 3 + 2] / o.cells.length; } return Math.hypot(J[j * 3] - x, J[j * 3 + 1] - y, J[j * 3 + 2] - z) < o.wide * 1.35 + 0.045; }));
   const inner = innerOf({ junctions: nj, threads: nk, ends: Int32Array.from(ends), J, Jn, form, since, gone, bore, shut, fill, deep, loop, C, free }, slim, g.days, coat ? -2 : 1); for (let j = 0; j < nj; j++) if (inner.strut[j]) pin[j] = 0;
-  return { ...(g.bone ? { bone: g.bone } : {}), ...(coat ? { coat } : {}), round, pin, inner, gates, cells, junctions: nj, threads: nk, needles, begun, firm, solid, fill, gone, one: group.map((_, i) => root(i)), J, Jn, between: Int32Array.from(between, (v) => index[v]), ends: Int32Array.from(ends), M, Mn, wide, deep, since, form, fat, most, thin, jolt, shook, melt, tender, old, C, Cn, bore, shut, loop, walls };
+  const lift = wall && { J: new Float32Array(nj * 3), M: new Float32Array(nk * 3), ofJ: new Float32Array(nj), ofM: new Float32Array(nk) }; if (lift) {
+    // (a cell that lies across a step is the step: all its corners are drawn onto that edge, those of the one piece above and those of the other below)
+    const piece = Int16Array.from({ length: nj }, (_, j) => wall!.piece(J[j * 3], J[j * 3 + 1], J[j * 3 + 2])), other = new Int16Array(nj).fill(-1), near = new Float32Array(nj).fill(9);
+    for (let i = 0; i < nc; i++) for (const j of loop[i]) for (const q of loop[i]) if (piece[q] !== piece[j]) { const d = Math.hypot(J[j * 3] - J[q * 3], J[j * 3 + 1] - J[q * 3 + 1], J[j * 3 + 2] - J[q * 3 + 2]); if (d < near[j]) { near[j] = d; other[j] = piece[q]; } }
+    for (let j = 0; j < nj; j++) lift.ofJ[j] = wall!.raise(J[j * 3], J[j * 3 + 1], J[j * 3 + 2], lift.J.subarray(j * 3, j * 3 + 3), piece[j], other[j]);
+    for (let e = 0; e < nk; e++) {
+      const p = ends[e * 2], q = ends[e * 2 + 1]; if (piece[p] < 0 || piece[q] < 0 || lift.ofJ[p] < 0 || lift.ofJ[q] < 0) { lift.ofM[e] = piece[p] < 0 && piece[q] < 0 ? wall!.raise(M[e * 3], M[e * 3 + 1], M[e * 3 + 2], lift.M.subarray(e * 3, e * 3 + 3)) : -1; continue; }
+      // (a thread goes with its two ends; and one that runs along such an edge runs straight)
+      const on = piece[p] === piece[q] && other[p] >= 0 && other[q] === other[p] ? 1 : 0; lift.ofM[e] = Math.max(lift.ofJ[p], lift.ofJ[q]); for (let c = 0; c < 3; c++) lift.M[e * 3 + c] = (lift.J[p * 3 + c] + lift.J[q * 3 + c]) / 2 + on * ((J[p * 3 + c] + J[q * 3 + c]) / 2 - M[e * 3 + c]);
+    }
+  }
+  // (the lines in it. An arm has none: it has not grown from edge to edge, but on from its end)
+  const lines = wall && Float32Array.from({ length: nj }, (_, j) => wall.lines(J[j * 3], J[j * 3 + 1], J[j * 3 + 2]));
+  return { ...(g.bone ? { bone: g.bone } : {}), ...(coat ? { coat } : {}), ...(lift ? { lift } : {}), ...(lines ? { lines } : {}), ...(shell ? { plate } : {}), round, pin, inner, gates, cells, junctions: nj, threads: nk, needles, begun, firm, solid, fill, gone, one: group.map((_, i) => root(i)), J, Jn, between: Int32Array.from(between, (v) => index[v]), ends: Int32Array.from(ends), M, Mn, wide, deep, since, form, fat, most, thin, jolt, shook, melt, tender, old, C, Cn, bore, shut, loop, walls };
 }

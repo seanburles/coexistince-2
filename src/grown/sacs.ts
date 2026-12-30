@@ -43,17 +43,18 @@ bool laid() {
 
 /** What it is made of: a wall as thin as a bubble's, so that it is seen the most where one looks along it, and what fills it, which has the colour of the body and lets light through */
 export const SAC_STUFF = /* glsl */ `
-struct Sack { vec3 N, c, own; float wall, full, f, clear; bool within; };
+struct Sack { vec3 N, c, own, ink; float wall, full, f, clear; bool within; };
 Sack sackOf(vec3 P, vec3 N, vec3 V, vec4 kind) {
   Sack s; s.within = dot(N, V) < 0.; if (s.within) N = -N;                                             // (its far wall is seen from within)
   vec3 w = vec3(cloud(P * 34., 2, .5), cloud(P * 34. + 13.7, 2, .5), cloud(P * 34. + 21.1, 2, .5)) - .5; s.N = N = normalize(N + .10 * w);
   float nv = max(dot(N, V), 0.); s.f = 1. - nv; s.clear = max(kind.x, 0.); float v = cloud(P * 21. + w * 5., 3, .55), vein = .5 * smoothstep(.60, .40, cloud(P * 13. + w * 3. + 3., 3, .5)) * (1. - s.clear);
   // (its stalk goes over into the mass that it comes from)
   float root = smoothstep(-.75, -.05, kind.x); s.wall = clamp(mix(.05, .72, pow(s.f, 3.)) * mix(1.2, .8, s.clear) + .34 * vein, 0., 1.) * root; s.full = s.within ? 0. : (1. - exp(-2. * kind.y * nv * mix(30., 5., smoothstep(0., .7, s.clear)) * (.5 + v))) * root;
-  vec3 own = mix(uHigh, uAmber, .30 * smoothstep(.2, .8, kind.z)); s.c = mix(own, mix(uPale, vec3(1.), .30), .80 * smoothstep(.2, 1., s.clear) + .25 * vein); s.c = mix(s.c, uGift, kind.w * .85);
+  vec3 own = mix(uHigh, uAmber, .30 * smoothstep(.2, .8, kind.z)); s.c = mix(own, mix(uPale, vec3(1.), .30), .80 * smoothstep(.2, 1., s.clear) + .25 * vein); s.c = mix(s.c, uGift, kind.w * .85); s.ink = inked(kind.w * .85);
   s.own = mix(uAura, uFire, .6) * uOwn * (.35 + .65 * s.full);
   if (uBlack > 0.) { s.c = mix(s.c, vec3(.10, .09, .16), uBlack); s.own = mix(s.own, uAlive * (.10 + .75 * pow(s.f, 2.) + .35 * vein) * mix(1., .55, s.clear), uBlack); }
   if (uXray > 0.) { s.own = mix(s.own, mix(s.c, RAY, .5) * (.05 + .75 * s.f * s.f), uXray); }
+  s.own += uPassOf * passing(P) * (.15 + .75 * s.full + .45 * s.wall);
   return s;
 }
 // a lamp has a face, and what is wet and round shows it: a soft pane of light, bent as the skin is
@@ -66,7 +67,7 @@ vec3 sackLit(Sack s, vec3 V, vec3 L, vec3 by, vec3 bare, vec3 face, float wide) 
   // (a lamp's face is far brighter than all else, and where one looks along the skin nearly all of it comes back: it stays a sheen that the colour is seen through)
   vec3 sheen = face * F * (s.within ? .5 : 1.); sheen /= 1. + max(sheen.r, max(sheen.g, sheen.b)) / .42;
   // (light that goes in at the back is gathered by it, as by a drop of water, and comes out on this side)
-  vec3 wall = s.c / PI * by * (.60 * max(nl + .20, 0.) + .55 * max(-nl + .15, 0.)) * s.wall, in_ = s.c / PI * by * uInk * (.07 + .95 * through + .30 * max(nl, 0.)) * s.full * mix(.72, .20, s.clear);
+  vec3 wall = s.c / PI * by * (.60 * max(nl + .20, 0.) + .55 * max(-nl + .15, 0.)) * s.wall, in_ = s.c / PI * by * s.ink * (.07 + .95 * through + .30 * max(nl, 0.)) * s.full * mix(.72, .20, s.clear);
   vec3 hot = bare * uWet * (.55 * glint(s.N, V, L, sqrt(.0016 + wide)) + .22 * glint(s.N, V, L, sqrt(.03 + wide))) + sheen * smoothstep(0., .25, s.wall + s.full);
   return (wall + in_ + hot) * uDay;
 }

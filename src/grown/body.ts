@@ -6,14 +6,14 @@
 import { closer, roundOf, type Closer, type Faces, type View } from './closer.ts';
 import { films, tissueOf, type Fresh } from './flesh.ts';
 import { dayOf, lifeOf, poser } from './life.ts';
-import { netOf } from './net.ts';
+import { isPore, netOf } from './net.ts';
 import { holesOf, outOf, type Out } from './out.ts';
 import { printOf, type Print } from './print.ts';
 import { runsOf, widen, type Runs } from './runs.ts';
 import { withinOf } from './within.ts';
 import { normals, rounded, shapeOf, soften, split, type Meets, type Shape } from './shape.ts';
 import type { Grown } from './sim.ts';
-import { meant, opened, SLICE, spot } from './trunk.ts';
+import { buds, meant, SLICE, spot, type Trunk } from './trunk.ts';
 
 /** a surface to be drawn: where it is, which way it faces, and four numbers to each corner that say what it is made of there */
 export type Matter = Fresh;
@@ -47,14 +47,14 @@ export interface Body {
 
 export interface Sign { day: number; what: 'arm' | 'window'; at: [number, number, number]; /** where it lies on a slice that is still to open (see `there`) */ rides?: number[]; /** from when on there is something to be seen there, if that is not at once */ seen?: number; /** how many measured pools it is for */ pools?: number }
 /** where an arm comes out of the body, and when: it sets out from the middle of a slice, and is out once it has gone as far as that is broad */
-function leaves(T: number[], { path, laid }: Grown['strands'][number]): Pick<Sign, 'at' | 'seen'> { const out = spot(T, path[0], path[1], path[2]).w; let k = 0; while (k + 8 <= path.length && Math.hypot(path[k] - path[0], path[k + 1] - path[1], path[k + 2] - path[2]) < out) k += 4; return { at: [path[k], path[k + 1], path[k + 2]], seen: laid[k / 4] }; }
+function leaves(T: Trunk, { path, laid }: Grown['strands'][number]): Pick<Sign, 'at' | 'seen'> { const out = spot(T, path[0], path[1], path[2]).w; let k = 0; while (k + 8 <= path.length && Math.hypot(path[k] - path[0], path[k + 1] - path[1], path[k + 2] - path[2]) < out) k += 4; return { at: [path[k], path[k + 1], path[k + 2]], seen: laid[k / 4] }; }
 /** the slice that something lies on, if that opens only after it was laid */
-function ridesOn(g: Grown, at: ArrayLike<number>): Pick<Sign, 'rides'> { if (g.build!.kind !== 'ledges') return {}; const T = g.trunk!, o = Math.round(spot(T, at[0], at[1], at[2]).at) * SLICE; return { rides: [T[o], T[o + 1], T[o + 2], T[o + 5], meant(T[o + 3], g.days.length - T[o + 5])] }; }
+function ridesOn(g: Grown, at: ArrayLike<number>): Pick<Sign, 'rides'> { if (!buds(g.build!.kind)) return {}; const T = g.trunk!, o = Math.round(spot(T, at[0], at[1], at[2]).at) * SLICE; return { rides: [T[o], T[o + 1], T[o + 2], T[o + 5], meant(T[o + 3], g.days.length - T[o + 5])] }; }
 /** What the water did is how broad the slice of a day is, with the mantle at its sides; or, on one that opens along its back, how wide that opening is */
 function acrossOf(g: Grown): Float32Array {
   const T = g.trunk!, n = T.length / SLICE, to = new Float32Array(n * 6), slit = g.build!.kind === 'slit', line = slit ? g.mouths?.find((m) => m.line)?.line ?? [] : [];
   for (let i = 0; i < n; i++) {
-    const o = i * SLICE, s = spot(T, T[o], T[o + 1], T[o + 2]); let mid = [T[o], T[o + 1], T[o + 2]], half = s.fin > 0.02 ? 0.88 * s.w + s.fin : s.w; /* (as broad as it was on its own day) */ if (g.build!.kind === 'ledges') half = opened(meant(s.w, g.days.length - T[o + 5]), 0);
+    const o = i * SLICE, s = spot(T, T[o], T[o + 1], T[o + 2]); let mid = [T[o], T[o + 1], T[o + 2]], half = s.fin > 0.02 ? 0.88 * s.w + s.fin : s.w;
     if (slit) { let k = -1, near = 0.02; for (let q = 0; q < line.length; q += 4) { const d = Math.abs(line[q + 1] - T[o + 1]); if (d < near) { near = d; k = q; } } half = k < 0 ? 0 : line[k + 3]; mid = k < 0 ? mid.map((v, c) => v + s.n[c] * s.h) : line.slice(k, k + 3); }
     for (let c = 0; c < 3; c++) { to[i * 6 + c] = mid[c] - s.e[c] * half; to[i * 6 + 3 + c] = mid[c] + s.e[c] * half; }
   }
@@ -94,7 +94,7 @@ export function bodyOf(g: Grown): Body {
     trunk: g.trunk ? Float32Array.from({ length: g.trunk.length / SLICE * 6 }, (_, i) => g.trunk![Math.floor(i / 6) * SLICE + (i % 6)]) : null,
     across: g.trunk ? acrossOf(g) : null,
     signs: g.trunk ? [...g.strands.map((s): Sign => ({ day: s.born, what: 'arm', ...leaves(g.trunk!, s), ...ridesOn(g, s.path) })), ...(g.mouths ?? []).filter((m) => !m.line && !m.lesser).map((m): Sign => ({ day: m.day, what: 'window', at: m.at as Sign['at'], ...ridesOn(g, m.at), ...(m.pools ? { pools: m.pools } : {}) }))].sort((a, b) => (a.seen ?? a.day) - (b.seen ?? b.day)) : [],
-    came: { points: Float32Array.from(g.strands, (s) => s.born).sort(), pores: Float32Array.from(net.cells, (v) => g.skin.born[v]).sort() }, last, ball: { x: mid[0], y: mid[1], z: mid[2], r }, mass: { index: mass.index },
+    came: { points: Float32Array.from(g.strands, (s) => s.born).sort(), pores: Float32Array.from(g.trunk ? net.cells.filter((_, i) => isPore(net, i)) : net.cells, (v) => g.skin.born[v]).sort() }, last, ball: { x: mid[0], y: mid[1], z: mid[2], r }, mass: { index: mass.index },
     grows() {
       const { shape } = growing(), { quads, meets } = split(shape), pos = f(shape.corners * 3), kind = f(shape.corners * 4), runs = runsOf(quads, (shape.place(pose(last), pos, kind), pos));
       // (it stood otherwise before: so a run of its faces reaches as far as it ever does)

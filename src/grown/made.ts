@@ -3,10 +3,10 @@
 // Out of these it can be grown again at any time, the same to the last pore. They are all that a body is: what is kept beside them
 // (the body itself, and its picture) is there so that nobody has to wait for it.
 
-import { LYING } from './frame.ts';
+import { lyingOf } from './frame.ts';
 import { moved, type Hands, type Outs } from './hands.ts';
 import { stamp } from './keep.ts';
-import { habitLaid, monthOf } from './kinds.ts';
+import { habitLaid, monthOf, sendsOf } from './kinds.ts';
 import type { Laid } from './laid.ts';
 import { daysOf, habitOf, type Row } from './nature.ts';
 import type { From } from './one.ts';
@@ -27,8 +27,10 @@ export const daysMade = (m: Made): Day[] => (m.kind ? laidDays(m.place, m.kind, 
 export const habitMade = (m: Made): Habit => moved(m.kind ? habitLaid(m.kind, yearOf(m), seedOf(`${m.place} ${m.days[0].date.slice(0, 7)}`, m.other), daysMade(m), monthOf(m.days, yearOf(m), m.ph), m.other, m.marks) : habitOf(yearOf(m), seedOf(m.place, m.other)), m.hands);
 /** says which body it is: one that was kept by another stamp is out of date */
 export const stampOf = (m: Made): string => stamp(m.kind ? daysMade(m) : m.days, habitMade(m));
+/** how much comes out of it, as its maker has it. (One that sends out something else has no threads; the same slider moves that) */
+export const outsOf = (kind: Laid | undefined, t: Outs): Outs => (sendsOf(kind) ? { sacs: t.sacs, threads: -1, sends: t.threads } : { sacs: t.sacs, threads: t.threads });
 /** what it is grown from; and where it is kept, if it is */
-export const fromMade = (m: Made, url?: string): From => ({ ...(url ? { kept: { url, from: stampOf(m) } } : {}), grow: { days: daysMade(m), habit: habitMade(m) }, outs: { sacs: m.tint.sacs, threads: m.tint.threads }, ...(m.kind ? { stance: LYING } : {}) });
+export const fromMade = (m: Made, url?: string): From => ({ ...(url ? { kept: { url, from: stampOf(m) } } : {}), grow: { days: daysMade(m), habit: habitMade(m) }, outs: outsOf(m.kind, m.tint), ...(m.kind ? { stance: lyingOf(m.kind) } : {}) });
 /** Its colours are those of its place and of its month; and each of the others of the same month is a little off from the first, by chance: so far that they can be told apart, and not so far that one would not know them for its own */
 export function coloursMade(m: Made): Colours {
   const c = chance(seedOf(`${m.place} ${m.days[0].date.slice(0, 7)} colour`, m.other) + 1), apart: [number, number] | undefined = m.other ? [30 * (c() - 0.5), 0.34 * (c() - 0.5)] : undefined;

@@ -13,6 +13,7 @@
 
 import { lying } from './laid.ts';
 import type { Build, Mouth, Start } from './plans.ts';
+import type { Trunk } from './trunk.ts';
 
 export interface Reading { date: string; water: number; flow: number; air: number; snow: number; rain: number; wet: number; wind: number; u: number; v: number; quakes: number; magnitude: number }
 
@@ -51,7 +52,7 @@ export interface Habit {
   build?: Build;
 }
 /** Another body that stands near while it grows: which way that is, as this one lies in itself; and by day how far it is drawn to it, from one to nothing, or shrinks from it, down to less one */
-export interface Beside { way: number[]; pull: number[] }
+export interface Beside { way: number[]; pull: number[]; /** and how much it has had of it by then, or has given it (course.ts) */ fed?: number[] }
 
 export interface Strand { born: number; /** x, y, z and thickness, node by node, and the day each was laid */ path: number[]; laid: number[]; /** its end, and the way that goes; and a little behind it the cell at which the skin ends: what stands out of that is a needle, too fine for pores */ p: number[]; d: number[]; tip: number; q: number[]; /** at which of its nodes that is, and which way is round to the side there */ at: number; side: number[]; long: number; bend: number; /** the way out from the axis where it began, and how far from the axis it comes to lean, as a sine and a cosine */ out: number[]; end: number[]; length: number; /** how broad it is where it begins, over how long a way that is lost, and how stout it is beyond */ root: number; flare: number; limb: number; ring: number; vigour: number; /** how fast its end is going, a day; nothing once it has stopped */ speed: number; /** an arm (see plans.ts) */ arm?: Start['arm'] }
 export interface Skin {
@@ -62,7 +63,7 @@ export interface Skin {
 export interface Mass { path: number[]; laid: number[] }
 /** how it all stood at one moment: its cells, how far each had set and who was beside whom; and of each strand its end, where its skin ended, and at which node */
 export interface Moment { day: number; count: number; x: Float32Array; set: Float32Array; ring: number[][]; ends: { p: number[]; q: number[]; at: number }[] }
-export interface Grown { skin: Skin; strands: Strand[]; mass: Mass; days: Day[]; moments: Moment[]; quakes: { day: number; magnitude: number }[]; /** how stout its skeleton is (see `Habit`), where that is not as its days make it */ bone?: number; /** what it is like, if it is one that lies on its side; the wide openings that this leaves it; and its slices (see trunk.ts) */ build?: Build; mouths?: Mouth[]; trunk?: number[] }
+export interface Grown { skin: Skin; strands: Strand[]; mass: Mass; days: Day[]; moments: Moment[]; quakes: { day: number; magnitude: number }[]; /** how stout its skeleton is (see `Habit`), where that is not as its days make it */ bone?: number; /** what it is like, if it is one that lies on its side; the wide openings that this leaves it; and its slices (see trunk.ts) */ build?: Build; mouths?: Mouth[]; trunk?: Trunk }
 /** a day's readings, each from nothing to one between fixed ends: never measured against days that are still to come. (`blow` is the wind as it is, in km/h. `moist`: how much of what the air could have taken in these days had fallen: nothing in a drought, one in the rain. `acid`: how sour the water there is, up to one, or how full of lime, down to less one) */
 export interface Day { warm: number; flow: number; cold: number; wet: number; wind: number; wx: number; wz: number; quake: number; blow?: number; moist?: number; acid?: number; own?: number; /** what fell, in millimetres */ mm?: number; /** and on how many days it rained hard, where some days are taken together (laid.ts) */ hard?: number }
 
@@ -114,7 +115,7 @@ export interface Bud { pos: Float32Array; nor: Float32Array; index: Uint16Array 
 export function grow(days: Day[], habit: Habit, keepEvery = 0, heard?: (day: number, cells: number, bud: () => Bud) => void, beside?: Beside): Grown {
   const wander = ownWander(habit.build?.lot);
   const nd = days.length, rnd = chance(habit.seed), deal = habit.steady ? chance(habit.seed ^ 0x5bd1e995) : rnd, MOST = 26000, plan = habit.build ? lying(habit.build, chance(habit.seed ^ 0x2f6e2b1), days.length) : null, leans = habit.lean ?? [112, 2.9], opens = habit.open ?? [14, 40], round = habit.turn === undefined ? GOLDEN : habit.turn * Math.PI / 180;
-  const near2 = beside?.way ?? [0, 0, 0], pulled = (t: number) => { if (!beside) return 0; const i = Math.min(nd - 1, Math.floor(t)); return mix(i ? beside.pull[i - 1] : 0, beside.pull[i], smooth(0, 0.7, t - i)); };
+  const near2 = beside?.way ?? [0, 0, 0], pulled = (t: number) => { if (!beside) return 0; const i = Math.min(nd - 1, Math.floor(t)); return mix(i ? beside.pull[i - 1] : 0, beside.pull[i], smooth(0, 0.7, t - i)); }, fedBy = (t: number) => { const f = beside?.fed; if (!f) return 0; const i = Math.min(nd - 1, Math.floor(t)); return mix(i ? f[i - 1] : 0, f[i], smooth(0, 1, t - i)); };
   // (a reading does not jump at midnight: it goes over from one day to the next, and never ahead of itself)
   const at = (t: number, k: 'flow' | 'wind' | 'cold' | 'wet' | 'wx' | 'wz' | 'moist' | 'own') => { const i = Math.min(nd - 1, Math.floor(t)), f = smooth(0, 0.5, t - i); return mix((i ? days[i - 1][k] : days[0][k]) ?? 0.5, days[i][k] ?? 0.5, f); };
 
@@ -215,7 +216,7 @@ export function grow(days: Day[], habit: Habit, keepEvery = 0, heard?: (day: num
 
     let starts: Start[] = [];
     if (plan) {
-      const was = front.slice(); starts = plan.step({ t, dt, flow, wind, cold, wet, moist: at(t, 'moist'), wx, wz, own: at(t, 'own'), px: pull * near2[0], pz: pull * near2[2], day: today }); front = plan.front.slice(); wide = plan.wide; axis = plan.axis;
+      const was = front.slice(); starts = plan.step({ t, dt, flow, wind, cold, wet, moist: at(t, 'moist'), wx, wz, own: at(t, 'own'), px: pull * near2[0], pz: pull * near2[2], fed: fedBy(t), day: today }); front = plan.front.slice(); wide = plan.wide; axis = plan.axis;
       // (its end goes forward as a cap, and takes the skin on it along: what is new comes up behind that, as on the end of a root)
       { const w = wide + OFF, go = front.map((v, c) => v - was[c]); for (let v = 0; v < count; v++) { if (dead[v] || set[v] >= 1) continue; const o = v * 3, a = x[o] - was[0], b = x[o + 1] - was[1], c = x[o + 2] - was[2], ahead = (a * axis[0] + b * axis[1] + c * axis[2]) / w; if (ahead < -0.4 || a * a + b * b + c * c > 2.6 * w * w) continue; const m = smooth(-0.4, 0.3, ahead) * (1 - smooth(0.45, 1, set[v])); x[o] += go[0] * m; x[o + 1] += go[1] * m; x[o + 2] += go[2] * m; } }
     } else {
@@ -362,7 +363,7 @@ export function grow(days: Day[], habit: Habit, keepEvery = 0, heard?: (day: num
     for (let v = 0; v < count; v++) if (!dead[v] && set[v] < 1) {
       const quiet = 1 - busy[v];
       if (quiet < 0.5) tformed[v] = t;
-      set[v] = Math.min(1, set[v] + dt * ((0.012 + 0.27 * quiet * quiet) * (0.8 + 0.6 * cold) + 1.6 * ripe[v]));
+      set[v] = Math.min(1, set[v] + dt * ((0.012 + 0.27 * quiet * quiet * (plan?.sets ?? 1)) * (0.8 + 0.6 * cold) + 1.6 * ripe[v]));
     }
 
     // its cells divide where they have grown too large: across their length, as living cells do. Rain and snow let them grow larger
@@ -373,7 +374,7 @@ export function grow(days: Day[], habit: Habit, keepEvery = 0, heard?: (day: num
         const o = v * 3, R = ring[v], n = R.length; if (n < 4) continue;
         // (how large it may grow is its own, and its neighbourhood's: there are fine patches and coarse ones. A point has no room for large ones.
         // None divides so small that one of its halves would be swallowed by the other at once: they would go on doing that until there was no room for any more)
-        const patch = 0.55 + 1.25 * smooth(0.38, 0.72, wander(x[o] * 5.5, x[o + 1] * 5.5, x[o + 2] * 5.5, 61)), fine = plan ? 0.48 * Math.min(pore, Math.max(0.0105, 0.80 * near[v])) : 0, most = Math.max(fine, Math.min(pore * Math.min(1.75, want[v] * patch * (0.78 + 0.75 * wet)) * (plan ? plan.bore(x[o], x[o + 1], x[o + 2]) : 1), Math.max(0.0105, habit.close * (plan?.close ?? 1) * near[v] * clamp(want[v], 0.65, 1.6)))), gx = grain[o], gy = grain[o + 1], gz = grain[o + 2], g2 = gx * gx + gy * gy + gz * gz, A = area(v) * Math.sqrt(1 - g2);
+        const patch = 0.55 + 1.25 * smooth(0.38, 0.72, wander(x[o] * 5.5, x[o + 1] * 5.5, x[o + 2] * 5.5, 61)), fine = plan ? 0.48 * Math.min(pore, Math.max(0.0105, 0.80 * near[v])) : 0, most = Math.max(fine, Math.min(pore * (plan ? mix(Math.min(1.75, want[v] * patch * (0.78 + 0.75 * wet)), Math.min(1.25, Math.sqrt(want[v])), plan.even) : Math.min(1.75, want[v] * patch * (0.78 + 0.75 * wet))) * (plan ? plan.bore(x[o], x[o + 1], x[o + 2]) : 1), Math.max(0.0105, habit.close * (plan?.close ?? 1) * near[v] * clamp(want[v], 0.65, 1.6)))), gx = grain[o], gy = grain[o + 1], gz = grain[o + 2], g2 = gx * gx + gy * gy + gz * gz, A = area(v) * Math.sqrt(1 - g2);
         let ext = 0; for (const r of R) ext = Math.max(ext, span(v, r));
         if (A < most * most * 1.05 && ext < most * 2.1) continue;
         const N = [nor[o], nor[o + 1], nor[o + 2]], e1 = unit(cross(Math.abs(N[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], N)), e2 = cross(N, e1);

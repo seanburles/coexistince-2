@@ -2,8 +2,8 @@
 // Home: the premise, one living body, and a way in.
 //
 // The first of the six stands there grown, lying on its side as it does on its own page, so that there is one to see at once; then, one after
-// another, each of them is born and grows through its month, with the readings of the day that it is in. Under that all six, each with the row of
-// its days. (The page before this one: /lab/home-before.)
+// another, each of them is born and grows through its month, with the readings of the day that it is in. Under that all of them, each with the row of
+// its days: the six, and what the work has grown besides them (what a maker publishes stands among the specimens). (The page before this one: /lab/home-before.)
 import Site from '../layouts/Site.astro';
 import Lying from '../components/Lying.astro';
 import { SIX, placeOf } from '../grown/places';
@@ -12,7 +12,7 @@ import { getCollection } from 'astro:content';
 import type { Made } from '../grown/made';
 
 // (one that is hidden is left out; and one that a maker has changed in the Creator, and published anew, stands here as it was published)
-const files = await getCollection('grown'), all = SIX.map((id) => files.find((e) => e.id === id)).filter((e) => e !== undefined), seen = all.filter((e) => !e.data.hidden), shown = seen.length ? seen : all;
+const all = (await getCollection('grown')).filter((e) => SIX.includes(e.id) || !e.data.maker).sort((a, b) => a.data.order - b.data.order), seen = all.filter((e) => !e.data.hidden), shown = seen.length ? seen : all;
 const six = shown.map(({ id, data: { name, place, other, days, kind, usual, ph, marks, hands, tint, wide, span } }) => ({ id, name, wide, span, region: placeOf(place)!.region, made: { place, other, days, kind, usual, ph, marks, hands, tint } as Made }));
 const first = six[0], end = first.made.days.length - 1;
 ---
@@ -29,7 +29,7 @@ const first = six[0], end = first.made.days.length - 1;
         <p class="lede">
           COEXISTENCE is an artificial ecosystem in which real natural events shape the lives of imagined organisms. Each body pairs a rigid lattice with soft, responsive tissue.
         </p>
-        <p class="acts"><a class="primary" href="/exhibition">Enter Exhibition</a><a class="second" href="/about">About</a></p>
+        <p class="acts"><a class="primary" href="/exhibition" data-astro-prefetch>Enter Exhibition</a><a class="second" href="/about">About</a></p>
       </div>
       <p class="meta quiet note" id="note"><a href={`/specimens/${first.id}`} id="whose">{first.name}</a><span id="when">{dated(first.made.days[end].date, { day: 'numeric', month: 'long', year: 'numeric' })}</span><span id="what">{readingsOf(first.made, end).slice(0, 4).map((r) => `${r.name} ${r.value}${r.unit ? ` ${r.unit}` : ''}`).join(' · ')}</span></p>
     </section>
@@ -38,7 +38,7 @@ const first = six[0], end = first.made.days.length - 1;
       <header>
         <p class="meta">What grows them</p>
         <h2>Each body is a month lying on its side, at one place on Earth.</h2>
-        <p class="lede">Its tail is the first day and its front the last. What the water did there, day by day, draws its outline: that is the row under each of them. Then wind bends it, hard rain opens windows in it, and cold thickens its wall.</p>
+        <p class="lede">Its tail is the first day and its front the last. What the water did there decides how it grows, and the row under each of them shows that, day by day. Then wind bends it, hard rain opens windows in it, and cold thickens its wall.</p>
       </header>
       <div class="cards">
         {six.map((f) => <Lying id={f.id} name={f.name} made={f.made} wide={f.wide} span={f.span} />)}
@@ -59,7 +59,7 @@ const first = six[0], end = first.made.days.length - 1;
         </article>
         <article>
           <h3>A response to the world</h3>
-          <p class="soft">High water, rain and warmth open a body; wind and cold close it. When two of them meet, that is why they are drawn together, hesitate, or keep apart.</p>
+          <p class="soft">High water, rain and warmth open a body; wind and cold close it. That is why two of them are drawn together, hesitate, or keep apart. What comes of it is up to their waters: one grows by the other, both lose their colour, the two become one, or a new body begins.</p>
         </article>
       </div>
     </section>
@@ -92,7 +92,9 @@ const first = six[0], end = first.made.days.length - 1;
 
   .three > div { margin-top: 2rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3rem 3.3vw; }
   .three article { display: grid; gap: 1rem; align-content: start; }
-  @media (max-width: 1100px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* (the last, if it has a row to itself, stands in the middle of that) */
+  .cards > :global(.lying:last-child:nth-child(3n + 1)) { grid-column: 2; }
+  @media (max-width: 1100px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cards > :global(.lying:last-child:nth-child(3n + 1)) { grid-column: auto; } .cards > :global(.lying:last-child:nth-child(odd)) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 1.5vw); } }
   @media (max-width: 880px) {
     .hero { --l: 5vw; --r: 5vw; --t: 4.6rem; --b: 27rem; align-items: flex-end; padding-bottom: 5.4rem; }
     .words { gap: 1.1rem; max-width: 38rem; }
@@ -101,7 +103,7 @@ const first = six[0], end = first.made.days.length - 1;
     .note #what { display: none; }
     .three > div { grid-template-columns: 1fr; }
   }
-  @media (max-width: 680px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 680px) { .cards { grid-template-columns: minmax(0, 1fr); } .cards > :global(.lying:last-child:nth-child(odd)) { width: 100%; } }
 </style>
 
 <script>

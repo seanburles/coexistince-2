@@ -3,7 +3,7 @@
 import type { Out } from './out';
 import { bodyOf, type Body, type Layers, type Matter, type Moment, type Round, type Still } from './body';
 import type { Closer, View } from './closer';
-import { keep, recall } from './keep';
+import { brought, keep } from './keep';
 import { grow, type Beside, type Bud, type Day, type Grown, type Habit } from './sim';
 import { inspect, toSTL, type Report } from '../export/stl';
 
@@ -15,15 +15,14 @@ const whole = (m: Matter) => [m.pos, m.nor, m.kind, m.index].map((a) => a.buffer
 const arrays = (m: Moment) => [m.bone.pos, m.bone.nor, m.bone.kind, m.bone.raw, m.mass.pos, m.mass.nor, m.mass.kind, m.film.pos, m.film.nor, m.film.kind, m.film.index].map((a) => a.buffer), tell = (t: Told, over: Transferable[] = []) => (self as unknown as Worker).postMessage(t, over);
 let body: Body, own: Grown;
 const packed = async (b: Uint8Array) => new Uint8Array(await new Response(new Blob([b as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
-const open = async (address: string) => { const r = await fetch(address); if (!r.ok || !r.body) throw new Error(`${r.status}`); return recall(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())); };
 self.onmessage = async ({ data }: MessageEvent<Ask>) => {
   if ('grow' in data || 'read' in data) {
-    const t = performance.now(); let g: Grown; if ('grow' in data) { const { buds } = data; g = grow(data.grow, data.habit, 24, (heard, pores, look) => { if (!buds) { if (Math.abs(heard - Math.round(heard)) < 1e-6) tell({ heard, pores }); return; } const bud = look(); tell({ heard, pores, bud }, [bud.pos.buffer, bud.nor.buffer, bud.index.buffer]); }, data.beside); } else { const kept = await open(data.read).catch(() => null); if (!kept || kept.from !== data.from) { tell({ stale: true }); return; } g = kept; }
+    const t = performance.now(); let g: Grown; if ('grow' in data) { const { buds } = data; g = grow(data.grow, data.habit, 24, (heard, pores, look) => { if (!buds) { if (Math.abs(heard - Math.round(heard)) < 1e-6) tell({ heard, pores }); return; } const bud = look(); tell({ heard, pores, bud }, [bud.pos.buffer, bud.nor.buffer, bud.index.buffer]); }, data.beside); } else { const kept = await brought(data.read).catch(() => null); if (!kept || kept.from !== data.from) { tell({ stale: true }); return; } g = kept; }
     // (first the day that is asked for, so that there is something to see; and then what it takes to go through the others)
     own = g; body = bodyOf(g); const { came, last, ball, outline, hull, tracks, mass, trunk, across, signs } = body, day = Math.min(data.day, last), still = body.still(day), soft = body.soft(day);
     tell({ body: { came, last, ball, outline, hull, tracks, mass, trunk, across, signs }, still, soft, day, took: performance.now() - t }, [...all(still), soft.mass.pos.buffer, soft.mass.nor.buffer, soft.mass.kind.buffer, ...whole(soft.film)]);
     const room = [body.room(), body.room(), body.room()]; const grows = body.grows(), films = body.films().slice(); tell({ grows, films, room }, [...room.flatMap(arrays), films.buffer, ...way(grows.round)]);
-    const out = body.out(); tell({ out }, [out.sacs, out.threads].flatMap((o) => [o.own, o.stands, o.at, o.index]).concat(out.path).map((a) => a.buffer as ArrayBuffer));
+    const out = body.out(); tell({ out }, [out.sacs, out.threads].flatMap((o) => [o.own, o.stands, o.at, o.index]).concat(out.path, out.vents).map((a) => a.buffer as ArrayBuffer));
   } else if ('at' in data) { body.at(data.at, data.to); tell({ moment: data.to }, arrays(data.to)); }
   else if ('layers' in data) { const layers = body.layers(data.layers.filter((d) => d < body.last)); tell({ layers }, [layers.index, ...layers.pos, ...layers.nor].map((a) => a.buffer)); }
   else if ('keep' in data) { const kept = await packed(keep(own, data.keep)); tell({ kept }, [kept.buffer]); }

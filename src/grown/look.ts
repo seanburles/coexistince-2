@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import { Air } from './air';
+import { Drifts } from './drift';
 import type { Matter, Still } from './body';
 import type { Closer } from './closer';
 import { even } from './even';
@@ -35,6 +36,8 @@ uniform mat4 uView, uLens, uShade; uniform vec3 uEye, uLampAt, uLampAim, uLampTi
 const VERTEX = COMMON + /* glsl */ `
 in vec3 position; in vec3 normal; in vec4 kind; out vec3 vP, vN; out vec4 vK;
 void main() { vP = position; vN = normal; vK = kind; vK.z -= 2. * floor(kind.z * .5); gl_Position = uLens * uView * vec4(position, 1.); }`;
+/** (of bone the third number says more than how warm it is there, and is left as it is) */
+const BONE_V = VERTEX.replace(' vK.z -= 2. * floor(kind.z * .5);', '');
 const SHADE_V = /* glsl */ `precision highp float; uniform mat4 uShade; in vec3 position; void main() { gl_Position = uShade * vec4(position, 1.); }`;
 const SHADE_F = /* glsl */ `precision highp float; out vec4 colour; void main() { colour = vec4(1.); }`;
 
@@ -145,7 +148,7 @@ export class LookAt {
   private boneShade: THREE.WebGLRenderTarget; private fleshShade: THREE.WebGLRenderTarget; private shadeStuff: THREE.RawShaderMaterial; private stuffs: Record<'bone' | 'flesh' | 'film', THREE.RawShaderMaterial>;
   private sheet: THREE.Mesh; private sheets = new THREE.Scene(); private avg: THREE.RawShaderMaterial; private finish: THREE.RawShaderMaterial; private none = new THREE.Camera();
   /** the picture that is shown as long as something moves */ readonly live: Live;
-  /** what there is in the room besides: it is laid over either picture. (Nothing of it, unless it is asked for) */ readonly air: Air; private seen: Seen | null = null;
+  /** what there is in the room besides: it is laid over either picture. (Nothing of it, unless it is asked for) */ readonly air: Air; /** and what the bodies send out into it */ readonly drifts: Drifts; private seen: Seen | null = null;
   readonly centre = new THREE.Vector3(); get radius() { return this.live.first.radius; } set radius(r: number) { this.live.first.radius = r; }
 
   constructor(canvas: HTMLCanvasElement, shadeSize = 2048) {
@@ -159,7 +162,7 @@ export class LookAt {
       uLampPower: { value: 1 }, uLampWet: { value: 1 }, uRoom: { value: 0 }, uNear: { value: 1 }, uFar: { value: 9 }, uSeed: { value: 0 }, uShare: { value: 1 }, uTurn: { value: 0 }, uBoneShade: { value: this.boneShade.depthTexture }, uFleshShade: { value: this.fleshShade.depthTexture }, uCloud: { value: clouds() }, uEven: { value: null }, uShift: { value: new THREE.Vector2() }, uTexel: { value: 1 / shadeSize }, ...this.tune,
     };
     const make = (fragmentShader: string, more: object = {}) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERTEX, fragmentShader, uniforms: this.u as never, side: THREE.DoubleSide, ...more });
-    this.stuffs = { bone: make(BONE_F), flesh: make(FLESH_F), film: make(FILM_F, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }) };
+    this.stuffs = { bone: make(BONE_F, { vertexShader: BONE_V }), flesh: make(FLESH_F), film: make(FILM_F, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }) };
     this.shadeStuff = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SHADE_V, fragmentShader: SHADE_F, uniforms: { uShade: this.u.uShade } as never, side: THREE.DoubleSide, colorWrite: false });
     this.scene.add(this.flesh, this.bone, this.film, this.out);
     const plane = new THREE.BufferGeometry(); plane.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -167,7 +170,7 @@ export class LookAt {
     this.avg = new THREE.RawShaderMaterial({ ...flat, fragmentShader: MEAN_F, uniforms: { uOne: { value: null }, uMean: { value: null }, uPart: { value: 1 }, uMost: { value: 9 } } });
     this.finish = new THREE.RawShaderMaterial({ ...flat, fragmentShader: FINISH_F, uniforms: { uMean: { value: null }, uLive: { value: null }, uShone: { value: null }, uShine: { value: 0 }, uDone: { value: 1 }, uSize: { value: new THREE.Vector2(1, 1) }, uExpose: { value: 1 }, uGrain: { value: 0.016 }, uSeed: { value: 0 }, ...this.film35 } });
     this.sheet = new THREE.Mesh(plane, this.avg); this.sheet.frustumCulled = false; this.sheets.add(this.sheet);
-    this.air = new Air(r, this.u.uCloud.value as THREE.Data3DTexture); this.live = new Live(r, this.tune, [this.boneShade, this.fleshShade], shadeSize); { const b = this.live.first; b.centre = b.pivot = b.at = this.centre; } // (the one that a photograph can be taken of lies in the room as it does in itself)
+    this.air = new Air(r, this.u.uCloud.value as THREE.Data3DTexture); this.drifts = new Drifts(r, this.u.uCloud.value as THREE.Data3DTexture); this.live = new Live(r, this.tune, [this.boneShade, this.fleshShade], shadeSize); { const b = this.live.first; b.centre = b.pivot = b.at = this.centre; } // (the one that a photograph can be taken of lies in the room as it does in itself)
   }
 
   /** put a surface into it, as bone, flesh or film */
@@ -256,6 +259,6 @@ export class LookAt {
   draw(s: Seen) { this.live.draw(s); this.seen = s; }
   /** `done` says how far the photograph has come over the moving picture: all the way, or not at all, or in between */
   show(done = 1) { const f = this.finish.uniforms, r = this.renderer; this.sheet.material = this.finish; f.uMean.value = this.mean[0].texture; f.uLive.value = this.live.picture; f.uShine.value = done < 1 ? this.live.shine : 0; f.uShone.value = this.live.shone; f.uDone.value = done; f.uSize.value.set(this.w, this.h); f.uExpose.value = this.expose; f.uSeed.value = done > 0 ? this.tick % 997 : 0; r.setRenderTarget(null); r.render(this.sheets, this.none);
-    if (this.air.much > 0 && this.seen) { const { depth, range } = this.live; this.air.draw({ ...this.seen, depth, near: range[0], far: range[1] }, this.w, this.h); }
+    if (this.seen) { const { depth, range } = this.live, s = { ...this.seen, depth, near: range[0], far: range[1] }; this.drifts.draw(s, this.w, this.h); this.air.draw(s, this.w, this.h); }
   }
 }

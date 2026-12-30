@@ -29,7 +29,7 @@ interface Time { day: number; whole: boolean; faces: number; many: number; mids:
 export class One {
   last = 31; /** the time it stands at */ at = -1; private want = 0.5;
   came: { points: Float32Array; pores: Float32Array } = { points: new Float32Array(), pores: new Float32Array() }; /** where it is, by the day: x, y, z, how far round that, and the day */ hull: Float32Array = new Float32Array(); /** and where in that each pore begins */ tracks: Uint32Array = new Uint32Array(); radius = 1.4; /** if it lies on its side: where its days lie, and what each of them did to it (body.ts) */ trunk: Float32Array | null = null; across: Float32Array | null = null; signs: Sign[] = [];
-  /** what comes out of it, and how that moves; and where its bone is, for what has to keep clear of it. All that is there a little later than the rest */ soft: Soft | null = null; bones: Bones | null = null; whenOut?: (o: Out) => void; /** nothing is to move by itself: so it is all out at once */ calm = false; private rest: BufferGeometry[] = [];
+  /** what comes out of it, and how that moves; and where its bone is, for what has to keep clear of it. All that is there a little later than the rest */ soft: Soft | null = null; bones: Bones | null = null; whenOut?: (o: Out) => void; /** and its openings (see out.ts) */ vents: Float32Array = new Float32Array(); /** nothing is to move by itself: so it is all out at once */ calm = false; private rest: BufferGeometry[] = [];
   /** it can be shown */ ready = false; gone = false; heard?: (day: number, pores: number) => void;
   private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }); private look: LookAt; private laid: Partial<Record<Part, Laid>> = {}; private room: Moment[] = []; private runs: Uint32Array = new Uint32Array();
   private times: Time[] = [0, 1, 2].map(() => ({ day: -1, whole: false, faces: 0, many: 0, mids: new Float32Array() })); private asked: { time: number; day: number } | null = null; private pieces: { of: Laid; name: Name; time: number; all: Float32Array; at: number }[] = []; private moment: Moment | null = null; private shows = [-1, -1];
@@ -49,7 +49,7 @@ export class One {
         else if ('grows' in data) {
           const { index, round } = data.grows, g = this.being, r = (this.room = data.room), n = (a: Float32Array) => a.length / 3; for (const m of r) m.steady = true; this.runs = round.runs.mid;
           this.laid = { bone: this.look.lay('bone', n(r[0].bone.pos), index, g, round), mass: this.look.lay('flesh', n(r[0].mass.pos), this.mass, g), film: this.look.lay('film', n(r[0].film.pos), data.films, g) }; this.step();
-        } else if ('out' in data) { const o = data.out; this.bones = new Bones(this.hull, this.tracks, o.path); this.soft = new Soft(o, this.bones, this.calm).wants(from.outs); this.rest = this.look.live.comes(o, this.soft, this.being).map((m) => m.geometry); this.whenOut?.(o); }
+        } else if ('out' in data) { const o = data.out; this.vents = o.vents; this.bones = new Bones(this.hull, this.tracks, o.path); this.soft = new Soft(o, this.bones, this.calm).wants(from.outs); this.rest = this.look.live.comes(o, this.soft, this.being).map((m) => m.geometry); this.whenOut?.(o); }
         else if ('layers' in data) this.look.live.layer(this.being, data.layers);
         else if ('moment' in data) { this.put(data.moment); if (hurry && !this.ready) this.to(this.want, 0, 99); }
       };

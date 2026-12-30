@@ -6,13 +6,13 @@ import { getCollection } from 'astro:content';
 import Site from '../../layouts/Site.astro';
 import Body from '../../components/Body.astro';
 import Month from '../../components/Month.astro';
-import { courseOf } from '../../grown/course';
-import { handsOf, OUTS, TINTS } from '../../grown/hands';
+import { meetingOf } from '../../grown/course';
+import { handsOf, outsFor, TINTS } from '../../grown/hands';
 import { CALLED } from '../../grown/kinds';
 import { daysMade, type Made } from '../../grown/made';
 import { PAIRS } from '../../grown/pairs';
 import { nameOf, placeOf } from '../../grown/places';
-import { dated, looksOf, reading } from '../../grown/words';
+import { comesOf, dated, looksOf, reaches, reading } from '../../grown/words';
 
 export async function getStaticPaths() {
   const all = (await getCollection('grown')).sort((a, b) => a.data.order - b.data.order);
@@ -23,14 +23,13 @@ const { e, next } = Astro.props, d = e.data, { place, other, days: rows, hands, 
 const p = placeOf(d.place)!, first = d.days[0].date, last = d.days.at(-1)!.date, called = nameOf(d.place), grown = daysMade(made), limb = kind ? CALLED[kind].limb[0] : 'point';
 const many = (n: number) => n.toLocaleString('en-GB'), year = { day: 'numeric', month: 'long', year: 'numeric' } as const, days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
 // (what its maker moved by hand, if anything: that is said too)
-const by = [...handsOf(kind).map((h) => ({ ...h, v: d.hands[h.key] ?? 0 })), ...[...OUTS, ...TINTS].map((h) => ({ ...h, v: d.tint[h.key] ?? 0 }))].filter((h) => h.v).map((h) => `${h.name.toLowerCase()} toward ${(h.v < 0 ? h.less : h.more).toLowerCase().replace(/^toward /, '')}`);
+const by = [...handsOf(kind).map((h) => ({ ...h, v: d.hands[h.key] ?? 0 })), ...[...outsFor(kind), ...TINTS].map((h) => ({ ...h, v: d.tint[h.key] ?? 0 }))].filter((h) => h.v).map((h) => `${h.name.toLowerCase()} toward ${(h.v < 0 ? h.less : h.more).toLowerCase().replace(/^toward /, '')}`);
 // Whom it meets in the Exhibition: the six each meet the two beside them in the ring, through a whole season; any other meets one of the six, with that one's own readings of the same days
 const meets = d.beside ? [{ id: d.beside.place, made: [made, { ...d.beside, other: 0, hands: {}, tint: {} }] as [Made, Made], href: `/exhibition?with=${e.id}` }]
   : PAIRS.filter((q) => q.pages.includes(e.id)).map((q) => ({ id: q.pages.find((id) => id !== e.id)!, made: q.made, href: `/exhibition?pair=${q.key}` }));
 const told = meets.map((m) => {
-  const each = m.made[0].each ?? 1, all = m.made[0].days.length, course = courseOf(daysMade(m.made[0]), daysMade(m.made[1])), n = (be: string) => course.reduce((s, t, i) => s + (t.be === be ? Math.min(each, all - i * each) : 0), 0);
-  const parts = [[n('attract'), 'drawn together'], [n('hesitate'), 'hesitating'], [n('repel'), 'keeping apart']].filter(([k]) => k) as [number, string][];
-  return { ...m, name: nameOf(m.id), says: parts.map(([k, s], i) => `${i ? s : s[0].toUpperCase() + s.slice(1)} on ${i ? k : days(k)}`).join(', ') };
+  const name = nameOf(m.id), { course, deeds } = meetingOf(daysMade(m.made[0]), daysMade(m.made[1]), [m.made[0].ph, m.made[1].ph]), each = m.made[0].each ?? 1, all = m.made[0].days.length, together = course.reduce((s, t, i) => s + (t.be === 'attract' ? Math.min(each, all - i * each) : 0), 0);
+  return { ...m, name, says: comesOf(deeds, m.made[0].place === d.place ? 0 : 1, name), days: `Drawn together on ${together} of ${days(all)}` };
 });
 ---
 
@@ -51,7 +50,7 @@ const told = meets.map((m) => {
       <section class="kind">
         <h2>{kind ? 'How to read it' : 'Its place'}</h2>
         {kind && <p>{reading(rows)}</p>}
-        <p class="soft">{looksOf(made)}{by.length > 0 && ` Its maker then moved ${by.length > 1 ? `${by.slice(0, -1).join(', ')} and ${by.at(-1)}` : by[0]}, by hand.`}</p>
+        <p class="soft">{looksOf(made)}{kind && ` ${reaches(made)}`}{by.length > 0 && ` Its maker then moved ${by.length > 1 ? `${by.slice(0, -1).join(', ')} and ${by.at(-1)}` : by[0]}, by hand.`}</p>
       </section>
 
       <section class="month">
@@ -66,7 +65,7 @@ const told = meets.map((m) => {
           {told.map((m) => (
             <a href={m.href}>
               <img src={`/stills/grown/${m.id}.jpg`} alt="" loading="lazy" width="1600" height="1600" />
-              <span><b>{m.name}</b><small>{m.says}</small></span>
+              <span title={m.days}><b>{m.name}</b><small>{m.says}</small></span>
               <i aria-hidden="true">See them meet</i>
             </a>
           ))}
@@ -121,7 +120,7 @@ const told = meets.map((m) => {
   import { Reads } from '../../grown/reads';
   import { Stage } from '../../grown/stage';
 
-  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T, { slug, ...made } = JSON.parse($('made').textContent!) as Made & { slug: string }, viewer = $('viewer');
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T, { slug, ...made } = JSON.parse($('made').textContent!) as Made & { slug: string };
   const stage = new Stage($('stage'), { day: (t) => reads.at(t), there: () => { if (!made.kind) reads.began(stage.studio.came!.points); } });
   const reads = new Reads($('reads'), made, $('date'), (t) => stage.studio.seek(t));
   void stage.open(made, `/bodies/${slug}.body`, made.days.length).catch((e) => console.warn(e));

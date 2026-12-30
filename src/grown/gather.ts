@@ -4,11 +4,12 @@
 import usual from './usual.json' with { type: 'json' };
 import water from '../data/water.json' with { type: 'json' };
 import { long, readDays } from '../signals/month.ts';
-import { weighed, type Gathered } from './deal.ts';
+import { madeFrom, weighed, type Gathered } from './deal.ts';
+import type { Made } from './made.ts';
 import type { Row } from './nature.ts';
 import { marksOf, OWN, ownOf } from './own.ts';
-import { placeOf } from './places.ts';
-import type { Usual } from './water.ts';
+import { placeOf, seedOf, SIX } from './places.ts';
+import { MEASURED, type Usual } from './water.ts';
 
 export { dealt, madeFrom, type Gathered } from './deal.ts';
 /** out of days that were read before */
@@ -23,3 +24,10 @@ export function monthsAt(place: string, now = new Date()): string[] {
   const all = Array.from({ length: 24 }, (_, i) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1 - i, 15)).toISOString().slice(0, 7)); return all.filter((m) => !OWN.includes(place) || ownOf(place, datesOf(m)) !== null).slice(0, 12);
 }
 export const gatherMonth = (place: string, month: string): Promise<Gathered> => { const all = datesOf(month); return gather(place, all[0], all.at(-1)!, true); };
+
+/** Whom a body that is grown alone meets in the Exhibition: one of the six that is of another kind than itself, by its own number, so that nobody has picked (or the next of them, where what the water did there was not measured in these days) */
+export function metBy(b: Pick<Made, 'place' | 'other' | 'kind' | 'days'>): string {
+  const some = SIX.filter((id) => id !== b.place && MEASURED[id].kind !== b.kind), at = seedOf(b.place, b.other) % some.length, dates = b.days.map((r) => r.date); return [...some.slice(at), ...some.slice(0, at)].find((id) => !OWN.includes(id) || ownOf(id, dates))!;
+}
+/** and that one, with its own readings of the same days */
+export async function neighbour(b: Parameters<typeof metBy>[0]): Promise<Omit<Made, 'other' | 'hands' | 'tint'>> { const { other: _o, ...it } = madeFrom(await gather(metBy(b), b.days[0].date, b.days.at(-1)!.date, true)); return it; }

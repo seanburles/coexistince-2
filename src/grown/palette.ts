@@ -22,10 +22,12 @@ export function light(L: number, C: number, h: number): RGB {
   }
 }
 /** what of a body's look depends on its colours: see `tuning` in stuff.ts */
-export interface Colours { uYoung: RGB; uOld: RGB; uRim: RGB; uLow: RGB; uHigh: RGB; uAmber: RGB; uPale: RGB; uThick: RGB; uStain: RGB; uInk: RGB; uFlush: RGB; uDusk: RGB; uAura: RGB; uFire: RGB; uEmber: RGB; /** the wet skin across a young pore */ uVeil: RGB; /** what glows in it under black light */ uAlive: RGB }
+export interface Colours { uYoung: RGB; uOld: RGB; uRim: RGB; uLow: RGB; uHigh: RGB; uAmber: RGB; uPale: RGB; uThick: RGB; uStain: RGB; uInk: RGB; uFlush: RGB; uDusk: RGB; uAura: RGB; uFire: RGB; uEmber: RGB; /** the wet skin across a young pore */ uVeil: RGB; /** what glows in it under black light */ uAlive: RGB; /** what the face of its bone is like: how far it is a crystal, and how deep the lines of its growing are */ uPlate: RGB }
 
 /** the colours that everything was first drawn with, and those of Grand Prismatic: the amber of the mats round its water, under a bluish skeleton. They were mixed by eye, before there was a rule */
-export const AMBER: Colours = { uYoung: [0.84, 0.89, 1.0], uOld: [0.965, 0.95, 0.94], uRim: [0.86, 0.92, 1], uLow: [0.46, 0.075, 0.015], uHigh: [0.94, 0.26, 0.025], uAmber: [1, 0.62, 0.10], uPale: [1, 0.72, 0.42], uThick: [1.6, 2.4, 8], uStain: [1.7, 7.6, 10], uInk: [1, 0.50, 0.24], uFlush: [1, 0.72, 0.68], uDusk: [0.16, 0.05, 0.035], uAura: [0.30, 0.012, 0], uFire: [1, 0.30, 0.05], uEmber: [1, 0.20, 0.05], uVeil: [0.86, 0.90, 1], uAlive: [1, 0.055, 0.045] };
+export const AMBER: Colours = { uYoung: [0.84, 0.89, 1.0], uOld: [0.965, 0.95, 0.94], uRim: [0.86, 0.92, 1], uLow: [0.46, 0.075, 0.015], uHigh: [0.94, 0.26, 0.025], uAmber: [1, 0.62, 0.10], uPale: [1, 0.72, 0.42], uThick: [1.6, 2.4, 8], uStain: [1.7, 7.6, 10], uInk: [1, 0.50, 0.24], uFlush: [1, 0.72, 0.68], uDusk: [0.16, 0.05, 0.035], uAura: [0.30, 0.012, 0], uFire: [1, 0.30, 0.05], uEmber: [1, 0.20, 0.05], uVeil: [0.86, 0.90, 1], uAlive: [1, 0.055, 0.045], uPlate: [0, 0, 0] };
+/** and that of each kind of wall: salt is a crystal, and a shell shows its lines */
+const FACES: Partial<Record<Laid, RGB>> = { ledges: [1, 0.75, 0], slit: [0.10, 1, 0], shield: [0.22, 0.8, 0], rooms: [0, 0.35, 0], waist: [0, 0.5, 0] };
 
 /** What gives the water its colour at a place, where that is known: the hue of it, the second hue as far off from that, how deep it is, and how far its creases go the other way */
 export const WATERS: Record<string, { hue: number; to: number; deep: number; under?: number; /** and how strong */ full?: number; ivory: number; by: string }> = {
@@ -57,7 +59,7 @@ export function colours(hue: number, ivory: number, deep = 0, to = 30, under = -
   return {
     uYoung: two([0.80, 0.86, 1.0], [0.89, 0.92, 0.98], [0.96, 0.92, 0.85]), uOld: two([0.93, 0.95, 1.0], [1.0, 0.985, 0.965], [1.0, 0.95, 0.86]), uRim: two([0.80, 0.90, 1], [0.90, 0.95, 1], [0.98, 0.97, 0.95]),
     uLow: low, uHigh: high, uAmber: amber, uPale: pale, uThick: each((i) => 1.6 + 0.7 * lost[i] + 0.55 * lost[i] ** 2), uStain: each((i) => 1.7 + 9 * (1 - Math.exp(-lost[i] * 1.6))),
-    uInk: each((i) => norm[i] ** 0.45), uFlush: each((i) => mix(1, norm[i] ** 0.45, 0.5)), uDusk: each((i) => 0.16 * lows[i] ** 0.6), uAura: each((i) => 0.3 * lows[i] ** 1.75), uFire: norm as RGB, uEmber: norm as RGB, uVeil: AMBER.uVeil, uAlive: AMBER.uAlive,
+    uInk: each((i) => norm[i] ** 0.45), uFlush: each((i) => mix(1, norm[i] ** 0.45, 0.5)), uDusk: each((i) => 0.16 * lows[i] ** 0.6), uAura: each((i) => 0.3 * lows[i] ** 1.75), uFire: norm as RGB, uEmber: norm as RGB, uVeil: AMBER.uVeil, uAlive: AMBER.uAlive, uPlate: AMBER.uPlate,
   };
 }
 /** The hue its climate gives. Where rain falls it goes from orchid in the cold to the pink of a sea anemone in the heat; and where it is dry from coral in the cold, by amber, to gold in the heat. (Between the two lies the red of meat: that is left out) */
@@ -66,7 +68,7 @@ const ivoryOf = (y: Year) => { const c = climate(y); return clamp(0.25 + 0.55 * 
 export const coloursOf = (y: Year): Colours => colours(hueOf(y), ivoryOf(y));
 
 /** What else the colours of a body go by: how warm its own days were on the whole, °C, and how much light there was, MJ on a square metre in a day; how sour its water is; and what chance adds to one of several of the same days, in degrees of hue and in steps toward ivory */
-export interface Under { air?: number; sun?: number; ph?: number | null; apart?: [number, number] }
+export interface Under { air?: number; sun?: number; ph?: number | null; apart?: [number, number]; /** and what its wall is like, if that is another than its way of growing would have it */ wall?: Laid }
 /** And elsewhere, on a body that lies on its side, by what the water does there, by the climate of that place and by the warmth of its month: what gives water its colour is the same all over the world. `hue`, `to` and the rest are as above */
 function waterOf(kind: Laid, y: Year, u: Under): { hue: number; to: number; deep: number; under?: number; full?: number } {
   const c = climate(y), warm = clamp((mix(y.temperature, u.air ?? y.temperature, 0.5) + 5) / 33), s = typeof u.ph === 'number' ? sourness(u.ph) : 0, sour = Math.max(0, s), limy = Math.max(0, -s), light = clamp((u.sun ?? 14) / 14); switch (kind) {
@@ -95,7 +97,7 @@ const glows = (c: RGB): RGB => { const v = c.map((q) => q ** 2.4), seen = 0.2126
 export interface Tint { hue?: number; ivory?: number }
 /** The colours of a body of a place, as its maker has moved them. `kind`: which of the seven it is, if it lies on its side */
 export function coloursFor(p: { id: string; year: Year }, t: Tint = {}, kind?: Laid, u: Under = {}): Colours {
-  if (kind) { const w = WATERS[p.id], o = w ?? waterOf(kind, p.year, u), [turned, paler] = u.apart ?? [0, 0], c = colours(o.hue + turned + 80 * (t.hue ?? 0), clamp((w ? w.ivory : ivoryOf(p.year)) + paler + 0.6 * (t.ivory ?? 0)), o.deep, o.to, o.under, o.full); return { ...c, uVeil: c.uVeil.map((v, i) => mix(v, c.uFire[i], VEIL)) as RGB, uAlive: glows(c.uFire) }; }
+  if (kind) { const w = WATERS[p.id], o = w ?? waterOf(kind, p.year, u), [turned, paler] = u.apart ?? [0, 0], c = colours(o.hue + turned + 80 * (t.hue ?? 0), clamp((w ? w.ivory : ivoryOf(p.year)) + paler + 0.6 * (t.ivory ?? 0)), o.deep, o.to, o.under, o.full); return { ...c, uVeil: c.uVeil.map((v, i) => mix(v, c.uFire[i], VEIL)) as RGB, uAlive: glows(c.uFire), uPlate: FACES[u.wall ?? kind] ?? c.uPlate }; }
   const own = p.id === 'grand-prismatic' ? AMBER : coloursOf(p.year), much = Math.max(Math.abs(t.hue ?? 0), Math.abs(t.ivory ?? 0)); if (!much) return own;
   const to = colours(hueOf(p.year) + 80 * (t.hue ?? 0), clamp(ivoryOf(p.year) + 0.7 * (t.ivory ?? 0))); if (own !== AMBER) return to;
   // (from those that were mixed by eye the rule takes over by degrees)

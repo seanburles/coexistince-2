@@ -1,23 +1,28 @@
 ---
-// About: what the work is, the seven things that water does and the body that each of them makes, what each reading of a day does to any
-// body, and whose it is. What is said of the bodies before the grown ones, and how a reading of this hour becomes a movement of theirs,
+// About: what the work is, the seven things that water does and the body that each of them makes, what comes of two that meet, what each
+// reading of a day does to any body, and whose it is. What is said of the bodies before the grown ones, and how a reading of this hour becomes a movement of theirs,
 // comes after that.
 import { getEntry, render } from 'astro:content';
 import Site from '../layouts/Site.astro';
 import world from '../data/places.json';
+import { ALIKE, meetingOf, UNLIKE, type Does } from '../grown/course';
 import { CALLED } from '../grown/kinds';
+import { daysMade } from '../grown/made';
+import { besideSix, PAIRS } from '../grown/pairs';
 import { nameOf, PLACES, SIX } from '../grown/places';
 import { MEASURED } from '../grown/water';
+import { dated } from '../grown/words';
+import meets from '../data/meets.json';
 import water from '../data/water.json';
 import { grownListed, listed } from '../model/listed';
 
 const page = (await getEntry('pages', 'about'))!, before = (await getEntry('pages', 'before'))!;
 const { Content } = await render(page), { Content: Before } = await render(before);
 /** what the water does at the six places where that is measured, and what it does as rain, which falls nearly everywhere; and the kind of body that each makes (src/grown/kinds.ts), with the specimen that shows it, if it is on the site */
-const all = await grownListed(), born = new Set(all.map((e) => e.id)), wet = all.find((e) => e.data.kind === 'basket'), seven = [...SIX.map((id) => ({ ...CALLED[MEASURED[id].kind], href: born.has(id) ? `/specimens/${id}` : null })), { ...CALLED.basket, href: wet ? `/specimens/${wet.id}` : null }];
+const all = await grownListed(), born = new Set(all.map((e) => e.id)), wet = all.find((e) => e.data.kind === 'basket'), seven = [...SIX.map((id) => ({ ...CALLED[MEASURED[id].kind], of: born.has(id) ? id : null })), { ...CALLED.basket, of: wet?.id ?? null }];
 /** what each reading of a day changes, in any body that is grown (src/grown/words.ts says the same of each of them, with its own days) */
 const does = [
-  ['Water', 'Its outline', 'How far the water rose, dried, froze or warmed that day sets how broad the body is there. So a body and the line of its reading have one shape.'],
+  ['Water', 'Its growth', 'What the water does decides how the body grows. How far it rose, dried, froze or warmed on a day is how much that day adds to it.'],
   ['Wind', 'Its curve', 'The body bends the way the wind blows.'],
   ['Rain and snow', 'Its pores', 'The wetter the month, the wider its pores, and a hard rain opens windows in its sides. Where nothing falls for long the wall closes to a shell.'],
   ['Cold and warmth', 'Its wall and its arms', 'The colder a day is for its month, the thicker the wall that is laid on it. Where it is cold its arms are short and stout, and where it is warm long and thin.'],
@@ -25,6 +30,17 @@ const does = [
   ['The place and its light', 'Its colour', 'The one colour inside is that of the water there: of what grows in it, of what it is frozen to, or of what it leaves behind when it dries. So it can change with the season: a cold sea is dark blue in winter, and greener once there is light for plankton to grow.'],
   ['An earthquake', 'A seam', 'Whatever sets on that day comes out thicker: a seam that stays.'],
 ];
+/** What comes of two that meet, and by what (src/grown/course.ts): where in the Exhibition it can be seen, from the day on which it begins; and three moments of it as pictures, before, while and after (src/data/meets.json) */
+const met = [...PAIRS.map((p) => ({ p, at: `pair=${p.key}` })), ...all.filter((e) => e.data.beside && !e.data.maker).map((e) => ({ p: besideSix({ slug: e.id, ...e.data, beside: e.data.beside! }), at: `with=${e.id}` }))];
+const seen = met.flatMap(({ p, at }) => meetingOf(daysMade(p.made[0]), daysMade(p.made[1]), [p.made[0].ph, p.made[1].ph]).deeds.map((d) => ({ does: d.does, long: d.to - d.from, names: p.names.join(' and '), href: `/exhibition?${at}&day=${Math.max(1, d.from * p.each)}` })));
+const comes = ([
+  ['joins', 'Their waters are alike, and they stay together', 'The two become one', 'One skin closes round both. From then on they have one colour and one beat, and they do not part again.'],
+  ['makes', 'Their waters are far apart, and they stay together', 'A new body begins', 'It grows between them in a clear skin, in the way of the one and with the wall of the other. Both of them feed it.'],
+  ['pales', 'Their waters are far apart', 'Both lose their colour', 'While they touch the colour goes out of both. Most of it comes back once they part, and a dark stain stays on the bone where they touched.'],
+  ['gives', 'Their waters are in between, or alike but not yet for long', 'One gives, and the other grows', 'The one whose water stands the higher gives, and shrinks. The other swells, and takes on some of its colour.'],
+] as [Does, string, string, string][]).map(([what, when, name, says]) => { const of = meets.meets[what] as { pair?: string; with?: string; days: number[] }, { p, at } = met.find((m) => m.at === (of.pair ? `pair=${of.pair}` : `with=${of.with}`))!; return { what, when, name, says, of: p.names.join(' and '), first: `/exhibition?${at}&day=${of.days[1]}`, frames: of.days.map((d) => dated(p.rows[0][d - 1].date)), at: what === 'joins' || what === 'makes' ? seen.filter((s) => s.does === what) : seen.filter((s) => s.does === what && s.names === p.names.join(' and ')).sort((a, b) => b.long - a.long).slice(0, 1) }; });
+/** these places by how sour their water is; and the scale that is set against, from the sourest to a little beyond the least sour */
+const waters = [...new Set([...SIX, ...met.slice(PAIRS.length).map((m) => m.p.places[0].id)])].map((id) => ({ id, name: nameOf(id), ph: (water.places as Record<string, { ph: number }>)[id].ph })).sort((a, b) => a.ph - b.ph), scale = 9;
 /** who says how sour the water is, each of them once */
 const acids = [...new Map((Object.values(water.places) as { by: string; link: string }[]).map((a) => { const by = a.by.replace(/^GEMStat .*$/, 'GEMStat').replace(/, as told .*$/, ''); return [by, { by, link: a.link }]; })).values()].sort((a, b) => a.by.localeCompare(b.by));
 const rows = (await listed()).map((e) => ({ id: e.data.reading as string, who: e.data.name, href: `/specimens/${e.id}` }));
@@ -46,10 +62,24 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
     <section class="path" aria-labelledby="six-h">
       <p class="meta">From a place to a body</p>
       <h2 id="six-h">Water does seven things, and each makes its own kind of body</h2>
-      <ol class="does">
-        {seven.map((k) => <li><p class="big">{k.water}</p><p class="big">{k.href ? <a href={k.href}>{k.name}</a> : k.name}</p><p class="soft">{k.looks}</p></li>)}
+      <ol class="does kinds">
+        {seven.map((k) => <li>{k.of ? <a class="seen" href={`/specimens/${k.of}`} tabindex="-1" aria-hidden="true"><img src={`/stills/grown/${k.of}.jpg`} alt="" loading="lazy" width="1600" height="1600" /></a> : <span class="seen"></span>}<p class="big">{k.water}</p><p class="big">{k.of ? <a href={`/specimens/${k.of}`}>{k.name}</a> : k.name}</p><p class="soft">{k.looks}</p></li>)}
       </ol>
       <p class="told soft">The first six are measured, each at its own place. Anywhere else all seven are weighed by what the month was like there: how much fell, how much the air took, how cold it was, how far the sea came up, how high the river stood, how sour the water is. The heaviest makes the first body. So two places can come to share a shape, for as long as the season gives them the same weather.</p>
+    </section>
+
+    <section class="path" aria-labelledby="two-h">
+      <p class="meta">From two bodies to one, or to three</p>
+      <h2 id="two-h">When two come together, their waters decide what happens</h2>
+      <p class="told soft">Their shapes do not stand in the way: any kind of body can do this with any other. What counts is how sour the two waters are, measured as pH, and how long the two stay together: a week of a month is long, or three of a season.</p>
+      <ol class="comes">
+        {comes.map((c) => <li><a class="frames" href={c.first} aria-label={`${c.of}: ${c.name.toLowerCase()}. See it in the Exhibition`}>{c.frames.map((day, i) => <span class:list={{ on: i === c.frames.length - 1 }}><img src={`/stills/meet/${c.what}-${i + 1}.jpg`} alt="" loading="lazy" width="1200" height="675" data-day={day} /></span>)}<small>{c.frames.at(-1)}</small></a><h3>{c.name}</h3><p class="when">{c.when}</p><p class="soft">{c.says}{c.at.length > 0 && <span class="at">See it: {c.at.map((s, i) => <Fragment>{i ? ', or ' : ''}<a href={s.href}>{s.names}</a></Fragment>)}</span>}</p></li>)}
+      </ol>
+      <div class="waters" id="waters" role="group" aria-label={`The places by the pH of their water. Two are alike that are no more than ${ALIKE} apart, and far apart from ${UNLIKE} on`} data-alike={ALIKE} data-unlike={UNLIKE}>
+        <p class="soft">Choose a place to see what its body can do with the others.</p>
+        {waters.map((w) => <button type="button" data-ph={w.ph} aria-pressed={w.id === 'great-salt-lake' ? 'true' : 'false'}><b>{w.name}</b><span class="on" style={`--at: ${(w.ph / scale).toFixed(4)}`}><i></i><small>pH {w.ph}</small></span><em></em></button>)}
+        <p class="ends" aria-hidden="true"><span>Sour</span><span>Limy</span></p>
+      </div>
     </section>
 
     <section class="path" aria-labelledby="does-h">
@@ -124,9 +154,45 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
   .path .does li { align-items: baseline; }
   .path .does li > * { position: relative; margin: 0; }
   .path .does li > .big + .big { color: var(--soft); }
+  /* each of the seven, as it lies on its own page */
+  .path .kinds li { grid-template-columns: clamp(6rem, 11vw, 11rem) 1fr 1fr 1.3fr; align-items: center; padding: 0.9rem 0; }
+  .does .seen { display: block; aspect-ratio: 1; border: 0; }
+  .seen img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  /* What comes of two: three moments, one after another. (They are laid over each other, and as the one goes the next comes: with as much light between them as each of them has) */
+  .path .comes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2.6rem, 4vw, 4rem) 3.3vw; }
+  .path .comes li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; padding: 0; border: 0; align-content: start; }
+  .comes li > * { margin: 0; }
+  .comes h3 { margin-top: 0.7rem; font-size: clamp(1.16rem, 1.5vw, 1.8rem); }
+  .comes .soft { max-width: 34rem; line-height: 1.5; }
+  .comes .at { display: block; margin-top: 0.5rem; }
+  .comes .at a { border-bottom: 1px solid var(--edge); }
+  .comes .at a:hover { border-color: var(--paper); color: var(--paper); }
+  .frames { display: block; position: relative; aspect-ratio: 16 / 9; isolation: isolate; overflow: hidden; }
+  .frames span { position: absolute; inset: 0; opacity: 0; transition: opacity 1s linear; mix-blend-mode: plus-lighter; }
+  .frames .on { opacity: 1; }
+  .frames img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .frames small { position: absolute; left: 0; bottom: 0.2rem; z-index: 1; font-size: 0.82rem; color: var(--soft); }
   .see { margin-top: 1.8rem; }
+  /* the six on one scale: a dot for each, and a band as wide as what is alike to the one that is chosen */
+  .waters { margin-top: 2.6rem; }
+  .waters > p { margin-bottom: 0.9rem; }
+  .waters button, .waters .ends { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(0, 2.3fr) minmax(6.4rem, 1fr); gap: 0 clamp(0.8rem, 2.4vw, 2.4rem); }
+  .waters .ends { margin: 0; padding-top: 0.5rem; border-top: 1px solid var(--edge); font-size: 0.82rem; color: var(--soft); }
+  .waters .ends span { grid-column: 2; grid-row: 1; }
+  .waters .ends span + span { justify-self: end; }
+  .waters button { align-items: center; width: 100%; min-height: 3rem; padding: 0; text-align: left; border-top: 1px solid var(--edge); color: var(--soft); transition: color 0.25s; }
+  .waters b { font-weight: 550; }
+  .waters button:hover, .waters [aria-pressed='true'] { color: var(--paper); }
+  .waters .on { position: relative; align-self: stretch; min-height: 3rem; }
+  .waters .on::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(100% * var(--from, 0)); width: calc(100% * (var(--to, 0) - var(--from, 0))); background: rgb(241 237 228 / 0.08); transition: left 0.45s cubic-bezier(0.3, 0, 0.1, 1), width 0.45s cubic-bezier(0.3, 0, 0.1, 1); }
+  .waters .on i { position: absolute; left: calc(100% * var(--at)); top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: currentColor; }
+  .waters .on small { position: absolute; right: calc(100% * (1 - var(--at)) + 0.8rem); top: 50%; translate: 0 -50%; font-size: 0.82rem; white-space: nowrap; }
+  .waters button:first-of-type small { right: auto; left: calc(100% * var(--at) + 0.8rem); }
+  .waters em { font-style: normal; font-size: 0.95rem; }
+  .waters em.one { color: var(--paper); font-weight: 550; }
   .does a { border-bottom: 1px solid var(--edge); }
   .does a:hover { border-color: var(--paper); }
+  .does .at { display: block; margin-top: 0.5rem; }
   .path .told { margin-top: 1.8rem; }
   .told { margin-top: 1.6rem; max-width: 40rem; display: grid; gap: 1rem; font-size: 1.02rem; }
   .path li > div + div::before { content: '→'; position: absolute; left: -2.2vw; top: 1.5rem; color: var(--soft); font-family: var(--type); }
@@ -143,13 +209,34 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
     .prose :global(h2), .prose :global(p) { grid-column: 1; }
     .prose :global(h2 + p) { padding-top: 0; border-top: 0; }
     .path li { grid-template-columns: 1fr; }
+    .path .kinds li { grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.4rem 1.2rem; }
+    .kinds .seen { grid-row: 1 / span 3; align-self: start; }
+    .kinds li > p { grid-column: 2; }
     .path li > div + div::before { content: none; }
     .credits dl div { grid-template-columns: 1fr; gap: 0.2rem; }
   }
+  @media (max-width: 680px) { .path .comes { grid-template-columns: minmax(0, 1fr); } }
+  @media (prefers-reduced-motion: reduce) { .frames span { transition: none; } }
 </style>
 
 <script>
   import { followSignals } from '../signals/read';
   import { showSignals } from '../signals/show';
   followSignals((s) => showSignals(s));
+
+  // The moments of a meeting, one after another for as long as they are in sight, the last of them the longest; and never all four at the same time. (Where nothing is to move by itself, the last is what is seen)
+  const near = new Set<Element>(), eye = new IntersectionObserver((all) => all.forEach((e) => near[e.isIntersecting ? 'add' : 'delete'](e.target)), { rootMargin: '60px' });
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelectorAll('.frames').forEach((f, i) => {
+    const all = [...f.querySelectorAll('span')], day = f.querySelector('small')!; let k = all.length - 1; eye.observe(f);
+    const on = () => { const ready = all.every((s) => { const p = s.querySelector('img')!; p.loading = near.has(f) ? 'eager' : p.loading; return p.complete && p.naturalWidth > 0; }); if (near.has(f) && ready && !document.hidden) { k = (k + 1) % all.length; all.forEach((s, j) => s.classList.toggle('on', j === k)); day.textContent = all[k].querySelector('img')!.dataset.day!; } setTimeout(on, k === all.length - 1 ? 3800 : 2300); };
+    setTimeout(on, 900 + 800 * i);
+  });
+
+  // what the chosen one of these places can do with each of the others
+  const waters = document.getElementById('waters')!, all = [...waters.querySelectorAll('button')], [alike, unlike] = [waters.dataset.alike, waters.dataset.unlike].map(Number), ph = (b: HTMLElement) => Number(b.dataset.ph);
+  const choose = (one: HTMLElement) => {
+    waters.style.setProperty('--from', String(Math.max(0, ph(one) - alike) / 9)); waters.style.setProperty('--to', String(Math.min(9, ph(one) + alike) / 9));
+    for (const b of all) { const own = b === one, far = Math.round(Math.abs(ph(b) - ph(one)) * 100) / 100, says = b.querySelector('em')!; b.setAttribute('aria-pressed', String(own)); says.textContent = own ? '' : far <= alike ? 'Become one' : far >= unlike ? 'Make a new body' : 'One gives, the other grows'; says.className = !own && (far <= alike || far >= unlike) ? 'one' : ''; }
+  };
+  for (const b of all) b.addEventListener('click', () => choose(b)); choose(all.find((b) => b.getAttribute('aria-pressed') === 'true')!);
 </script>

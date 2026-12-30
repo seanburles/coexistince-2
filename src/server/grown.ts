@@ -2,10 +2,8 @@
 // site. What a grown body is: src/grown/made.ts. (The bodies of the Creator before this one have their own rules: animals.ts.)
 
 import type { z } from 'astro/zod';
-import { gather, madeFrom } from '../grown/gather';
-import { OWN, ownOf } from '../grown/own';
-import { nameOf, placeOf, seedOf, SIX } from '../grown/places';
-import { MEASURED } from '../grown/water';
+import { metBy, neighbour as found } from '../grown/gather';
+import { nameOf, placeOf } from '../grown/places';
 import { written } from '../grown/written';
 import { grown as shape } from '../model/grown';
 import { picture, Refused } from './animals';
@@ -55,11 +53,7 @@ export async function mark(store: Store, d: Draft, how: { specimen: string; orde
   const { specimen, publishedAt: _p, order: _o, leaving: _l, ...rest } = d, now = new Date().toISOString(), kept: Draft = how ? { ...rest, ...how, publishedAt: now } : { ...rest, updated: now, ...(specimen ? { leaving: specimen } : {}) }; await store.put(at(d.id), text(kept), 'application/json'); return kept;
 }
 
-/** Whom it meets in the Exhibition: one of the six that is of another kind than itself, by its own number, so that nobody has picked (or the next of them, where what the water did there was not measured in these days); with that one's own readings of them */
-export async function neighbour(b: Body): Promise<NonNullable<Body['beside']>> {
-  const five = SIX.filter((id) => id !== b.place && MEASURED[id].kind !== b.kind), at = seedOf(b.place, b.other) % five.length, dates = b.days.map((r) => r.date), place = [...five.slice(at), ...five.slice(0, at)].find((id) => !OWN.includes(id) || ownOf(id, dates))!;
-  const got = await gather(place, dates[0], dates.at(-1)!, true).catch(() => { throw Object.assign(new Error(`The same days at ${nameOf(place)}, which it is to meet in the Exhibition, could not be read just now. Nothing was changed: try again in a moment.`), { status: 503 }); });
-  const { other: _o, ...it } = madeFrom(got); return it as NonNullable<Body['beside']>;
-}
+/** Whom it meets in the Exhibition (gather.ts) */
+export const neighbour = (b: Body): Promise<NonNullable<Body['beside']>> => found(b).catch(() => { throw Object.assign(new Error(`The same days at ${nameOf(metBy(b))}, which it is to meet in the Exhibition, could not be read just now. Nothing was changed: try again in a moment.`), { status: 503 }); }) as Promise<NonNullable<Body['beside']>>;
 /** the file of the specimen that it is published as */
 export const specimenFile = (d: Draft, order: number, beside: Body['beside']): string => written({ name: d.name, order, line: d.line || undefined, maker: d.by, draft: d.id, place: d.place, other: d.other, kind: d.kind, usual: d.usual, ph: d.ph, marks: d.marks, hands: d.hands, tint: d.tint, from: d.from, points: d.points, pores: d.pores, wide: d.wide, span: d.span, beside, days: d.days });

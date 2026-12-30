@@ -1,14 +1,19 @@
 ---
 // The dashboard's first page: every body the makers have kept, and every specimen on the site. First the grown ones (src/server/grown.ts),
-// and under them those of the Creator before this one (src/server/animals.ts), which are still made with that.
+// then those that meet in the Exhibition, and under them the bodies of the Creator before this one (src/server/animals.ts), which are still
+// made with that. The skeleton of every one can be saved from here for a printer (src/grown/press.ts; src/export/older.ts for those before).
 import { getCollection } from 'astro:content';
 import Dash from '../../layouts/Dash.astro';
 import { cards, type Card } from '../../server/animals';
 import { cards as grownCards, type Card as Grown } from '../../server/grown';
+import { bornOf } from '../../grown/born';
+import { meetingOf } from '../../grown/course';
 import { CALLED } from '../../grown/kinds';
 import type { Laid } from '../../grown/laid';
+import { daysMade } from '../../grown/made';
+import { besideSix, PAIRS } from '../../grown/pairs';
 import { nameOf, SIX } from '../../grown/places';
-import { dated } from '../../grown/words';
+import { dated, monthsOf } from '../../grown/words';
 import { store } from '../../server/store';
 import { road } from '../../server/publish';
 import world from '../../data/places.json';
@@ -29,10 +34,10 @@ const published = [
     const mine = saved.find((c) => c.specimen === e.id);
     // (taken off from here, and still in the site as it was last built)
     const leaving = !mine && saved.some((c) => c.leaving === e.id);
-    return { slug: e.id, name: mine?.name ?? e.data.name, line: e.data.signal, picture: `/stills/${e.id}.jpg`, id: mine?.id ?? null, changed: !!mine && !!mine.publishedAt && mine.updated > mine.publishedAt, coming: false, leaving, hidden: e.data.hidden, maker: e.data.maker ?? null };
+    return { slug: e.id, name: mine?.name ?? e.data.name, line: e.data.signal, picture: `/stills/${e.id}.jpg`, id: mine?.id ?? null, changed: !!mine && !!mine.publishedAt && mine.updated > mine.publishedAt, coming: false, leaving, hidden: e.data.hidden, maker: e.data.maker ?? null, body: JSON.stringify({ recipe: e.data.recipe, inner: e.data.inner, look: e.data.look }) };
   }),
   // (published from here, and not yet in the site as it was last built)
-  ...saved.filter((c) => c.specimen && !specimens.some((e) => e.id === c.specimen)).map((c) => ({ slug: c.specimen!, name: c.name, line: placeOf(c.place), picture: `/api/dashboard/animals/${c.id}/still`, id: c.id, changed: false, coming: true, leaving: false, hidden: false, maker: c.by })),
+  ...saved.filter((c) => c.specimen && !specimens.some((e) => e.id === c.specimen)).map((c) => ({ slug: c.specimen!, name: c.name, line: placeOf(c.place), picture: `/api/dashboard/animals/${c.id}/still`, id: c.id, changed: false, coming: true, leaving: false, hidden: false, maker: c.by, body: `/api/dashboard/animals/${c.id}` })),
 ];
 const by = road();
 
@@ -41,9 +46,16 @@ const site = (await getCollection('grown')).sort((a, b) => a.data.order - b.data
 /** its place, and the month it was grown from; and how its picture, which is a square, goes into its frame: one that is wide to its height fills that from side to side */
 const from = (place: string, first: string) => `${nameOf(place)} · ${dated(first, { month: 'long', year: 'numeric' })}`, fits = (wide: number) => (wide > 1.2 ? undefined : 'object-fit: contain');
 const growing = born.filter((c) => !c.specimen), out = [
-  ...site.map((e) => { const mine = born.find((c) => c.specimen === e.id), leaving = !mine && born.some((c) => c.leaving === e.id); return { slug: e.id, id: mine?.id ?? '', name: mine?.name ?? e.data.name, line: from(e.data.place, e.data.days[0].date), what: counted(e.data), fit: fits(e.data.wide), picture: `/stills/grown/${e.id}.jpg`, coming: false, leaving, hidden: e.data.hidden, /* (one that was opened from the site and kept here has not been published since) */ changed: !!mine && (!mine.publishedAt || mine.updated > mine.publishedAt), maker: e.data.maker ?? null, first: SIX.includes(e.id) }; }),
-  ...born.filter((c) => c.specimen && !site.some((e) => e.id === c.specimen)).map((c) => ({ slug: c.specimen!, id: c.id, name: c.name, line: from(c.place, c.days[0]), what: counted(c), fit: fits(c.wide), picture: `/api/dashboard/grown/${c.id}/still`, coming: true, leaving: false, hidden: false, changed: false, maker: c.by as string | null, first: false })),
+  ...site.map((e) => { const mine = born.find((c) => c.specimen === e.id), leaving = !mine && born.some((c) => c.leaving === e.id); return { slug: e.id, id: mine?.id ?? '', name: mine?.name ?? e.data.name, line: from(e.data.place, e.data.days[0].date), day: e.data.days.at(-1)!.date, what: counted(e.data), fit: fits(e.data.wide), picture: `/stills/grown/${e.id}.jpg`, coming: false, leaving, hidden: e.data.hidden, /* (one that was opened from the site and kept here has not been published since) */ changed: !!mine && (!mine.publishedAt || mine.updated > mine.publishedAt), maker: e.data.maker ?? null, first: SIX.includes(e.id) }; }),
+  ...born.filter((c) => c.specimen && !site.some((e) => e.id === c.specimen)).map((c) => ({ slug: c.specimen!, id: c.id, name: c.name, line: from(c.place, c.days[0]), day: c.days.at(-1)!, what: counted(c), fit: fits(c.wide), picture: `/api/dashboard/grown/${c.id}/still`, coming: true, leaving: false, hidden: false, changed: false, maker: c.by as string | null, first: false })),
 ];
+/** Those of the Exhibition: of each two that meet there the one and the other, as they grew beside each other; and the new one, where they make one, with the day on which that begins. Of a body that has come to the site besides the six, the one it meets (for it stands above here itself). That one is kept nowhere, and is grown when it is wanted; and where a maker's body has brought it, no picture was taken of it, and that of its place stands for it */
+const guests = site.filter((e) => e.data.beside && !e.data.hidden).map((e) => ({ e, p: besideSix({ slug: e.id, ...e.data, beside: e.data.beside! }) }));
+const season = [...PAIRS.map((p) => ({ p, who: [0, 1], see: `pair=${p.key}`, picture: (i: number) => { const [a, b] = p.made.map((m) => m.place); return `season/${i === 2 ? `${a}.and.${b}` : i ? `${b}.with.${a}` : `${a}.with.${b}`}`; } })),
+  ...guests.map(({ e, p }) => ({ p, who: [1], see: `with=${e.id}`, picture: (i: number) => (e.data.maker ? `grown/${i === 2 ? e.id : e.data.beside!.place}` : `season/${e.id}.${i === 2 ? 'new' : 'beside'}`) }))].flatMap(({ p: { key, names, made, rows, each }, who, see, picture }) => {
+  const { deeds } = meetingOf(daysMade(made[0]), daysMade(made[1]), [made[0].ph, made[1].ph]), born = bornOf(made, deeds), two = who.map((i) => ({ key, see, who: i, name: names[i], line: `Beside ${names[1 - i]} · ${monthsOf(rows[0])}`, picture: picture(i) }));
+  return [...two, ...(born ? [{ key, see, who: 2, name: 'Their new body', line: `Of ${names.join(' and ')} · from ${dated(rows[0][born.day * each].date)}`, picture: picture(2) }] : [])];
+});
 ---
 
 <Dash title="Organisms" here="organisms">
@@ -54,7 +66,10 @@ const growing = born.filter((c) => !c.specimen), out = [
         <h1>The bodies of the work</h1>
         <p class="lede">Grow a body in the Creator, keep it here while you work on it, and publish it when it is ready. A published body is a specimen: it has a page of its own on the site, and meets another in the Exhibition.</p>
       </div>
-      <a class="btn solid new" href="/dashboard/creator">New organism</a>
+      <div class="does">
+        <label class="size"><span class="meta">Print size</span><select class="field" id="mm">{[120, 160, 200, 300].map((mm) => <option value={mm} selected={mm === 200}>{mm} mm</option>)}</select></label>
+        <a class="btn solid new" href="/dashboard/creator">New organism</a>
+      </div>
     </header>
 
     {!s && <p class="notice">There is nowhere to keep bodies yet: a Blob store has not been joined to this site. The Creator can be used, but nothing can be saved.</p>}
@@ -80,6 +95,7 @@ const growing = born.filter((c) => !c.specimen), out = [
               <div class="acts">
                 <a class="btn" href={`/dashboard/creator?id=${c.id}`}>Open</a>
                 <button class="btn quiet" data-do="copy">Duplicate</button>
+                <button class="btn quiet" data-print={`/api/dashboard/grown/${c.id}/body`} data-called={c.name} data-day={c.days.at(-1)}>Save as STL</button>
                 <button class="btn quiet warn" data-do="drop">Delete</button>
               </div>
             </article>
@@ -104,10 +120,29 @@ const growing = born.filter((c) => !c.specimen), out = [
               <div class="acts">
                 <a class="btn" href={p.id ? `/dashboard/creator?id=${p.id}` : `/dashboard/creator?specimen=${p.slug}`}>Edit</a>
                 <a class="btn quiet" href={p.coming ? `/dashboard/creator?id=${p.id}` : `/dashboard/creator?like=${p.slug}`}>{p.coming ? 'Open' : 'Duplicate'}</a>
+                <button class="btn quiet" data-print={p.coming ? `/api/dashboard/grown/${p.id}/body` : `/bodies/${p.slug}.body`} data-called={p.name} data-day={p.day}>Save as STL</button>
                 {p.changed && <button class="btn quiet warn" data-do="drop" title="What was changed here is let go of, and it stays as it is on the site">Undo the change</button>}
                 {!p.coming && by && p.id && !p.first && <button class="btn quiet warn" data-do="withdraw">Take off the site</button>}
               </div>
             )}
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section aria-labelledby="h-season">
+      <h2 id="h-season">In the Exhibition <span class="meta quiet">{season.length}</span></h2>
+      <p class="soft">Two that meet lean toward one another as they grow, so each body stands here once for every other that it meets. Where two of them make a new body, that is here too.</p>
+      <div class="grid">
+        {season.map((b) => (
+          <article>
+            <a class="shot dark" href={`/exhibition?${b.see}`}><img src={`/stills/${b.picture}.jpg`} alt="" loading="lazy" /></a>
+            <h3>{b.name}</h3>
+            <p class="meta quiet">{b.line}</p>
+            <div class="acts">
+              <a class="btn" href={`/exhibition?${b.see}`}>See them meet</a>
+              <button class="btn quiet" data-print={b.key} data-who={b.who}>Save as STL</button>
+            </div>
           </article>
         ))}
       </div>
@@ -139,6 +174,7 @@ const growing = born.filter((c) => !c.specimen), out = [
               <div class="acts">
                 <a class="btn" href={`/dashboard/creator?id=${c.id}`}>Open</a>
                 <button class="btn quiet" data-do="copy">Duplicate</button>
+                <button class="btn quiet" data-older={`/api/dashboard/animals/${c.id}`} data-called={c.name}>Save as STL</button>
                 <button class="btn quiet warn" data-do="drop">Delete</button>
               </div>
             </article>
@@ -163,6 +199,7 @@ const growing = born.filter((c) => !c.specimen), out = [
                 <button class="btn" data-do="edit">Edit</button>
                 <button class="btn quiet" data-do="again">Duplicate</button>
                 {!p.coming && <a class="btn quiet" href={`/specimens/${p.slug}`}>View</a>}
+                <button class="btn quiet" data-older={p.body} data-called={p.name}>Save as STL</button>
                 {!p.coming && by && <button class="btn quiet warn" data-do="withdraw">Take off the site</button>}
               </div>
             )}
@@ -181,6 +218,9 @@ const growing = born.filter((c) => !c.specimen), out = [
   h1 { font-size: clamp(1.8rem, 3.2vw, 3.2rem); }
   .lede { max-width: 38em; font-size: 1.05rem; }
   .new { height: 48px; padding-inline: 1.6rem; }
+  header .does { display: flex; align-items: center; gap: 1.6rem; flex-wrap: wrap; }
+  .size { display: flex; align-items: center; gap: 0.7rem; }
+  .size .field { width: 7.5rem; height: 48px; padding-block: 0; }
   h2 { font-size: clamp(1.16rem, 1.4vw, 1.6rem); display: flex; align-items: baseline; gap: 0.8rem; margin-bottom: 1.6rem; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2.4rem 1.6rem; }
   article { display: grid; gap: 0.45rem; align-content: start; }
@@ -189,10 +229,14 @@ const growing = born.filter((c) => !c.specimen), out = [
   .shot img { width: 100%; height: 100%; object-fit: cover; transition: scale 0.6s; }
   .shot:hover img { scale: 1.04; }
   hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--edge); }
+  h2 + .soft { margin: -0.8rem 0 1.6rem; max-width: 46rem; }
   .before { margin-bottom: -2.4rem; }
   .before h2 { margin-bottom: 0.7rem; }
+  .before h2 + .soft { margin: 0; }
   h3 { font-size: 1.08rem; }
   article .meta { font-size: 0.82rem; }
+  /* (it is put on its card by the script, so it is not marked as this page's own) */
+  article :global(.printed) { color: var(--soft); font-size: 0.82rem; line-height: 1.4; }
   .coming { color: var(--paper); }
   .acts { display: flex; gap: 0.3rem; flex-wrap: wrap; margin-top: 0.5rem; align-items: center; }
   .acts .btn { height: 34px; font-size: 0.84rem; }
@@ -201,6 +245,8 @@ const growing = born.filter((c) => !c.specimen), out = [
 </style>
 
 <script>
+  import { handOver, press, saidOf } from '../../grown/press';
+
   const say = document.getElementById('say')!;
   let hide = 0;
   const tell = (text: string, bad = false) => { say.textContent = text; say.classList.toggle('bad', bad); say.classList.add('on'); clearTimeout(hide); hide = window.setTimeout(() => say.classList.remove('on'), bad ? 6000 : 2600); };
@@ -210,6 +256,29 @@ const growing = born.filter((c) => !c.specimen), out = [
     if (!r.ok) throw new Error(got.error ?? 'It could not be done.');
     return got;
   };
+
+  // --- a skeleton is saved for a printer: that of a body on file, or of one of those in the Exhibition (those are known by the two that meet, or by the one that came besides the six; and by which of them it is) ---
+  /** a button that has a file made, at the size that is chosen: it says so meanwhile, and what came of it is said on its card */
+  const makes = (b: HTMLButtonElement, make: (mm: number) => Promise<string>) => b.addEventListener('click', async () => {
+    const card = b.closest('article')!, said = card.querySelector('.printed') ?? card.appendChild(Object.assign(document.createElement('p'), { className: 'printed' })), was = b.textContent;
+    said.setAttribute('aria-live', 'polite'); b.disabled = true; b.textContent = 'Making it';
+    try { said.textContent = await make(Number((document.getElementById('mm') as HTMLSelectElement).value)); } catch (e) { tell((e as Error).message, true); }
+    b.disabled = false; b.textContent = was;
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-print]').forEach((b) => makes(b, async (mm) => {
+    const { print, who, called = '', day = '' } = b.dataset;
+    let of: Omit<Parameters<typeof press>[0], 'mm' | 'name'> & { called: string; day: string };
+    if (who === undefined) of = { url: new URL(print!, location.href).href, called, day };
+    else {
+      const { besideSix, PAIRS } = await import('../../grown/pairs'), read = async () => { const r = await fetch(`/bodies/${print}.json`); if (!r.ok) throw new Error('It could not be read just now. Try again in a moment.'); return besideSix(await r.json()); }, p = PAIRS.find((q) => q.key === print) ?? await read(), i = Number(who), { guests, born } = p.staged(), { from } = i === 2 ? born!.guest : guests[i]!;
+      of = { url: from.kept?.url, from: from.kept?.from, grow: from.grow, called: i === 2 ? `${p.names.join(' and ')}, their new body` : `${p.names[i]} beside ${p.names[1 - i]}`, day: p.rows[0].at(-1)!.date };
+    }
+    const { called: name, day: at, ...order } = of, made = await press({ ...order, mm, name: `COEXISTENCE ${name} ${at}, units: mm` }); handOver(made.file, name, at, mm); return saidOf(made);
+  }));
+  // (and that of one of those before: of what its card says it is grown from, or, if it is kept only here, of what is kept)
+  document.querySelectorAll<HTMLButtonElement>('[data-older]').forEach((b) => makes(b, async (mm) => {
+    const { older, called = '' } = b.dataset, { handOverOlder, pressOlder, saidOfOlder } = await import('../../export/older'), made = await pressOlder(older!.startsWith('/') ? (await ask(older!, 'GET')).animal.body : JSON.parse(older!), mm, called); handOverOlder(made, called, mm); return saidOfOlder(made);
+  }));
 
   document.querySelectorAll<HTMLElement>('[data-do]').forEach((b) => b.addEventListener('click', async () => {
     const card = b.closest('article')!, id = card.dataset.id, slug = card.dataset.slug, what = b.dataset.do, grown = card.hasAttribute('data-grown'), at = grown ? '/api/dashboard/grown' : '/api/dashboard/animals';
