@@ -74,6 +74,6 @@ export class Stage {
     const over = Math.max(66, clear - high - 14), pole = over + on2 * (high + 3); this.figure.style.transform = `translate(${up[0].toFixed(1)}px, ${pole.toFixed(1)}px)`; this.figure.style.setProperty('--pole', `${Math.max(0, up[1] - pole).toFixed(1)}px`); says.style.transform = `translate(${(-slide).toFixed(1)}px, ${(over - pole).toFixed(1)}px)`;
     // (and at the last few places where a day did something it says what, unless that is just what stands there already)
     if (!this.cover || this.turns++ % 4 === 0) this.cover = studio.cover(box.width, box.height, ox, oy);
-    layTags(this.tags, lately(made!, d.signs, t, this.tags.length, true), t, this.told, (s) => (s.at ? put(...(there(s.at, s.rides, t) as [number, number, number])) : [0, 0]) as [number, number], mid, { l: 0, t: 70, r: box.width, b: foot[1] - 14 }, [[from - 10, over, from + wide, over + high]], [this.cover ?? body]);
+    layTags(this.tags, lately(made!, d.signs, t, this.tags.length, true), t, this.told, (s) => put(...(there(s.at, s.rides, t) as [number, number, number])) as [number, number], mid, { l: 0, t: 70, r: box.width, b: foot[1] - 14 }, [[from - 10, over, from + wide, over + high]], [this.cover ?? body]);
   }
 }

@@ -87,12 +87,10 @@ export function between(tie: Tie, made: [Made, Made], rows: [Row, Row], names: [
   return all.map((s) => `${s.what} ${s.does} ${s.who}.`).join(' ');
 }
 
-/** What comes of it when two are together (course.ts): what that is called while it goes on */
-export const COMING = { gives: 'Giving', pales: 'Losing colour', joins: 'Becoming one', makes: 'A new body' } as const;
 /** what of a body its kind stands for, when a new one has that from it */
 const SHAPES: Record<Laid, string> = { rooms: 'grows room by room', mantle: 'has the folded sheets', waist: 'stands on long arms', basket: 'stands open', shield: 'spreads as a shield', slit: 'curls up as a pod', ledges: 'winds up as a shell' }, WALLS: Record<Laid, string> = { rooms: 'the sieve', mantle: 'the lace', waist: 'the fluted bone', basket: 'the long pores', shield: 'the cracked plates', slit: 'the bands', ledges: 'the crust of plates' };
 const ofPh = (v: number) => `pH ${number(v)}`;
-/** How it is told, in two short sentences: why that comes of it, and what there is to be seen. `days` is how many of their days they had been together when it began, and `on` how far it has gone: of a new one, from its first day (0) to when its skin is gone (1). `feeds`: they are drawn to that, and it lives on them */
+/** What comes of it when two are together (course.ts), for whoever hears the page and cannot see it, in two short sentences: why that comes of it, and what there is to be seen. `days` is how many of their days they had been together when it began, and `on` how far it has gone: of a new one, from its first day (0) to when its skin is gone (1). `feeds`: they are drawn to that, and it lives on them */
 export function comingOf(d: Deed, made: [Made, Made], names: [string, string], days: number, on = 0, feeds = false): string {
   const [a, b] = made, { who } = d, two = a.ph !== undefined && b.ph !== undefined ? `, ${ofPh(a.ph)} and ${ofPh(b.ph)}` : '';
   switch (d.does) {
@@ -102,8 +100,6 @@ export function comingOf(d: Deed, made: [Made, Made], names: [string, string], d
     case 'makes': { if (feeds) return 'Both of them feed the new body. It grows, and they shrink a little.'; const [s, w] = [1 - who, who], k = made[s].kind!, q = made[w].kind!; return on < 0 ? `Their waters are far apart${two}, and they have stayed together for ${days} days. Something begins between them.` : `${on < 1 ? 'It grows in a clear skin' : 'It has come out of its skin'}, and is like neither: it ${SHAPES[k]} like ${names[s]}, in ${WALLS[q]} of ${names[w]}.`; }
   }
 }
-/** And at the place where it happens, in a word or two: at the first of them, or at the second, or between the two (2) */
-export const comingAt = (d: Deed, at: 0 | 1 | 2): string => (d.does === 'gives' ? (at === 2 ? '' : at === d.who ? 'gives, and shrinks' : 'takes, and grows') : at !== 2 ? '' : { pales: 'the colour goes out', joins: 'two become one', makes: 'a new body begins' }[d.does]);
 /** What comes of a whole meeting, for whoever has only one of the two before them (`me`): in a sentence or two */
 export function comesOf(deeds: Deed[], me: 0 | 1, other: string): string {
   const has = (what: Deed['does']) => deeds.filter((d) => d.does === what), gives = has('gives'), [mine, theirs] = [me, 1 - me].map((who) => gives.some((d) => d.who === who));

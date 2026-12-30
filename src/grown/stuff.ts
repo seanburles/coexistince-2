@@ -24,7 +24,7 @@ export const MARKS = 4;
 /** what every part of a body answers to */
 /** the colours it has where nothing else is said */
 const firstColours = () => Object.fromEntries(Object.entries(AMBER).map(([k, v]) => [k, { value: new THREE.Vector3(...v) }])) as Record<keyof Colours, { value: THREE.Vector3 }>;
-export const tuning = () => ({ ...firstColours(), /** how much of the lamps there is, and how far it has gone over to the black light and to the X-ray */ uDay: { value: new THREE.Vector3(1, 1, 1) }, uBlack: { value: 0 }, uXray: { value: 0 }, /** the colour that has come into it from another; where, and how far round; and how much of it there is (less than nothing: there its own has gone out of it) */ uGift: { value: new THREE.Vector3() }, uGiftAt: { value: Array.from({ length: MARKS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uGiftIs: { value: new THREE.Vector4(0, 0, 0, 0) }, /** light that runs through it: the place that it runs from, or to, as that lies in the body, and how strong it is; how far off that place it is just now, and how wide (less than nothing: it comes nearer); and its colour, which is that of whoever gives it */ uPassOf: { value: new THREE.Vector3(1, 1, 1) }, uPass: { value: new THREE.Vector4(0, 0, 0, 0) }, uPassAt: { value: new THREE.Vector2(0, 0.3) }, uClear: { value: 1 }, /** how clear its thinnest wall is */ uGlass: { value: 0.78 }, uSoak: { value: 0.45 }, uWet: { value: 3 }, uSeen: { value: 0.10 }, uOwn: { value: 0.022 }, uDeep: { value: 0.7 }, uGold: { value: new THREE.Vector2(0.24, 0.50) }, uGlow: { value: 0.030 }, uSheen: { value: 0.62 }, uLeak: { value: 0.16 }, uRough: { value: 0.25 }, uMilk: { value: 0.10 } });
+export const tuning = () => ({ ...firstColours(), /** how much of the lamps there is, and how far it has gone over to the black light and to the X-ray */ uDay: { value: new THREE.Vector3(1, 1, 1) }, uBlack: { value: 0 }, uXray: { value: 0 }, /** the colour that has come into it from another; where, and how far round; and how much of it there is (less than nothing: there its own has gone out of it) */ uGift: { value: new THREE.Vector3() }, uGiftAt: { value: Array.from({ length: MARKS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uGiftIs: { value: new THREE.Vector4(0, 0, 0, 0) }, /** light that runs through it: the place that it runs from, or to, as that lies in the body, and how strong it is; how far off that place it is just now, and how wide (less than nothing: it comes nearer) */ uPass: { value: new THREE.Vector4(0, 0, 0, 0) }, uPassAt: { value: new THREE.Vector2(0, 0.3) }, uClear: { value: 1 }, /** how clear its thinnest wall is */ uGlass: { value: 0.78 }, uSoak: { value: 0.45 }, uWet: { value: 3 }, uSeen: { value: 0.10 }, uOwn: { value: 0.022 }, uDeep: { value: 0.7 }, uGold: { value: new THREE.Vector2(0.24, 0.50) }, uGlow: { value: 0.030 }, uSheen: { value: 0.62 }, uLeak: { value: 0.16 }, uRough: { value: 0.25 }, uMilk: { value: 0.10 } });
 
 export const HEAD = /* glsl */ `
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler3D; precision highp sampler2DArray;
@@ -38,7 +38,7 @@ vec3 toFlesh(float b, float m, float k) { return mix(1., .30, b) * exp(-m * uThi
 float toWet(float b, float m) { return exp(-m * 60.) * (1. - .75 * b); }`;
 
 export const STUFF = /* glsl */ `
-uniform sampler3D uCloud; uniform vec3 uDay, uGift, uPassOf; uniform float uBlack, uXray; uniform vec4 uGiftAt[${MARKS}], uGiftIs, uPass; uniform vec2 uPassAt;
+uniform sampler3D uCloud; uniform vec3 uDay, uGift; uniform float uBlack, uXray; uniform vec4 uGiftAt[${MARKS}], uGiftIs, uPass; uniform vec2 uPassAt;
 uniform vec3 uPlate, uYoung, uOld, uRim, uLow, uHigh, uAmber, uPale, uInk, uFlush, uDusk, uAura, uFire, uEmber, uVeil, uAlive; uniform vec2 uGold; uniform float uClear, uGlass, uGlow, uSheen, uRough, uMilk, uSoak, uWet, uSeen, uOwn, uDeep;
 float cloud(vec3 p, int n, float rough) { float s = 0., a = 1., t = 0.; for (int i = 0; i < n; i++) { s += a * texture(uCloud, p / 32. + float(i) * .37).r; t += a; a *= rough; p *= 2.03; } return s / t; }
 float glint(vec3 N, vec3 V, vec3 L, float a) {
@@ -48,11 +48,12 @@ float glint(vec3 N, vec3 V, vec3 L, float a) {
 float edge(vec3 N, vec3 V, float e) { return 1. - pow(abs(dot(N, V)), e); }
 
 // how much there is here of what has come into it from another: it spreads from where they touched, unevenly, as ink does in water. And how far its own colour has gone out of it, where the two waters did not agree
-vec2 given(vec3 P) { if (dot(uGiftIs, uGiftIs) <= 0.) return vec2(0.); vec2 g = vec2(0.); float v = .34 * (cloud(P * 9., 3, .55) - .5); for (int i = 0; i < ${MARKS}; i++) if (uGiftIs[i] != 0.) { float q = abs(uGiftIs[i]) * smoothstep(1., .25, distance(P, uGiftAt[i].xyz) / uGiftAt[i].w + v); if (uGiftIs[i] > 0.) g.x = max(g.x, q); else g.y = max(g.y, q); } return g; }
+vec2 given(vec3 P) { if (dot(uGiftIs, uGiftIs) <= 0.) return vec2(0.); vec2 g = vec2(0.); float v = .34 * (cloud(P * 9., 3, .55) - .5); for (int i = 0; i < ${MARKS}; i++) if (uGiftIs[i] != 0.) { float q = abs(uGiftIs[i]) * smoothstep(1., .08, distance(P, uGiftAt[i].xyz) / uGiftAt[i].w + v); if (uGiftIs[i] > 0.) g.x = max(g.x, q); else g.y = max(g.y, q); } return g; }
 // What light goes through gives it its colour. Where there is something of another in it that is so too: blue flesh would let nothing red through
 vec3 inked(float g) { return g > 0. ? mix(uInk, pow(uGift / max(max(uGift.r, uGift.g), max(uGift.b, 1e-3)), vec3(.45)), g) : uInk; }
-// Light that runs through what is alive in it, to the place where it touches the other one, or on from there: so what the one gives is seen to go over into the other. It is sharp before, and behind it it dies away
-float passing(vec3 P) { if (uPass.w <= 0.) return 0.; float a = (distance(P, uPass.xyz) + .20 * (cloud(P * 5., 2, .5) - .5) - uPassAt.x) / uPassAt.y; return uPass.w * exp(-(a > 0. ? 16. : 1.7) * a * a); }
+// Now and then something goes through what is alive in it, to the place where it touches the other one, or on from there. There is no light in that but its own: a place is a little
+// lighter for a while, in the colour that it has there. It comes and goes softly, here and there, and has no edge that one could follow
+float passing(vec3 P) { if (uPass.w <= 0.) return 0.; float v = cloud(P * 4.5, 2, .5), a = (distance(P, uPass.xyz) + .44 * (v - .5) - uPassAt.x) / uPassAt.y; return uPass.w * smoothstep(.36, .62, v) * exp(-(a > 0. ? 2.6 : 1.3) * a * a); }
 // The black light shows what is alive: that glows of itself, red, and what has set is dark. The X-ray lets everything be seen through, and what is thick from the side is brightest
 const vec3 RAY = vec3(.50, .68, 1.);
 
@@ -83,7 +84,7 @@ Bone boneOf(vec3 P, vec3 N, vec3 V, vec4 kind) {
   s.own = uEmber * warm * uGlow * (1. - .8 * g2.y) * (1. + 2. * max(dot(-s.N, V) * .5 + .5, 0.)) * c;
   if (uBlack > 0.) { s.c = mix(s.c, vec3(.11, .10, .20), uBlack); s.own = mix(s.own, uAlive * (.30 * warm * warm * (.25 + .75 * max(dot(-s.N, V) * .5 + .5, 0.)) + .11 * s.soft * (.35 + .65 * f)), uBlack); s.seen = mix(s.seen, max(s.seen, .93), uBlack); }
   if (uXray > 0.) { float r = edge(N, V, 1.1); s.own = mix(s.own, RAY * (.035 + .55 * r * r) * mix(1., .55, s.soft), uXray); s.seen = mix(s.seen, .12 + .40 * r, uXray); }
-  s.own += uPassOf * passing(P) * .30 * warm * (.4 + .6 * max(dot(-s.N, V) * .5 + .5, 0.));   // (what runs through its flesh lights the wall from within)
+  s.own += mix(uHigh, uGift, g2.x) * passing(P) * .13 * warm * (.4 + .6 * max(dot(-s.N, V) * .5 + .5, 0.));   // (what goes through its flesh lights the wall from within, a little)
   return s;
 }
 // what one lamp makes of it. \`by\` is the light that reaches it, \`open\` how much of that comes straight from the lamp, and \`wide\` how much a glint is spread
@@ -111,7 +112,7 @@ Flesh fleshOf(vec3 P, vec3 N, vec3 V, vec4 kind) {
   // (it glows the most at its surface, where it is freshest, and least in the creases)
   if (uBlack > 0.) { s.own = mix(s.own, uAlive * (.05 + .62 * high + .30 * vein * high) * mix(.12, 1., s.deep) * mix(1.25, .75, f), uBlack); s.seen = mix(s.seen, max(s.seen, .9), uBlack); }
   if (uXray > 0.) { float r = edge(N, V, 1.2); s.own = mix(s.own, mix(s.c, fire, .5) * (.05 + .55 * r * r + .10 * vein), uXray); s.seen = mix(s.seen, .10 + .30 * r, uXray); }
-  s.own += mix(uPassOf, vec3(1.), .16 * high) * passing(P) * 1.25 * mix(.35, 1., high) * mix(.5, 1., s.deep);
+  s.own += mix(mix(s.c, fire, .5) * .62, s.own * .5, max(uBlack, uXray)) * passing(P) * mix(.35, 1., high) * mix(.5, 1., s.deep);
   return s;
 }
 // light that falls on it (\`by\`) goes in, and comes out again redder and a little way off; light from behind (\`past\`) comes through where it is thin; and it is wet (\`bare\` is the light on its very surface)

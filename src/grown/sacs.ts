@@ -54,7 +54,7 @@ Sack sackOf(vec3 P, vec3 N, vec3 V, vec4 kind) {
   s.own = mix(uAura, uFire, .6) * uOwn * (.35 + .65 * s.full);
   if (uBlack > 0.) { s.c = mix(s.c, vec3(.10, .09, .16), uBlack); s.own = mix(s.own, uAlive * (.10 + .75 * pow(s.f, 2.) + .35 * vein) * mix(1., .55, s.clear), uBlack); }
   if (uXray > 0.) { s.own = mix(s.own, mix(s.c, RAY, .5) * (.05 + .75 * s.f * s.f), uXray); }
-  s.own += uPassOf * passing(P) * (.15 + .75 * s.full + .45 * s.wall);
+  s.own += mix(mix(s.c, mix(uFire, uGift, kind.w * .85), .4) * .50, s.own * .5, max(uBlack, uXray)) * passing(P) * (.15 + .75 * s.full + .45 * s.wall);
   return s;
 }
 // a lamp has a face, and what is wet and round shows it: a soft pane of light, bent as the skin is

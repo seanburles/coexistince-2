@@ -210,13 +210,14 @@ two come.
 - **They touch softly.** There is water between them, and it has to get out of the way first: the nearer they are, the slower they come, and
   when they have touched they go back a little, as slowly. Where an arm of the one is about to come in the way of the other, as it turns, they
   feel that before it is there, and make room for it in time (`gives` in `room.ts`; its measures are `SOFT` to `SLOWLY` there).
-- **Every time they come together something happens to both of them,** and their waters decide what (`deedsOf` in `course.ts`; `room.ts` shows it, and
-  `words.ts` says it on the page and at the place). Two waters are alike that are no more than 1 apart in pH, and far apart from 3 on; and two
-  have been together for long after 7 of 31 parts of their days, which in a season is three weeks.
+- **Every time they come together something happens to both of them,** and their waters decide what (`deedsOf` in `course.ts`; `room.ts` shows it).
+  Two waters are alike that are no more than 1 apart in pH, and far apart from 3 on; and two have been together for long after 7 of 31 parts of
+  their days, which in a season is three weeks. In the Exhibition nothing tells what is going on, neither on the bodies nor beside them: it has to be
+  seen, and what is written there are readings. Only somebody who hears the page has it in words (`comingOf` in `words.ts`).
 
   | Their waters | What comes of it | What there is to see |
   |---|---|---|
-  | Neither alike nor far apart; or alike, but not yet for long | One **gives** to the other: the one whose water stood the higher when they met | Light runs from the one into the other. It shrinks and grows pale, and the other swells and takes on its colour, which runs on from where they touch into its body. A part of that stays with both |
+  | Neither alike nor far apart; or alike, but not yet for long | One **gives** to the other: the one whose water stood the higher when they met | The one shrinks and grows pale, and the other swells and takes on a tint of its colour, which runs on from where they touch into its body. A part of that stays with both |
   | Far apart | Both **lose their colour** while they touch | The colour goes out of both. Most of it comes back once they part, and a dark stain stays on their bone where they touched |
   | Alike, and together for long | The two **become one** | A skin closes round both. They have one colour and one beat from then on, and do not part again |
   | Far apart, and together for long | They **make a new body** (`born.ts`) | It begins between them in a clear skin and comes out of that. It grows in the way of the one (whose water was the weaker), with the wall of the other, from days that are halfway between those of both. Both of them feed it |
@@ -226,13 +227,15 @@ two come.
   visitor choose a place and see what its body can do with each of the others.
   Whoever comes in the middle of a showing, or goes to another day, finds both of them as they would be for somebody who has watched from the first
   day: what every earlier meeting has left on them is laid where they touched then, as large as they were (`recalls` in `room.ts`).
+- **No light tells what is going on.** Now and then, and not at every stroke, a body is a little lighter for a while, in soft patches, toward the place where the two touch, and then the other from there on: each in the
+  colour that it has at that very place, never in that of the other (`passing` in `stuff.ts`, `runs` in `room.ts`; how long that takes and how long there is none after it is `RUNS` and `RESTS`).
 - **Not all of them have tendrils** (`drift.ts`). Rooms and mantles do. Of the others a little goes through the wall into the water, as through the
   skin of a cell, and the other one takes some of it up. Nothing is squirted out and nothing is aimed. It is a few faint wisps, each of some threads that part as they go, and a few soft motes, that have the colour the body
   has at the very place where they came out, with whatever it has taken in there. What kind it is shows only in how it behaves: the wisps of a pod sink, those of a shield rise,
   the motes of a stem and of a basket divide, and those of a shell in a crust glimmer. There is nothing in it that one could name, and none of it may look like an eye.
 - **What comes out of them shows how they stand to each other,** without a word. When they attract, the sacs on
   the side of the other one fill, the large ones further than they ever do by themselves; the tendrils there make
-  for the other, lie on it and hold on, and more light runs in them. When they hesitate, a little of that begins and
+  for the other, lie on it and hold on, and a little more light runs in them. When they hesitate, a little of that begins and
   is taken back again. When they repel, the sacs go flat and the tendrils are drawn in, those that face the
   other the most, and hardly any light is left in them. A tendril that has held on for about two seconds takes
   some of its own colour over as well.
@@ -313,7 +316,7 @@ feels its way out again. None of it goes faster than a slow gesture.
 ### Reading it
 
 What a day did is said at the place on the body where it did that (`tags.ts`, `words.ts`): a few small words and a fine line, such as
-*seafloor +3.1 cm* or *14 mm of rain*. They come while the days go by, and go again. Under the body on its page lies a scale, a line to a day, as
+*seafloor +3.1 cm* or *14 mm of rain*. They are readings, and never tell what is going on. They come while the days go by, and go again. Under the body on its page lies a scale, a line to a day, as
 wide as the days are on the body, with the date and the reading of the day it stands at; a hand on it takes the body to another day. The
 charts beside it go with the same day, in the Exhibition for both at once.
 

@@ -32,14 +32,14 @@ const two = [0, 1], days = Array.from({ length: 92 }, (_, i) => i), card = { src
       {two.map((i) => <><i class="across" id={`across-${i}`}></i><i class="lead" id={`lead-${i}`}></i></>)}
       {two.map((i) => days.slice(0, 5).map((k) => <span class:list={['tag', { now: k === 0 }]} id={`tag-${i}-${k}`}></span>))}
     </div>
-    {/* and for everybody, now and then: what a day has just done to one of them, at the place where it did that; and what comes of it when they are together */}
-    {[...two, 2].map((i) => (i === 2 ? [0] : [0, 1, 2]).map(() => <span class="sign" data-of={i} aria-hidden="true"><i></i><b></b></span>))}
+    {/* and for everybody, now and then: what was read on a day, at the place on the body where it did something. Readings and no more: what comes of it when two are together is to be seen, and is not written on them */}
+    {two.map((i) => [0, 1, 2].map(() => <span class="sign" data-of={i} aria-hidden="true"><i></i><b></b></span>))}
 
     <div class="band" id="band">
       <section class="caption">
         <h2 id="date">&nbsp;</h2>
         <p class="meta" id="names">&nbsp;</p>
-        <p class="line" id="line" aria-live="polite"><b id="phase">Growing</b> <span id="why"></span></p>
+        <p class="line" id="line" aria-live="polite"><b id="phase">Growing</b> <span id="why"></span> <span class="sr" id="news"></span></p>
       </section>
 
       {/* each reading of the day, with the part of the body it changes */}
@@ -121,8 +121,6 @@ const two = [0, 1], days = Array.from({ length: 92 }, (_, i) => i), card = { src
 
   .sign { position: absolute; left: 0; top: 0; z-index: 3; opacity: 0; pointer-events: none; white-space: nowrap; font: 500 0.82rem/22px var(--type); color: var(--paper); text-shadow: 0 0 4px var(--ground), 0 0 9px var(--ground); }
   .sign b { font-weight: 500; }
-  .sign:global(.loud) { font-size: 1rem; }
-  .sign:global(.loud) b { font-weight: 600; }
   .sign i { position: absolute; left: 0; top: 0; width: 0; height: 1px; background: var(--soft); transform-origin: 0 50%; }
   .sign i::before { content: ''; position: absolute; left: -2.5px; top: -2px; width: 5px; height: 5px; border-radius: 50%; background: var(--paper); }
 
@@ -216,8 +214,8 @@ const two = [0, 1], days = Array.from({ length: 92 }, (_, i) => i), card = { src
 <script>
   import { besideSix, PAIRS, type Pair, type Published } from '../grown/pairs';
   import { HATCHES, Room, type Light, type State } from '../grown/room';
-  import { drawn, lately, layTags, since } from '../grown/tags';
-  import { BEING, between, COMING, comingAt, comingOf, dated, fallen, monthsOf, readingsOf } from '../grown/words';
+  import { drawn, lately, layTags } from '../grown/tags';
+  import { BEING, between, comingOf, dated, fallen, monthsOf, readingsOf } from '../grown/words';
 
   const root = document.getElementById('room')!, $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T, asked = new URLSearchParams(location.search);
   const slider = $<HTMLInputElement>('day'), row = root.querySelector<HTMLElement>('.bars')!, canvas = $<HTMLCanvasElement>('view'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, small = matchMedia('(max-width: 880px)'), low = matchMedia('(max-height: 520px) and (min-width: 600px)'); let bars = [...row.children] as HTMLElement[];
@@ -250,21 +248,22 @@ const two = [0, 1], days = Array.from({ length: 92 }, (_, i) => i), card = { src
   };
   let told = '', shownDay = -1, bothShown = false;
   /**
-   * What comes of it that they are together, if anything does just now. First it is said what draws them, and then what that leads to. Of a new one it is told
-   * when it begins, and when it comes out of its skin, whatever the two do then; and two that have become one stay that
+   * What comes of it that they are together, if anything does just now: in words only for whoever hears the page, and cannot see them. On the page itself nothing tells it;
+   * the two show it, and what is written there are the readings that bring them together. Of a new one it is told when it begins, and when it comes out of its skin, whatever
+   * the two do then; and two that have become one stay that
    */
-  const coming = (S: State): [phase: string, why: string] | null => {
-    if (!S.both || S.forced) return null; const all = staged.deeds ?? [], say = (d: (typeof all)[0], on: number, phase: string = COMING[d.does], feeds = false): [string, string] => { let i = d.from; while (i > 0 && staged.course[i - 1].be === 'attract') i--; return [phase, comingOf(d, pair.made, pair.names, (d.from - i) * pair.each, on, feeds)]; };
-    const new1 = all.find((d) => d.does === 'makes'), one = all.find((d) => d.does === 'joins'); if (one && S.day > one.from) return say(one, (S.day - one.from) / 6, S.day - one.from < 3 ? COMING.joins : 'As one');
-    if (new1 && S.day > new1.from - 1.2) { const on = (S.day - new1.from) / (HATCHES[1] * (staged.course.length - new1.from)); if (on < 0 || (S.born && (S.day - new1.from < 3 || (on > 0.9 && on < 1.4)))) return say(new1, on); if (S.born) return S.be === 'attract' ? say(new1, on, COMING.gives, true) : null; }
-    const now = S.be === 'attract' ? S.deeds.findLast((d) => (d.does === 'gives' || d.does === 'pales') && S.day - d.from > 1) : undefined; return now ? say(now, 0) : null;
+  const coming = (S: State): string => {
+    if (!S.both) return ''; if (S.forced) return S.touching ? 'They touch, and each takes some of the other’s colour.' : ''; const all = staged.deeds ?? [], say = (d: (typeof all)[0], on: number, feeds = false) => { let i = d.from; while (i > 0 && staged.course[i - 1].be === 'attract') i--; return comingOf(d, pair.made, pair.names, (d.from - i) * pair.each, on, feeds); };
+    const new1 = all.find((d) => d.does === 'makes'), one = all.find((d) => d.does === 'joins'); if (one && S.day > one.from) return say(one, (S.day - one.from) / 6);
+    if (new1 && S.day > new1.from - 1.2) { const on = (S.day - new1.from) / (HATCHES[1] * (staged.course.length - new1.from)); if (on < 0 || (S.born && (S.day - new1.from < 3 || (on > 0.9 && on < 1.4)))) return say(new1, on); if (S.born) return S.be === 'attract' ? say(new1, on, true) : ''; }
+    const now = S.be === 'attract' ? S.deeds.findLast((d) => (d.does === 'gives' || d.does === 'pales') && S.day - d.from > 1) : undefined; return now ? say(now, 0) : '';
   };
-  /** what is happening, in a few words */
+  /** The day, what the two are to each other on it, and which of its readings make them so */
   const say = (S: State) => {
-    const news = coming(S), i = dayOf(S.day), key = `${i} ${S.both} ${S.be} ${S.forced} ${S.touching} ${news}`; slider.value = String(S.day); $('at').style.transform = `translateX(${(Math.min(1, S.day * pair.each / many()) * barsWide).toFixed(1)}px)`;
+    const news = coming(S), i = dayOf(S.day), key = `${i} ${S.both} ${S.be} ${S.forced} ${news}`; slider.value = String(S.day); $('at').style.transform = `translateX(${(Math.min(1, S.day * pair.each / many()) * barsWide).toFixed(1)}px)`;
     if (key === told) return; told = key; const rows: [typeof pair.rows[0][0], typeof pair.rows[0][0]] = [pair.rows[0][i], pair.rows[1][i]], [a, b] = pair.names;
-    const [phase, why] = !S.both ? ['Growing', `${a} is here. ${b} is on its way.`] : S.forced ? ['Attracting', S.touching ? 'They touch, and each takes some of the other’s colour.' : 'They have been called together.'] : i === 0 ? ['Growing', 'It is the first day for both.'] : news ?? [BEING[S.be], between(S.tie, pair.made, rows, pair.names)];
-    if ($('phase').textContent !== phase) $('phase').textContent = phase; if ($('why').textContent !== why) $('why').textContent = why;
+    const [phase, why] = !S.both ? ['Growing', `${a} is here. ${b} is on its way.`] : S.forced ? ['Attracting', 'They have been called together.'] : i === 0 ? ['Growing', 'It is the first day for both.'] : [BEING[S.be], between(S.tie, pair.made, rows, pair.names)];
+    if ($('phase').textContent !== phase) $('phase').textContent = phase; if ($('why').textContent !== why) $('why').textContent = why; if ($('news').textContent !== news) $('news').textContent = news;
     $('meet').setAttribute('aria-disabled', String(S.forced));
     if (i !== shownDay || S.both !== bothShown) {
       shownDay = i; bothShown = S.both; $('date').textContent = dated(rows[0].date); slider.setAttribute('aria-valuetext', `${dated(rows[0].date)}, day ${i + 1} of ${pair.rows[0].length}`); bars.forEach((el, k) => el.classList.toggle('past', k <= i));
@@ -281,16 +280,13 @@ const two = [0, 1], days = Array.from({ length: 92 }, (_, i) => i), card = { src
 
   /** what of the page the words on the picture have: they stand under the menu, and between the readings where those stand at both sides */
   const under = () => (document.body.classList.contains('museum') ? 14 : low.matches ? 58 : 70), sidesOf = (S: State): [number, number] => (root.hasAttribute('data-conditions') && (!small.matches || low.matches) ? [$('reads-0').getBoundingClientRect().right + 10, S.both ? $('reads-1').getBoundingClientRect().left - 10 : root.clientWidth - 12] : [0, root.clientWidth]);
-  /** What a day has just done to one of them, at the place on it where it did that: one thing at a time, and with the data on the picture up to three. While nothing moves on, nothing is said */
-  const told2 = [0, 1, 2].map((k) => [...root.querySelectorAll<HTMLElement>(`.sign[data-of="${k}"]`)]); let says = 0;
-  /** and what comes of it when they are together: at the one that gives and the one that takes, or between them (2) */
-  const comes = (S: State, k: 0 | 1 | 2) => (S.forced ? [] : S.deeds.flatMap((d) => (d.does === 'pales' && S.born) ? [] : since(d.from + (d.does === 'gives' || d.does === 'pales' ? 0.8 : 0.1), S.day, comingAt(d, k))));
+  /** What was read on a day that has just done something to one of them, at the place on it where it did that: one thing at a time, and with the data on the picture up to three. While nothing moves on, nothing is said */
+  const told2 = [0, 1].map((k) => [...root.querySelectorAll<HTMLElement>(`.sign[data-of="${k}"]`)]); let says = 0;
   const signs = (S: State, placed: number[][]) => {
     const data = root.hasAttribute('data-conditions'), on = (S.playing || data) && !S.over; says += ((on ? 1 : 0) - says) * 0.06; const [l, r] = sidesOf(S), foot = $(low.matches ? 'days' : 'band').getBoundingClientRect().top - root.getBoundingClientRect().top; const boxes = room.boxes(), free = { l, t: under(), r, b: foot - 12 }, mid = (b: (typeof boxes)[0]) => (b ? (b.t + b.b) / 2 : 0);
-    { const at = room.between(), all = comes(S, 2); layTags(told2[2], at ? all : [], S.day, says, () => [at!.x, at!.y], mid(boxes[2] ?? boxes[0]) + 1, free, placed, room.covers(S.born ? 2 : 0)); }
     boxes.slice(0, 2).forEach((b, k) => {
-      const doing = b && S.both ? comes(S, k as 0 | 1) : [], front = doing.length ? room.grew(k === 1, S.day) : null, days = b && (k === 0 || S.both) ? lately(pair.made[k], room.signs(k === 1), S.day, data && !low.matches ? 3 : 1, data) : [];
-      layTags(told2[k], front ? (data ? [...days, ...doing] : doing) : days, S.day, says, (s) => { const p = s.at ? room.signAt(k === 1, s) : front!; return [p.x, p.y]; }, mid(b), free, placed, room.covers(k as 0 | 1));
+      const days = b && (k === 0 || S.both) ? lately(pair.made[k], room.signs(k === 1), S.day, data && !low.matches ? 3 : 1, data) : [];
+      layTags(told2[k], days, S.day, says, (s) => { const p = room.signAt(k === 1, s); return [p.x, p.y]; }, mid(b), free, placed, room.covers(k as 0 | 1));
     });
   };
   /** the frames, and what was read where each day grew (its wind; or, on one that lies on its side, what its water did), laid over the picture */

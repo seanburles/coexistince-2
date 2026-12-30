@@ -1,4 +1,5 @@
-// What a day did, said at the place on the body where it did that: a few small words, and a fine line from them to it.
+// What a day did, said at the place on the body where it did that: a few small words, and a fine line from them to it. They are readings (a river, rain, the
+// wind), and never tell what is going on: that has to be seen.
 //
 // They stand beside the place, never over one another, nor over what else is written there; where there is no room for one it is left
 // out. `src/components/Body.astro` and the Exhibition have the same few elements for them: a span with an <i>, that is the line, and a <b>.
@@ -10,7 +11,7 @@ import { byWater, signOf } from './words';
 
 /** how many days (or steps of a season) it is said for */
 const SAID = 3.4;
-export interface Told { /** (what is no day's doing on one body has no place there) */ sign: Sign | { day: number; seen?: number; at?: undefined }; text: string; /** it is said louder than the rest */ loud?: boolean }
+export interface Told { sign: Sign; text: string }
 const seen = (s: Told['sign']) => s.seen ?? s.day;
 /** a thin line on the page, from one place to another: an element of no width */
 export function drawn(e: HTMLElement, [ax, ay]: number[], [bx, by]: number[]) { e.style.height = `${Math.hypot(ax - bx, ay - by).toFixed(1)}px`; e.style.transform = `translate(${ax.toFixed(1)}px, ${ay.toFixed(1)}px) rotate(${Math.atan2(ax - bx, by - ay).toFixed(4)}rad)`; }
@@ -39,8 +40,6 @@ export class Spread implements Lies {
   edge(l: number, r: number, way: 1 | -1) { const [i0, i1] = this.span(l, r, this.wide); for (let q = 0; q < this.high; q++) { const j = way > 0 ? this.high - 1 - q : q; for (let i = i0; i <= i1; i++) if (this.on[j * this.wide + i]) return (j + (way > 0 ? 1 : 0)) * this.each; } return -way * Infinity; }
   side(t: number, b: number, way: 1 | -1) { const [j0, j1] = this.span(t, b, this.high); for (let q = 0; q < this.wide; q++) { const i = way > 0 ? this.wide - 1 - q : q; for (let j = j0; j <= j1; j++) if (this.on[j * this.wide + i]) return (i + (way > 0 ? 1 : 0)) * this.each; } return -way * Infinity; }
 }
-/** something that is said from a day on, for as long as anything is */
-export const since = (day: number, t: number, text: string, loud = true): Told[] => (text && t >= day && t - day < SAID ? [{ sign: { day }, text, loud }] : []);
 /** What the last days did: one thing once, the latest last. While its breadth is measured (`measured`) that says what its water did, and these do not */
 export function lately(made: Made, signs: Sign[], t: number, most: number, measured = false): Told[] {
   const late = signs.filter((s) => seen(s) <= t && t - seen(s) < SAID && !(measured && byWater(made, s))).map((sign) => ({ sign, text: signOf(made, sign) })).filter((q) => q.text); return late.filter((q, k) => late.findIndex((o) => o.text === q.text) === k).slice(-most);
@@ -54,7 +53,7 @@ export function lately(made: Made, signs: Sign[], t: number, most: number, measu
 const held = new WeakMap<HTMLElement, { text: string; k: number }>();
 export function layTags(tags: HTMLElement[], told: Told[], t: number, much: number, at: (s: Told['sign']) => [number, number], mid: number, free: { l: number; t: number; r: number; b: number }, taken: number[][], bodies: Lies[] = []) {
   tags.forEach((e, k) => {
-    const q = told[told.length - 1 - k]; if (!q || much < 0.01) { e.style.opacity = '0'; return; } if (e.dataset.text !== q.text) { e.dataset.text = q.text; e.classList.toggle('loud', !!q.loud); e.querySelector('b')!.textContent = q.text; }
+    const q = told[told.length - 1 - k]; if (!q || much < 0.01) { e.style.opacity = '0'; return; } if (e.dataset.text !== q.text) { e.dataset.text = q.text; e.querySelector('b')!.textContent = q.text; }
     const [px, py] = at(q.sign), w = e.offsetWidth, h = 22, up = py < mid ? -1 : 1, [own] = bodies, across = (x: number) => Math.min(free.r - w - 12, Math.max(free.l + 12, x)), seats = [[24, 34], [-24 - w, 34], [24, 64], [-24 - w, 64]].map(([a, b]) => [across(px + a), py + b * up - h / 2]);
     if (own) for (const way of [1, -1] as const) { const a = across(way > 0 ? px + 24 : px - 24 - w); const side = own.side(py - h / 2 - 5, py + h / 2 + 5, way); seats.push([way > 0 ? Math.max(px + 24, side + 10) : Math.min(px - 24, side - 10) - w, py - h / 2], [a, own.edge(a - 8, a + w + 8, -1) - h - 8], [a, own.edge(a - 8, a + w + 8, 1) + 8]); }
     const far = ([a, b]: number[]) => Math.hypot(Math.max(0, a - px, px - a - w), Math.max(0, b - py, py - b - h)), most = Math.min(220, Math.max(110, 0.15 * (free.r - free.l)));
