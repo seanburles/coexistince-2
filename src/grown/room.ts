@@ -154,8 +154,8 @@ export class Room {
   }
   /** the two that come after these are made ready behind the scenes */ async next(staged: Staged) { for (const s of all(this.waits)) s.leave(); const p = (this.waits = this.pair(staged)); await p.first; }
   get nextIsReady() { return !!this.waits?.ready; }
-  /** the room goes dark, and when there is light again the next two are in it */
-  turn(): Promise<void> { return new Promise((done) => { if (!this.waits?.ready || this.going) { done(); return; } this.going = () => { const gone = this.on; this.on = this.waits!; this.waits = null; for (const s of all(gone)) s.leave(); for (const v of [this.cocoon, this.sleeve]) if (v) v.there = 0; this.picked = null; Object.assign(this.state, { day: 0, last: this.on.course.length, both: false, be: 'hesitate', tie: this.on.course[0], touching: false, forced: false, over: false, deeds: [], born: false }); this.quick = true; this.recall = false; this.forced = -1e9; this.a.being.shown = true; this.hands = -1e9; this.extent(false); this.dist = -1; done(); }; }); }
+  /** the room goes dark, and when there is light again the next two are in it (or the same two, on their first day) */
+  turn(again = false): Promise<void> { return new Promise((done) => { if (this.going || !(again || this.waits?.ready)) { done(); return; } this.going = () => { if (again) { this.forced = -1e9; this.seek(0); done(); return; } const gone = this.on; this.on = this.waits!; this.waits = null; for (const s of all(gone)) s.leave(); for (const v of [this.cocoon, this.sleeve]) if (v) v.there = 0; this.picked = null; Object.assign(this.state, { day: 0, last: this.on.course.length, both: false, be: 'hesitate', tie: this.on.course[0], touching: false, forced: false, over: false, deeds: [], born: false }); this.quick = true; this.recall = false; this.forced = -1e9; this.a.being.shown = true; this.hands = -1e9; this.extent(false); this.dist = -1; done(); }; }); }
 
   /** the picture is as large as its window; and on a screen that is taller than it is wide the two stand over one another */
   private fit = () => {
@@ -272,8 +272,8 @@ export class Room {
   private three = new Float32Array(3);
 
   private frame = () => {
-    if (this.stop) return; requestAnimationFrame(this.frame); const now0 = performance.now(); if (this.asleep) { this.was = now0; return; } const raw = (now0 - this.was) / 1000, real = Math.min(0.05, raw), dt = real * this.speed; this.was = now0; this.tick++;
-    const S = this.state; if (this.going && this.dark >= 1) { this.going(); this.going = null; } const { a, b } = this, course = this.on.course; if (S.playing) { this.clock += dt; if (S.day >= S.last) S.over = true; else if (!this.holds) S.day = Math.min(S.last, S.day + dt / PER_DAY * Math.min(mix(SLOWER, 1, smooth(0.4, 2, S.day)), this.on.c ? mix(1, SLOWER, smooth(-0.7, 0, S.day - this.on.born) * (1 - smooth(1, 2.6, S.day - this.on.born))) : 1)); } const now = this.clock, step = S.playing ? dt : 0;
+    if (this.stop) return; requestAnimationFrame(this.frame); const now0 = performance.now(); if (this.asleep) { this.was = now0; return; } const raw = (now0 - this.was) / 1000, real = Math.min(0.05, raw), dt = real * this.speed, /* (the days go by the clock, also where the pictures come slowly) */ went = Math.min(0.25, raw) * this.speed; this.was = now0; this.tick++;
+    const S = this.state; if (this.going && this.dark >= 1) { this.going(); this.going = null; } const { a, b } = this, course = this.on.course; if (S.playing) { this.clock += dt; if (S.day >= S.last) S.over = true; else if (!this.holds) S.day = Math.min(S.last, S.day + went / PER_DAY * Math.min(mix(SLOWER, 1, smooth(0.4, 2, S.day)), this.on.c ? mix(1, SLOWER, smooth(-0.7, 0, S.day - this.on.born) * (1 - smooth(1, 2.6, S.day - this.on.born))) : 1)); } const now = this.clock, step = S.playing ? dt : 0;
     this.dark = clamp(this.dark + (this.going ? real / 1.5 : -real / 1.8)); this.look.expose = 1 - smooth(0, 1, this.dark);
 
     // --- who is there, and what they are to each other ---

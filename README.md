@@ -225,8 +225,8 @@ is. The months of one place have colours of their own by that.
 
 The Exhibition goes through a whole season, October to December 2025: the last one for which it is on file what the water did at all six
 places. A body is grown from its 92 days in 31 steps, three
-days to a step, each step takes 7.8 seconds, and so a showing lasts about four minutes. On its first days, and when a new body begins, it goes about half as fast, for that is when there is most to see in little. Then the two stay for 34 seconds, and the next
-two come.
+days to a step, each step takes 7.8 seconds, and so a showing lasts about four minutes. On its first days, and when a new body begins, it goes about half as fast, for that is when there is most to see in little. Then the two stay for 14 seconds, in which the
+days go out again one after another, and the next two come. (In *Museum mode* the two are alone by then, and stay for 34.)
 
 - **The bone keeps what has been, and the soft body shows what is now.** What has set does not change any more. What lives in it
   swells while the water comes and draws back while it goes, and its colour goes a little toward its second hue (`FILLS`, `SPREADS` and
@@ -290,10 +290,16 @@ two come.
   Amazon, Blood Falls, Axial Seamount, Dallol, Great Salt Lake. After those six pairs come Forest Park and the bodies published from
   the Creator, each with one of the six and through its own month. For a first visit it opens with Dallol and Great Salt Lake, which are
   unlike each other from their first day on. Whoever comes back finds the next two.
-- **The five controls.** *Meet now* calls them together, whatever their days say. *Conditions* holds the day, lays its readings
-  beside them, and lets each body be read on a scale as on its own page. *Black light* shows what is alive, and the bone goes dark.
+- **The five controls.** *Meet now* calls them together, whatever their days say. *Conditions* opens paused on the day it was
+  asked for, lays its readings beside them, and lets each body be read on a scale as on its own page; the button lets the days go on with
+  their readings. *Black light* shows what is alive, and the bone goes dark.
   *X-ray* shows how they stood early on, on five days one inside the other. *Museum mode* plays the season with its data, which fades
   at the end.
+
+- **The days never stand without the button saying so.** It is not told what was last pressed but what the room does (`shows` in
+  `exhibition.astro`), with every picture. Days that are dragged along go on from where they are let go, wherever the pointer is by then.
+  They go by the clock, also on a computer so busy that the pictures come slowly. On the last day the button brings the next two at once.
+  If these cannot be made ready, others are tried, and if none can be had in time the same two begin anew.
 
 Each is held there as its kind is best seen (`heldOf` in `frame.ts`), and on a phone they stand one above the other.
 

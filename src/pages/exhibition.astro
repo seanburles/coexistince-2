@@ -9,7 +9,7 @@
 // month; ?with=its-address asks for one of them, and ?pair=dallol,axial for one of the pairs.
 //
 // The bodies come first. There are five controls and no more, as Mot's brief of 28 December 2026 asks, and a row of days, which can be
-// taken hold of. Conditions lays the data over the picture and holds the day; Museum mode plays the season with the data, which fades at the end.
+// taken hold of. Conditions lays the data over the picture, and opens paused on that day (the button lets it go on); Museum mode plays the season with the data, which fades at the end.
 // What stood here before is kept: from the 28th at /lab/exhibition-calm, and from before that at /lab/exhibition.
 import Site from '../layouts/Site.astro';
 import { grownListed } from '../model/listed';
@@ -99,6 +99,8 @@ const two = [0, 1], days = Array.from({ length: 92 }, (_, i) => i), card = { src
   .play:hover svg { stroke: var(--paper); }
   .play .off, .play[aria-pressed='true'] .on { display: none; }
   .play[aria-pressed='true'] .off { display: block; }
+  /* (while the days stand it is plainly seen that they do) */
+  .play[aria-pressed='true'] svg { stroke: var(--paper); fill: var(--paper); }
   .month { position: relative; flex: 1; height: 44px; margin-bottom: 1.15rem; }
   .names { position: absolute; left: 0; right: 0; top: calc(100% + 0.15rem); height: 1rem; font: 400 0.78rem/1rem var(--type); color: var(--soft); container-type: inline-size; }
   .names :global(span) { position: absolute; top: 0; padding-left: 0.4rem; border-left: 1px solid var(--edge); white-space: nowrap; }
@@ -337,7 +339,16 @@ const two = [0, 1], days = Array.from({ length: 92 }, (_, i) => i), card = { src
   };
   const conditions = (on: boolean, holds = on) => { root.toggleAttribute('data-conditions', on); $('conditions').setAttribute('aria-pressed', String(on)); if (room) room.holds = holds; told = ''; clear(); };
   const light = (to: Light) => { room.light = room.light === to ? 'day' : to; for (const b of root.querySelectorAll<HTMLElement>('[data-light]')) b.setAttribute('aria-pressed', String(b.dataset.light === room.light)); };
-  const play = (on: boolean) => { room.playing = on; $('play').setAttribute('aria-pressed', String(!on)); $('play').setAttribute('aria-label', on ? 'Pause the room' : 'Let it go on'); };
+  /**
+   * Whether the days go by. The button is told so by the room itself, with every picture, and not by what was last pressed: so it cannot say that they do while they stand,
+   * whatever it is that keeps them (Conditions, which opens paused on the day it was asked for; the last day of a season; a pause). Only while they are dragged along it stays as it is
+   */
+  let goes = true, dragged = false, hurries = false; const shows = () => {
+    const on = hurries || (room.playing && !room.holds && !room.state.over); if (dragged || on === goes) return; goes = on; $('play').setAttribute('aria-pressed', String(!on)); $('play').setAttribute('aria-label', on ? 'Pause the room' : 'Let it go on');
+  };
+  const play = (on: boolean) => { if (on) room.holds = false; room.playing = on; shows(); };
+  /** the button, and the space bar. On the last day it does not wait any longer for the next two; where none are to come (for whoever wants little movement) the season begins anew */
+  const press = () => { if (goes) { hurries = false; play(false); return; } if (room.state.day >= room.state.last) { if (calm) room.seek(0); else hurries = true; } play(true); };
 
   // Museum mode: the season plays with its data, and at the end that fades and the bodies are alone. The way out shows when the pointer moves, and goes again.
   let resting = 0; const isMuseum = () => document.body.classList.contains('museum');
@@ -347,32 +358,47 @@ const two = [0, 1], days = Array.from({ length: 92 }, (_, i) => i), card = { src
     conditions(on, false); if (on) play(true); if (kept) $(on ? 'leave' : 'museum').focus(); stirred();
   };
 
-  /** when the season is over the two stay for a while, and then the next two come. They are made ready before that, behind the scenes */
-  const STAY = 34, READY = 0.74; let stays = 0, was = performance.now(), readying = false, turning = false;
+  /**
+   * When the season is over the two stay for a while, and its days go out one after another; with the last of them the next two come. They are made ready before that, behind the
+   * scenes. Where that cannot be done those after them are tried, and where none can be had in time the same two begin anew: so it never stands still for good.
+   * (In museum mode they are alone in the room by then, without a word: there they stay longer)
+   */
+  const STAY = 14, ALONE = 34, READY = 0.74, LATE = 12; let stays = 0, was = performance.now(), readying = false, turning = false, tries = 0, asking = 0, late = 0, out = 0;
+  const makeReady = () => {
+    const mine = ++asking; readying = true; void two(mod(nth + ++tries)).then(([next, at]) => { if (mine !== asking) return; after = { pair: next, nth: at, staged: next.staged() }; return room.next(after.staged); })
+      .catch((e) => { console.warn(e); if (mine !== asking) return; after = null; setTimeout(() => { if (mine === asking) readying = false; }, 3000); });
+  };
   const onward = (S: State) => {
-    const now = performance.now(), dt = Math.min(0.1, (now - was) / 1000); was = now; root.classList.toggle('over', S.over);
-    if (!readying && !calm && (small.matches ? S.over : S.day > READY * S.last)) { readying = true; void two(mod(nth + 1)).then(([next, at]) => { after = { pair: next, nth: at, staged: next.staged() }; return room.next(after.staged); }).catch((e) => console.warn(e)); }
-    stays = S.over && S.playing && !room.holds ? stays + dt : 0; if (stays < STAY || turning || !after || !room.nextIsReady) return;
-    turning = true; root.classList.add('turning'); void room.turn().then(() => { ({ pair, nth, staged } = after!); after = null; names(); stays = 0; setTimeout(() => { root.classList.remove('turning'); turning = readying = false; }, 500); });
+    const now = performance.now(), dt = Math.min(0.25, (now - was) / 1000), stay = isMuseum() ? ALONE : STAY; was = now; root.classList.toggle('over', S.over);
+    if (calm) return; if (!readying && tries < ring.length && (small.matches ? S.over : S.day > READY * S.last)) makeReady();
+    if (!S.over) hurries = false; stays = S.over && S.playing && !room.holds && !S.forced ? Math.max(stays + dt, hurries ? stay : 0) : 0;
+    const k = Math.floor(Math.min(1, stays / stay) * bars.length); if (k !== out) { out = k; const i = dayOf(S.day); bars.forEach((e, j) => e.classList.toggle('past', j >= k && j <= i)); }
+    if (turning || stays < stay) return; const has = after && room.nextIsReady ? after : null; if (!has && stays < stay + LATE) return;
+    turning = true; root.classList.add('turning'); void room.turn(!has).then(() => {
+      // (two that were not ready in time, as on a slow phone, have the whole of this showing for it)
+      if (has) ({ pair, nth, staged } = has); tries = has ? 0 : tries % ring.length; if (has || late++) { asking++; after = null; readying = false; late = 0; }
+      names(); stays = 0; hurries = false; setTimeout(() => { root.classList.remove('turning'); turning = false; }, 500);
+    });
   };
 
   try {
     // (?day= is a date of theirs, counted from the first)
     const last = staged.course.length, first = Math.max(0, Math.min(last, asked.has('day') ? Number(asked.get('day')) / pair.each || 0 : calm ? last : 0)); room = new Room(canvas, staged, { calm, day: first }); clear();
-    room.drawnTo = (S) => { say(S); lay(S); if (!asked.has('still')) onward(S); };
+    room.drawnTo = (S) => { say(S); lay(S); if (!asked.has('still')) onward(S); shows(); };
     await room.done; root.classList.add('grown'); if (calm || asked.has('still')) play(false); clear();
 
     $('meet').addEventListener('click', () => { if ($('meet').getAttribute('aria-disabled') === 'true') return; if (root.hasAttribute('data-conditions')) conditions(false); play(true); room.meet(); });
     $('conditions').addEventListener('click', () => conditions(!root.hasAttribute('data-conditions')));
     for (const b of root.querySelectorAll<HTMLElement>('[data-light]')) b.addEventListener('click', () => light(b.dataset.light as Light));
-    $('museum').addEventListener('click', () => museum(true)); $('leave').addEventListener('click', () => museum(false)); $('play').addEventListener('click', () => play(!room.playing));
-    // (the day is taken hold of, and goes on from where it is let go; by the keyboard it goes a day at a time)
-    let held = false; const hold = (on: boolean) => { held = on; room.holds = on || (root.hasAttribute('data-conditions') && !isMuseum()); };
-    slider.addEventListener('pointerdown', () => hold(true)); for (const e of ['pointerup', 'pointercancel', 'blur'] as const) slider.addEventListener(e, () => { if (held) hold(false); });
+    $('museum').addEventListener('click', () => museum(true)); $('leave').addEventListener('click', () => museum(false)); $('play').addEventListener('click', press);
+    // (the day is taken hold of, and goes on from where it is let go, wherever the pointer is by then and whatever takes it away; by the keyboard it goes a day at a time)
+    let held = false; const letGo = () => { if (!dragged) return; dragged = false; room.holds = held; };
+    slider.addEventListener('pointerdown', (e) => { if (e.button || dragged) return; held = room.holds; dragged = room.holds = true; }); for (const e of ['lostpointercapture', 'blur'] as const) slider.addEventListener(e, letGo);
+    for (const e of ['pointerup', 'pointercancel', 'contextmenu'] as const) addEventListener(e, letGo, true); addEventListener('blur', letGo); document.addEventListener('visibilitychange', letGo);
     slider.addEventListener('input', () => room.seek(Number(slider.value)));
     slider.addEventListener('keydown', (e) => { const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -7, PageUp: 7 }[e.key]; if (by) { e.preventDefault(); room.seek((dayOf(room.state.day) + 0.5 + by) / pair.each); } });
     for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, stirred);
-    addEventListener('keydown', (e) => { if (e.key === 'Escape') museum(false); if (e.key === ' ' && !(e.target as HTMLElement).closest('a, button')) { e.preventDefault(); play(!room.playing); } });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape') museum(false); if (e.key === ' ' && !(e.target as HTMLElement).closest('a, button')) { e.preventDefault(); press(); } });
     addEventListener('resize', clear); new ResizeObserver(clear).observe($('band'));
 
     if (asked.has('conditions')) conditions(true); if (asked.has('museum')) museum(true); const to = asked.get('light'); if (to === 'black' || to === 'xray') light(to);
