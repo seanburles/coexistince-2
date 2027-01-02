@@ -13,6 +13,7 @@
 
 import { lying } from './laid.ts';
 import type { Build, Mouth, Start } from './plans.ts';
+import { isRaw, rawGrown } from './rawbody.ts';
 import type { Trunk } from './trunk.ts';
 
 export interface Reading { date: string; water: number; flow: number; air: number; snow: number; rain: number; wet: number; wind: number; u: number; v: number; quakes: number; magnitude: number }
@@ -64,8 +65,8 @@ export interface Mass { path: number[]; laid: number[] }
 /** how it all stood at one moment: its cells, how far each had set and who was beside whom; and of each strand its end, where its skin ended, and at which node */
 export interface Moment { day: number; count: number; x: Float32Array; set: Float32Array; ring: number[][]; ends: { p: number[]; q: number[]; at: number }[] }
 export interface Grown { skin: Skin; strands: Strand[]; mass: Mass; days: Day[]; moments: Moment[]; quakes: { day: number; magnitude: number }[]; /** how stout its skeleton is (see `Habit`), where that is not as its days make it */ bone?: number; /** what it is like, if it is one that lies on its side; the wide openings that this leaves it; and its slices (see trunk.ts) */ build?: Build; mouths?: Mouth[]; trunk?: Trunk }
-/** a day's readings, each from nothing to one between fixed ends: never measured against days that are still to come. (`blow` is the wind as it is, in km/h. `moist`: how much of what the air could have taken in these days had fallen: nothing in a drought, one in the rain. `acid`: how sour the water there is, up to one, or how full of lime, down to less one) */
-export interface Day { warm: number; flow: number; cold: number; wet: number; wind: number; wx: number; wz: number; quake: number; blow?: number; moist?: number; acid?: number; own?: number; /** what fell, in millimetres */ mm?: number; /** and on how many days it rained hard, where some days are taken together (laid.ts) */ hard?: number }
+/** a day's readings, each from nothing to one between fixed ends: never measured against days that are still to come. (`blow` is the wind as it is, in km/h. `moist`: how damp the air was, or where that is not known, how much of what the air could have taken in these days had fallen: nothing in a drought, one in the rain. `acid`: how sour the water there is, up to one, or how full of lime, down to less one) */
+export interface Day { warm: number; flow: number; cold: number; wet: number; wind: number; wx: number; wz: number; quake: number; blow?: number; moist?: number; acid?: number; own?: number; /** what fell, in millimetres */ mm?: number; /** how warm it was in what it lives in, in degrees: in the sea, in its river, or in the air */ heat?: number; /** and on how many days it rained hard, where some days are taken together (laid.ts) */ hard?: number }
 
 export const clamp = (x: number, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 export const smooth = (a: number, b: number, x: number) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
@@ -124,6 +125,7 @@ export interface Bud { pos: Float32Array; nor: Float32Array; index: Uint16Array 
 
 /** `heard` is told four times a day how far it is, and can ask how its skin stands just then */
 export function grow(days: Day[], habit: Habit, keepEvery = 0, heard?: (day: number, cells: number, bud: () => Bud) => void, beside?: Beside): Grown {
+  if (isRaw(habit.build)) return rawGrown(days, habit);
   const wander = ownWander(habit.build?.lot);
   const nd = days.length, rnd = chance(habit.seed), deal = habit.steady ? chance(habit.seed ^ 0x5bd1e995) : rnd, MOST = 26000, plan = habit.build ? lying(habit.build, chance(habit.seed ^ 0x2f6e2b1), days.length) : null, leans = habit.lean ?? [112, 2.9], opens = habit.open ?? [14, 40], round = habit.turn === undefined ? GOLDEN : habit.turn * Math.PI / 180;
   const near2 = beside?.way ?? [0, 0, 0], pulled = (t: number) => { if (!beside) return 0; const i = Math.min(nd - 1, Math.floor(t)); return mix(i ? beside.pull[i - 1] : 0, beside.pull[i], smooth(0, 0.7, t - i)); }, fedBy = (t: number) => { const f = beside?.fed; if (!f) return 0; const i = Math.min(nd - 1, Math.floor(t)); return mix(i ? f[i - 1] : 0, f[i], smooth(0, 1, t - i)); };

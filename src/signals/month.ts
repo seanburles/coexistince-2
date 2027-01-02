@@ -40,7 +40,7 @@ export async function gauged(gauge: string, from: string, to: string): Promise<{
 const felt = (magnitude: number, km: number) => magnitude - 1.6 * Math.log10(Math.max(1, km / 30));
 const apart = (a: Spot, lat: number, lon: number) => { const r = Math.PI / 180, h = Math.sin((lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(lat * r) * Math.sin((lon - a.lon) * r / 2) ** 2; return 12742 * Math.asin(Math.min(1, Math.sqrt(h))); };
 
-const DAILY = 'daily=temperature_2m_mean,snowfall_sum,rain_sum,precipitation_sum,shortwave_radiation_sum,et0_fao_evapotranspiration&hourly=wind_speed_10m,wind_direction_10m';
+const DAILY = 'daily=temperature_2m_mean,snowfall_sum,rain_sum,precipitation_sum,shortwave_radiation_sum,et0_fao_evapotranspiration,relative_humidity_2m_mean&hourly=wind_speed_10m,wind_direction_10m';
 /** what is asked for besides the weather, in the same span: `span` is how each of them is told of it */
 async function rows(p: Spot, w: any, dates: string[], ground: string, span: string, sure: boolean): Promise<Row[]> {
   const at = `latitude=${p.lat}&longitude=${p.lon}`, first = w.daily.time.indexOf(dates[0]), none = (e: Error) => { if (sure) throw e; return null; }, after = new Date(Date.parse(`${dates.at(-1)}T00:00:00Z`) + 2 * 864e5).toISOString().slice(0, 10);
@@ -65,7 +65,7 @@ async function rows(p: Spot, w: any, dates: string[], ground: string, span: stri
     ran = p.gauge ? gauge?.river.get(date) ?? ran : r; warm = p.gauge ? gauge?.warm.get(date) ?? warm : hours(w, ground, date);
     return {
       date, air: least(w.daily.temperature_2m_mean[j]), snow: least(w.daily.snowfall_sum[j]), rain: least(w.daily.rain_sum[j]), wet: least(w.daily.precipitation_sum[j]), sun: least(w.daily.shortwave_radiation_sum[j], 2),
-      wind: least(wind / n), u: least(u / n), v: least(v / n), ground: round(warm, 2), sea: round(hours(sea, 'sea_surface_temperature', date), 2), waves: round(hours(sea, 'wave_height', date), 2), tide: round(tides(date), 2), took: round(w.daily.et0_fao_evapotranspiration?.[j]), river: ran === null ? null : Number(ran.toPrecision(3)), quakes: q.length, magnitude: least(q[0]?.magnitude ?? 0), ...(q.length ? { off: Math.round(q[0].off) } : {}),
+      wind: least(wind / n), u: least(u / n), v: least(v / n), ground: round(warm, 2), sea: round(hours(sea, 'sea_surface_temperature', date), 2), waves: round(hours(sea, 'wave_height', date), 2), tide: round(tides(date), 2), took: round(w.daily.et0_fao_evapotranspiration?.[j]), humid: round(w.daily.relative_humidity_2m_mean?.[j], 0), river: ran === null ? null : Number(ran.toPrecision(3)), quakes: q.length, magnitude: least(q[0]?.magnitude ?? 0), ...(q.length ? { off: Math.round(q[0].off) } : {}),
     };
   });
 }

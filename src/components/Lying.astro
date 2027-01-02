@@ -1,8 +1,9 @@
 ---
-// A body that is a month lying on its side, as a picture with its name: and right under it, day for day, the row of its days. Each stands as
+// A body of a month, as a picture with its name, and under it the row of its days: each stands as
 // high as the water did that shaped it. Under that, what the water did, and what came of it.
 import { FIRST } from '../grown/frame';
 import { daysMade, type Made } from '../grown/made';
+import { CALLED } from '../grown/kinds';
 import { nameOf, placeOf } from '../grown/places';
 import { happened, looksOf, monthsOf } from '../grown/words';
 
@@ -13,7 +14,7 @@ const size = Math.min(0.93, 0.65 * Math.max(1, wide)) / FIRST.fill, on = (v: num
 ---
 
 <a class:list={['lying', more]} href={`/specimens/${id}`} data-astro-prefetch>
-  <span class="pic"><img src={`/stills/grown/${id}.jpg`} alt={`${name}: a pale lattice with living tissue inside it, that comes out through its pores`} loading="lazy" width="1600" height="1600" style={`width: ${(100 * size).toFixed(1)}%`} /></span>
+  <span class="pic"><img src={`/stills/grown/${id}.jpg`} alt={`${name}: ${made.kind ? `${CALLED[made.kind].name.toLowerCase()} in pale bone, with living tissue in it` : 'a pale lattice with living tissue inside it, that comes out through its pores'}`} loading="lazy" width="1600" height="1600" style={`width: ${(100 * size).toFixed(1)}%`} /></span>
   {high.length > 0 && <span class="bars" aria-hidden="true" style={`margin-left: ${on(span[0]).toFixed(1)}%; width: ${(on(span[1]) - on(span[0])).toFixed(1)}%; --n: ${high.length}`}>{high.map((v) => <i style={`--a: ${(0.10 + 0.90 * v).toFixed(2)}`}></i>)}</span>}
   <H>{name}</H>
   <span class="where">{name === called ? p.region : `${called} · ${p.region}`}, {monthsOf(made.days)}</span>

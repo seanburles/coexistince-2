@@ -14,19 +14,23 @@
 import type { Stand } from './life.ts';
 import type { Net } from './net.ts';
 import { clamp, mix, ownWander, smooth, wander as same, type Grown } from './sim.ts';
+import type { Webs } from './webs.ts';
 
 /** Sacs. By sac: how wide its neck is, how far it can be blown (as the angle its skin has at the rim: a half ball is half of pi), how deep its foot goes, the day it comes, a number by chance, and, if it is one of the large ones, how far it can be blown at the very most (as such an angle too), for whoever wants more of it */
 export interface Sacs {
   many: number; /** so many of them are there if nobody asks for more */ shown: number; own: Float32Array;
   /** twice a day, by sac: where the middle of its rim lay, which way out is there, which way is round to the side, and how wide the rim was against its last day */ each: number; stands: Float32Array;
   /** by corner: how far up it is (from -1 at its foot, by 0 at the rim, to 1 at its tip), how far round, how wide the rim is that way, and which sac that is */ at: Float32Array; index: Uint32Array;
+  /** by sac, where a floor lies over it at first (foamed.ts): from which day until which it comes up from under that, and from which until which that opens. As long as it is under it it is pressed flat, and is seen through it */ under?: Float32Array;
 }
 /** Threads, the first of them those that are there if nobody asks for more (`shown`). By thread: how wide its pore is, how deep its foot goes, how thick it is, how long it can be, the day it comes, and a number by chance; twice a day how its pore lay, as with the sacs; and by corner how far along it is (from -1 at its foot, by 0 at its pore, to 1 at its end), how far round, and which thread that is */
 export interface Threads { many: number; shown: number; own: Float32Array; each: number; stands: Float32Array; at: Float32Array; index: Uint32Array }
 export interface Out { sacs: Sacs; threads: Threads; /** the way its mass took as it grew, place by place: x, y, z, and the day it was there. What hangs outside of it goes round that, and not through */ path: Float32Array;
-  /** its openings, for what leaves by them (drift.ts): x, y, z, the way out, the day each is there from, and how likely something leaves by it */ vents: Float32Array }
+  /** its openings, for what leaves by them (drift.ts): x, y, z, the way out, the day each is there from, and how likely something leaves by it */ vents: Float32Array; /** and its sheets, if it is of a kind that has some (webs.ts) */ webs?: Webs }
 /** how many numbers are said of a sac or a thread, and of how it stands */
 export const OWN = 6, STANDS = 10;
+/** how far a sac bulges as long as a floor lies over it (the angle that its skin has at the rim) */
+export const PRESSED = 1.30;
 /** A place where something living comes out: a pore, or several that have run together; on which day; and what comes there */
 export interface Hole { cells: number[]; day: number; as: 'large' | 'small' | 'thread' }
 /** what is left free between a sac and a thread; the most a sac may be blown to, across; and the days it takes to come */
@@ -63,6 +67,20 @@ export function holesOf(g: Grown, net: Net): Hole[] {
   }
   for (const [i] of likes.filter(([i]) => !taken[i]).sort((a, b) => b[1] - a[1]).slice(0, Math.round(MANY * (16 + 62 * press)))) { const up = upOf(i); holes.push({ cells: [i], day: Math.max(up + 2.5, Math.min(firm[i] - 1, up + 7)), as: 'small' }); }
   return [...holes, ...threads];
+}
+/** the corners that sacs are drawn with: for each whether it is a large one, and how wide its rim is each way round (a bubble of foam is known in fewer places than a large sac, and is drawn with fewer: the smaller it is, the fewer) */
+export function sackSkin(all: { large: boolean; rim: Float32Array }[]): Pick<Sacs, 'at' | 'index'> {
+  const at: number[] = [], index: number[] = []; all.forEach((o, w) => {
+    const round = o.large ? Math.min(48, o.rim.length) : 16, [foot, up] = !o.large ? [3, 9] : round < 14 ? [2, 7] : round < 18 ? [2, 8] : round < 22 ? [3, 10] : round < 48 ? [3, 13] : [7, 25], b = at.length / 4, rows = foot + up; for (let y = 0; y <= rows; y++) { const u = y < foot ? y / foot - 1 : (y - foot) / up; for (let k = 0; k < round; k++) at.push(Math.min(0.9985, u), k / round * 2 * Math.PI, o.rim[k], w); }
+    for (let y = 0; y < rows; y++) for (let k = 0; k < round; k++) { const p = b + y * round + k, q = b + y * round + (k + 1) % round; index.push(p, q, q + round, p, q + round, p + round); }
+  });
+  return { at: Float32Array.from(at), index: Uint32Array.from(index) };
+}
+/** and those that threads are: the round skin that is laid about each, closer at its stalk than along the rest */
+export function threadSkin(many: number): Pick<Threads, 'at' | 'index'> {
+  const RINGS = [-1, -0.7, -0.42, -0.2, -0.06, 0, 0.003, 0.0065, 0.0105, 0.015, 0.0205, 0.027, 0.0345, 0.043], ROUND = 8; for (let k = 1; k <= 104; k++) RINGS.push(0.043 + 0.957 * k / 104);
+  const at2: number[] = [], index2: number[] = []; for (let w = 0; w < many; w++) { const b = at2.length / 4; for (const s of RINGS) for (let k = 0; k < ROUND; k++) at2.push(s, k / ROUND * 2 * Math.PI, w, 0); for (let y = 0; y < RINGS.length - 1; y++) for (let k = 0; k < ROUND; k++) { const p = b + y * ROUND + k, q = b + y * ROUND + (k + 1) % ROUND; index2.push(p, q, q + ROUND, p, q + ROUND, p + ROUND); } }
+  return { at: Float32Array.from(at2), index: Uint32Array.from(index2) };
 }
 /** how many threads a body has, and how many more there are for whoever wants more */
 const threadsOf = (g: Grown) => 3 + 13 * feelsOf(g), MORE = 1.6, MANY = 2.1;
@@ -102,14 +120,11 @@ export function outOf(g: Grown, net: Net, pose: (t: number) => Stand, flesh: Flo
   }
 
   // --- the corners they are drawn with, and how they lay on every day ---
-  const at: number[] = [], index: number[] = []; all.forEach((o, w) => {
-    const [foot, up] = o.large ? [7, 25] : [3, 9], round = o.large ? 48 : 16, b = at.length / 4, rows = foot + up; for (let y = 0; y <= rows; y++) { const u = y < foot ? y / foot - 1 : (y - foot) / up; for (let k = 0; k < round; k++) at.push(Math.min(0.9985, u), k / round * 2 * Math.PI, o.rim[k], w); }
-    for (let y = 0; y < rows; y++) for (let k = 0; k < round; k++) { const p = b + y * round + k, q = b + y * round + (k + 1) % round; index.push(p, q, q + round, p, q + round, p + round); }
-  });
+  const { at, index } = sackSkin(all);
   // --- the threads: how wide each is where it leaves, how long, and the round skin that is laid about it, closer at its stalk than along the rest ---
-  const fine: { js: number[]; own: number[] }[] = [], RINGS = [-1, -0.7, -0.42, -0.2, -0.06, 0, 0.003, 0.0065, 0.0105, 0.015, 0.0205, 0.027, 0.0345, 0.043], ROUND = 8; for (let k = 1; k <= 104; k++) RINGS.push(0.043 + 0.957 * k / 104);
+  const fine: { js: number[]; own: number[] }[] = [];
   for (const o of places) { if (o.as !== 'thread') continue; const room = roomIn(o, 16, false, true); if (!room || room.deep > 0.12) continue; const i = o.cells[0], least = Math.min(...room.ways); fine.push({ js: room.js, own: [least, Math.max(0.02, room.deep + 0.02), Math.min(0.80 * least, mix(0.0085, 0.0125, lot(i, 6))), mix(0.95, 2.35, lot(i, 7) ** 1.3) * mix(0.8, 1.15, feelsOf(g)), o.day, lot(i, 8)] }); }
-  const at2: number[] = [], index2: number[] = []; fine.forEach((_, w) => { const b = at2.length / 4; for (const s of RINGS) for (let k = 0; k < ROUND; k++) at2.push(s, k / ROUND * 2 * Math.PI, w, 0); for (let y = 0; y < RINGS.length - 1; y++) for (let k = 0; k < ROUND; k++) { const p = b + y * ROUND + k, q = b + y * ROUND + (k + 1) % ROUND; index2.push(p, q, q + ROUND, p, q + ROUND, p + ROUND); } });
+  const { at: at2, index: index2 } = threadSkin(fine.length);
 
   // --- and how the rim of each lay on every day ---
   const each = 2, moments = last * each + 1, laid = [all, fine].map((of) => ({ of, full: of.map((o) => lies(o.js, o.js[0], J, Jn).r), stands: new Float32Array(moments * of.length * STANDS) }));
@@ -117,5 +132,5 @@ export function outOf(g: Grown, net: Net, pose: (t: number) => Stand, flesh: Flo
   const own = (of: { own: number[] }[]) => Float32Array.from(of.flatMap((o) => o.own));
   // (a wide opening has several places, all over it; and all of them count for no more than two pores do)
   const vents = places.flatMap((o) => { const large = o.as === 'large', every = large ? Math.max(1, Math.floor(o.cells.length / 7)) : 1, some = o.cells.filter((_, k) => k % every === 0); return some.flatMap((i) => [...net.C.subarray(i * 3, i * 3 + 3), ...net.Cn.subarray(i * 3, i * 3 + 3), Math.max(o.day, ...Array.from(walls[i], (w) => net.since[w < 0 ? -w - 1 : w]).filter((v) => v < 900)), large ? 2 / some.length : o.as === 'thread' ? 1 : 0.25]); });
-  return { sacs: { many: all.length, shown: Math.min(all.length, Math.round(all.filter((o) => o.large).length + all.filter((o) => !o.large).length / MANY)), own: own(all), each, stands: laid[0].stands, at: Float32Array.from(at), index: Uint32Array.from(index) }, threads: { many: fine.length, shown: Math.min(fine.length, Math.round(threadsOf(g))), own: own(fine), each, stands: laid[1].stands, at: Float32Array.from(at2), index: Uint32Array.from(index2) }, path: Float32Array.from(g.mass.laid.flatMap((day, k) => [g.mass.path[k * 4], g.mass.path[k * 4 + 1], g.mass.path[k * 4 + 2], day])), vents: Float32Array.from(vents) };
+  return { sacs: { many: all.length, shown: Math.min(all.length, Math.round(all.filter((o) => o.large).length + all.filter((o) => !o.large).length / MANY)), own: own(all), each, stands: laid[0].stands, at, index }, threads: { many: fine.length, shown: Math.min(fine.length, Math.round(threadsOf(g))), own: own(fine), each, stands: laid[1].stands, at: at2, index: index2 }, path: Float32Array.from(g.mass.laid.flatMap((day, k) => [g.mass.path[k * 4], g.mass.path[k * 4 + 1], g.mass.path[k * 4 + 2], day])), vents: Float32Array.from(vents) };
 }

@@ -1,0 +1,96 @@
+// A body that twists: the way of the place whose shore moves.
+//
+// It is a thick closed wall that is laid from its one end to the other (walled.ts). Broad ridges run round it aslant, and how far they have come round on a
+// day is how far the lake has moved until then: on a still day they go on almost straight, and on a day on which it rose or fell a long way they turn, and
+// stand up higher. How broad the body is there is how high the lake stood. Its pores lie in the furrows, where the wall is thin, and are wider after rain. Salt
+// sets on its ridges on the days on which the shore moved (salts.ts). Its first end is a seed that salt has set on all round, and its last end is closed by salt.
+//
+// Both its ends are blunt: drawn out, the one would be a snout and the other a tail. While it is laid it is a closed bud (walled.ts): before its edge there is a bell as clear as glass, its
+// ridges run on over that as they set, and its pores come behind it. What lives in it goes ahead into the bell, and lies folded there: for it fills the ridges too, and winds round with them.
+
+import { chance, clamp, mix, smooth, wander, type Day } from './sim.ts';
+import type { V3 } from './sheets.ts';
+import type { Strands } from './bars.ts';
+import type { Build } from './plans.ts';
+import { begun, curve, fullBy, handOf, openBy, paceOf, said, seams, unit, type Raw, type Said } from './raw.ts';
+import { rowsOf, walled, type Skin, type Spike } from './walled.ts';
+import { flakeOn, type Salt } from './salts.ts';
+
+const TAU = 2 * Math.PI;
+/** the side that is seen first (frame.ts): there lies the widest of its furrows, where it is broadest */
+const FRONT = 0.56 * Math.PI;
+/** how long a day is; so many days it has behind it when it is first seen; and so long before the last day its end is laid: the days after that are for the salt that closes it */
+const ON = 0.060, BEFORE = 3, DONE = 3.2;
+/** by how much of how broad the body is what lives in it goes ahead of its edge, and over so much of its length it ends in a dome */
+const LEADS = 0.30, DOME = 0.080;
+/** so far its ridges wind round its ends */
+const WHORL = 2.6;
+
+export function twistedOf(days: Day[], seed: number, build?: Build, stout = 1): Raw {
+  const { times, much } = handOf(build), pace = paceOf(days, build), last = days.length, rnd = chance(seed * 37 + 5), of = (n: Said, t: number) => said(days, n, t), seam = seams(days), wider = clamp(build?.pores ?? 1, 0.55, 1.8);
+  const from = -BEFORE, to = last - DONE, part = (t: number) => clamp((t - from) / (to - from)), on = ON * pace * times('tall', 0.42);
+  // --- how far its lake moved on each day, up or down; and how much of that there is round about a time ---
+  const steps = days.map((d, i) => (i ? (d.own ?? 0.5) - (days[i - 1].own ?? 0.5) : 0)), moved = curve((t) => steps.reduce((s, d, i) => s + Math.abs(d) * Math.exp(-(((t - i - 0.5) / 1.5) ** 2)), 0), from, to, 160), hand = rnd() < 0.5 ? 1 : -1;
+  // (and over both its ends they wind round, as the whorls of a shell do: ran they straight over one, the furrow between two of them would be a mouth)
+  const turned = curve((t) => hand * times('curl', 0.75) * (0.112 * (t - from) + 1.15 * steps.reduce((s, d, i) => s + Math.abs(d) * smooth(-1.4, 1.4, t - i - 0.5), 0) + WHORL * (smooth(0.70, 1.02, part(t)) ** 1.4 - 0.9 * smooth(0.30, -0.02, part(t)) ** 1.4)), from, to, 160);
+  // --- how broad it is: both its ends are blunt (drawn out, the one would be a snout and the other a tail), and between them it is as broad as the lake stood high ---
+  const skew = mix(0.82, 1.22, rnd()), level = curve((t) => { let s = 0, w = 0; for (let k = -3; k <= 3; k++) { const e = Math.exp(-((k / 2) ** 2)); s += e * of('own', t + k * 0.8); w += e; } return s / w; }, from, to, 160), wide = curve((t) => { const x = part(t); return 0.0045 + 0.345 * Math.sin(Math.PI * clamp(x, 0.0005, 0.9995) ** skew) ** (1 - 0.45 * smooth(0.36, 0.06, x) - 0.30 * smooth(0.62, 0.94, x)) * (0.44 + 0.98 * level(t)) * times('full', 0.5); }, from, to, 200);
+  // --- its middle winds too, the same way round, and its fine end leans as the wind blew ---
+  const wx = days.reduce((s, d) => s + d.wx, 0) / last, wz = days.reduce((s, d) => s + d.wz, 0) / last, belly = mix(from, to, 0.46), side = rnd() < 0.5 ? 0 : Math.PI, begin = side + 0.7 * (rnd() - 0.5) - 0.8 * turned(belly), coil = 0.165 * (build?.arch ?? 1), bend = (t: number) => smooth(0.60, 1.05, part(t)) ** 1.5, swing = (rnd() < 0.7 ? side + Math.PI : side) + 0.8 * (rnd() - 0.5);
+  const X = curve((t) => coil * Math.sin(Math.PI * part(t)) * Math.cos(0.8 * turned(t) + begin) + bend(t) * (0.13 * Math.cos(swing) + 0.6 * wx), from, to, 160), Z = curve((t) => coil * Math.sin(Math.PI * part(t)) * Math.sin(0.8 * turned(t) + begin) + bend(t) * (0.13 * Math.sin(swing) + 0.6 * wz), from, to, 160), long = on * (to - from), Y = (t: number) => on * (t - from) - long / 2;
+  const axis = (t: number): V3 => [X(t), Y(t), Z(t)], frame = (t: number): [V3, V3] => { const e = 0.2, a = axis(clamp(t - e, from, to)), b = axis(clamp(t + e, from, to)), y = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), x = unit([1 - y[0] * y[0], -y[0] * y[1], -y[0] * y[2]]); return [x, [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]]; };
+  // --- its ridges: no two of them as high, and none quite as far from the next ---
+  const many = 4 + Math.floor(2.99 * rnd()), ridges = Array.from({ length: many }, (_, i) => ({ at: TAU * (i + 0.42 * (rnd() - 0.5)) / many, high: mix(0.68, 1.12, rnd()), way: TAU * rnd() })), ridge0 = (i: number, t: number) => ridges[i].at + 0.10 / many * TAU * Math.sin(0.23 * t + ridges[i].way), shift = (() => { let most = 0, at = 0; for (let i = 0; i < many; i++) { const a = ridge0(i, belly), b = i + 1 < many ? ridge0(i + 1, belly) : ridge0(0, belly) + TAU; if (b - a > most) { most = b - a; at = (a + b) / 2; } } return FRONT - turned(belly) - at; })(), ridge = (i: number, t: number) => ridge0(i, t) + shift, tall = (i: number, t: number) => ridges[i].high * (0.80 + 0.40 * wander(i * 3.7, t * 0.22, 5, seed)), rise = curve((t) => (0.215 + 0.50 * Math.min(0.34, moved(t))) * times('hang', 0.9), from, to, 160);
+  /** how high it stands at an angle: one on a ridge, nothing in the midst of a furrow; and how high that ridge is */
+  const crest = (a: number, t: number): [number, number] => { let u = (a - turned(t)) % TAU; if (u < 0) u += TAU; let lo = -99, hi = 99, li = 0, hi_ = 0; for (let i = 0; i < many; i++) for (const k of [-TAU, 0, TAU]) { const g = (((ridge(i, t) % TAU) + TAU) % TAU) + k; if (g <= u && g > lo) { lo = g; li = i; } if (g > u && g < hi) { hi = g; hi_ = i; } } const q = (u - lo) / (hi - lo); return [(0.5 + 0.5 * Math.cos(TAU * q)) ** 1.45, mix(tall(li, t), tall(hi_, t), smooth(0.2, 0.8, q))]; };
+  const mid = (a: number, t: number): V3 => { const [c, h] = crest(a, t), r = wide(t) * (1 + rise(t) * (2.1 * c * h - 0.75)), [x, z] = frame(t), p = axis(t), u = r * Math.cos(a), v = 0.88 * r * Math.sin(a); return [p[0] + x[0] * u + z[0] * v, p[1] + x[1] * u + z[1] * v, p[2] + x[2] * u + z[2] * v]; };
+  const cold = curve((t) => of('cold', t), from, to, 120), wet = curve((t) => (of('wet', t - 0.7) + of('wet', t) + of('wet', t + 0.7)) / 3, from, to, 120), half = (a: number, t: number) => Math.min((0.0120 + 0.0165 * crest(a, t)[0] ** 1.2) * (0.86 + 0.40 * cold(t)) * (1 + seam(t)) * stout, 0.42 * wide(t));
+
+  // --- its lines: as far from each other as its cells are wide, and fewer cells where it gets fine ---
+  const { lines, cells } = rowsOf(from, to, on, wide), room = lines.map((t) => wide(t) * (1 - 0.75 * rise(t)) * 0.88 - 2.1 * half(0, t) > 0.022), ja = Math.max(2, room.indexOf(true)), jb = Math.min(lines.length - 3, room.lastIndexOf(true));
+  // --- its ridges come a little after its furrows while it is laid, so that none of them stands out as a blade. And its edge goes up and down softly: were it cut up, it would look torn from near ---
+  const calm = (t: number) => smooth(0.02, 0.16, part(t)) * smooth(1, 0.80, part(t)), waves = (a: number, t: number) => { const b = a - turned(t); return wander(1.9 * Math.cos(b) + 7, t * 0.22, 1.9 * Math.sin(b) + 7, seed + 17) - 0.5; }, day = (a: number, t: number) => t - calm(t) * (Math.min(0.8, 0.28 * wide(t) / on) * (1 - crest(a, t)[0]) + Math.min(1.4, 0.40 * wide(t) / on) * waves(a, t) - 0.3);
+  const pore = (a: number, t: number, h: number) => { const f = 1 - crest(a, t)[0], keep = smooth(0.26, 0.66, f + 0.22 * (wider - 1) + 0.16 * (wander(4 * Math.cos(a) + 9, t * 0.5, 4 * Math.sin(a) + 9, seed + 3) - 0.5)); const rain = openBy(wet(t)); /* (and none at its first end, where the cells are drawn out: they would run together there) */ return h > keep * 0.97 * rain.share * smooth(0.12, 0.28, part(t)) ? 0 : clamp((0.50 + 0.62 * f) * (0.58 + 0.56 * ((h * 97.3) % 1) ** 0.6) * rain.wide * wider ** 0.8, 0.2, 1); };
+
+  /** where a ridge is, and a furrow: the one that lies the furthest toward some side */
+  const toward = (t: number, side: number, furrow: boolean): number => { let best = 0, near = -9; for (let i = 0; i < 180; i++) { const a = TAU * i / 180, c = crest(a, t)[0], v = (furrow ? 1 - c : c) * 1.2 + 0.8 * Math.cos(a - side); if ((furrow ? c < 0.04 : c > 0.96) && v > near) { near = v; best = a; } } return best; }, along = (a: number, t: number): V3 => { const e = 0.4, d = turned(t + e) - turned(t - e), p = mid(a - d / 2, t - e), q = mid(a + d / 2, t + e); return unit([q[0] - p[0], q[1] - p[1], q[2] - p[2]]); }, out = (a: number, t: number): V3 => { const e = 0.01, p = mid(a + e, t), q = mid(a - e, t), r = mid(a, t + 0.05), s = mid(a, t - 0.05), u = [p[0] - q[0], p[1] - q[1], p[2] - q[2]], w = [r[0] - s[0], r[1] - s[1], r[2] - s[2]]; return unit([w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]]); };
+  // --- a thorn for each day on which the wind was hardest, on the ridge that lay the way it blew; and where a ridge begins ---
+  const spikes: Spike[] = [], thorns: Raw['thorns'] = [], thorn = (a: number, t: number, r: number, l: number, on_: number, wind: boolean, lasts = 4) => { const n = out(a, t), g = along(a, t), d = unit([0, 1, 2].map((c) => n[c] + g[c] * on_)), k = 1.6 * (rnd() - 0.2); spikes.push({ a, t, r, long: l, d, curl: [g[0] * k * Math.sign(on_ || 1), g[1] * k * Math.sign(on_ || 1), g[2] * k * Math.sign(on_ || 1)], lasts }); thorns.push({ day: Math.max(0, day(a, t)), at: mid(a, t), wind }); };
+  days.forEach((d, i) => { if (d.wind < 0.80 || (days[i - 1]?.wind ?? 0) > d.wind || (days[i + 1]?.wind ?? 0) >= d.wind || part(i) < 0.16 || part(i) > 0.86) return; const t = i + 0.5; thorn(toward(t, Math.atan2(d.wz, d.wx), false), t, 0.052, 0.075 + 0.16 * (d.wind - 0.6) * (0.7 + 0.6 * rnd()), 0.55, true); });
+  for (let i = 0; i < many; i++) { const t = from + (to - from) * mix(0.050, 0.095, rnd()); thorn(ridge(i, t) + turned(t), t, 0.034, mix(0.05, 0.13, rnd()), -0.9, false, 2.5); }
+
+  // --- salt: flakes that stand on the ridges one after another, each on its corner and leaning over the next, as large as the shore moved far on their day ---
+  // (where the lake rose a flake has steps within steps; and where it fell the largest of them are crosses, with branches on their arms)
+  const salts: Salt[] = [], big = times('long', 0.85), salt = much('arms'), least = 0.0145 * 2 ** (-1.2 * Math.min(0, salt)), flake = (a: number, t: number, size: number, lean: number, born: number, sort: Salt['sort'], turn = 0) => {
+    // (where the body gets fine they all lie less deep)
+    salts.push({ sort, ...flakeOn({ out, along, mid, half }, a, t, size, lean, sort, 0.58 - 0.20 * smooth(0.55, 0.90, part(t)), turn), day: born, own: rnd() }); };
+  /** (it sets where there is wall all about its foot, or it would hang before the edge by itself) */
+  const stood = (a: number, t: number) => { let d = day(a, t); for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) d = Math.max(d, day(a + u * 0.030 / Math.max(0.03, wide(t)), clamp(t + v * 0.030 / on, from, to))); return d; };
+  for (let i = 0; i < many; i++) { let k = 0; const early = 1.2 * (rnd() - 0.5), much_ = mix(0.75, 1.2, rnd()); for (let t = from + 1.0 + rnd(); t < to - 2.4; k++) {
+    const d = clamp(Math.floor(t), 0, last - 1), by = steps[d], a = ridge(i, t) + turned(t), size = Math.min(0.46 * wide(t) + 0.01, 0.078 * big, 0.35 * much_ * steps.reduce((s, v, q) => s + Math.abs(v) * Math.exp(-(((t + early - q - 0.5) / 0.95) ** 2)), 0) ** 0.78 * big + 0.026 * Math.max(0, salt) * (0.6 + 0.8 * wander(i * 5.1, t * 0.8, 3, seed + 9))); if (size < least) { t += 0.2; continue; }
+    flake(a + 0.05 * (rnd() - 0.5), t, size, mix(0.45, 0.85, wander(i * 2.3, t * 0.4, 8, seed + 4)) + 0.12 * (rnd() - 0.5), stood(a, t) + 0.8 + 0.5 * rnd(), by < -0.03 && size > 0.040 && k % 3 === 0 ? 'cross' : 'steps', 0.10 * (rnd() - 0.5)); t += clamp(0.56 * size + 0.014, 0.022, 0.08) / on / 2 ** (0.35 * Math.max(0, salt));
+  } }
+
+  // (and its first end is a seed that salt has set on: flakes all round it, no two of them alike. Left bare it would be the smooth round head of a fish)
+  { const n = Math.round(11 * 2 ** (0.5 * salt)), own = chance(seed * 37 + 71), gold = Math.PI * (3 - Math.sqrt(5)), first = TAU * own(); for (let k = 0; k < n; k++) { const u = (k + 0.6) / n, t = mix(from + 0.10, from + 0.115 * (to - from), u ** 1.15), a = first + k * gold, size = mix(0.030, 0.062, own() ** 0.8) * big * mix(0.72, 1, u) * clamp(wide(from + 0.2 * (to - from)) / 0.16, 0.5, 1); if (size < least) continue; flake(a, t, size, mix(0.55, 1.15, own()), Math.max(0.1, stood(a, t) + 0.4 + 0.8 * own()), 'steps', 0.7 * (own() - 0.5)); } }
+  // (and when it closes, the last of the salt sets about its other end. There its ridges run together, and left bare they were the lips of a mouth. As at the seed each flake looks back along the body: one that looked at the end would lie on that like a scale)
+  { const n = Math.round(13 * 2 ** (0.5 * salt)), own = chance(seed * 37 + 83), gold = Math.PI * (3 - Math.sqrt(5)), first = TAU * own(); for (let k = 0; k < n; k++) { const u = (k + 0.6) / n, t = mix(to - 0.10, to - 0.125 * (to - from), u ** 1.1), a = first + k * gold, size = mix(0.034, 0.066, own() ** 0.8) * big * mix(0.80, 1, u) * clamp(wide(to - 0.2 * (to - from)) / 0.16, 0.5, 1); if (size < least) continue; flake(a, t, size, Math.PI - mix(0.45, 1.15, own()), Math.min(last - 0.1, stood(a, t) + 0.3 + 0.6 * own()), 'steps', 0.7 * (own() - 0.5)); } }
+
+  const marks: Raw['thorns'] = steps.flatMap((v, i) => (Math.abs(v) >= 0.075 && part(i) > 0.08 && part(i) < 0.93 ? [{ day: i + 1, at: mid(toward(i + 0.5, FRONT + (i % 2 ? 0.9 : -0.9), false), i + 0.5), wind: false }] : []));
+
+  // --- what lives in it: strands that lie round one another as those of a rope do, turning with it. It goes ahead of its wall, into the film that lies before the edge of that, and ends there in a dome ---
+  const soft: Strands[] = [], room_ = (t: number) => Math.max(0.004, wide(t) * (1 - 0.75 * rise(t)) * 0.88 - half(0, t) * 1.6 - 0.024); for (let j = 0; j < 4; j++) { const at: number[] = [], axes: number[] = [], [t0, t1] = [from + 1.6, to - 2.2], fills = 0.92 * (much('life') < 0 ? times('life', 0.85) : 1 + 0.22 * much('life')); for (let k = 0; k <= 90; k++) { const t = mix(t0, t1, k / 90), R = begun(room_(t) * fills * fullBy(of('moist', t)), (t - t0) * on), a = turned(t) * 1.5 + TAU * j / 4 + 0.5 * Math.sin(0.4 * t + j), o = R * (0.44 + 0.06 * Math.sin(0.9 * t + 2 * j)), [x, z] = frame(t), p = axis(t); at.push(...[0, 1, 2].map((c) => p[c] + x[c] * o * Math.cos(a) + z[c] * o * Math.sin(a)), R * (0.50 + 0.05 * Math.sin(1.3 * t + 3 * j)), t - LEADS * wide(t) / on); axes.push(...p); } soft.push({ at: Float32Array.from(at), axis: Float32Array.from(axes) }); }
+  // (and it fills each of its ridges, and winds round with those: strands that lie side by side from its middle outward, each as thick as there is room for it in the
+  // wall. Where a ridge is too narrow for the outer ones they lie further in, by the others: alone, they would be cords)
+  { const N = 30, [t0, t1] = [from + 1.8, to - 2.4], fills = 0.92 * (much('life') < 0 ? times('life', 0.85) : 1), least = 0.020, walls = Array.from({ length: N + 1 }, (_, k) => { const t = mix(t0, t1, k / N); return Array.from({ length: 60 }, (_, q) => { const a = TAU * q / 60; return { p: mid(a, t), h: 1.25 * half(a, t) + 0.012 }; }); });
+    /** so far out on a ridge, and at such a time; and how far the wall is from there */
+    const on_ = (i: number, t: number, u: number): V3 => { const a = ridge(i, t) + turned(t), o = u * wide(t) * (1 + rise(t) * (2.1 * tall(i, t) - 0.75)), [x, z] = frame(t), p = axis(t); return [0, 1, 2].map((c) => p[c] + x[c] * o * Math.cos(a) + z[c] * 0.88 * o * Math.sin(a)) as V3; };
+    const free = (k: number, c: V3) => walls[k].reduce((m, q) => Math.min(m, Math.hypot(q.p[0] - c[0], q.p[1] - c[1], q.p[2] - c[2]) - q.h), 9);
+    for (let i = 0; i < many; i++) { const lies = walls.map((_, k) => { const t = mix(t0, t1, k / N); let far = 0.26; for (let u = 0.30; u < 0.85 && free(k, on_(i, t, u)) > least; u += 0.04) far = u; return [0.40, 0.56, 0.72].map((u) => { const q = Math.min(u, far); return [q, Math.min(free(k, on_(i, t, q)), 0.36 * wide(t))]; }); });
+      for (let j = 0; j < 3; j++) { const at: number[] = [], axes: number[] = []; let come = 0, was: V3 | null = null; for (let k = 0; k <= 90; k++) { const t = mix(t0, t1, k / 90), y = k / 90 * N, l = Math.min(N - 1, Math.floor(y)), [u, r] = [0, 1].map((c) => mix(lies[l][j][c], lies[l + 1][j][c], y - l)); const p = on_(i, t, u); if (was) come += Math.hypot(p[0] - was[0], p[1] - was[1], p[2] - was[2]); was = p; at.push(...p, begun(r * fills * fullBy(of('moist', t)), come), t - LEADS * wide(t) / on); axes.push(...axis(t)); } soft.push({ at: Float32Array.from(at), axis: Float32Array.from(axes) }); } } }
+
+  const skin: Skin = { lines, cells, hollow: [ja, jb], seed, /* (only in the midst of a furrow: on the side of a ridge what lives in it lies close behind, and would shine out of so wide a hole like an eye) */ merge: (t, a) => (0.10 + 0.24 * wet(t)) * wider ** 1.6 * smooth(0.18, 0.36, part(t)) * smooth(0.72, 0.92, 1 - crest(a, t)[0]), mid, axis, half, day, clear: (a, t) => 0.55 * (1 - crest(a, t)[0]) * smooth(0.05, 0.22, part(t)) * smooth(1, 0.84, part(t)), pore, ovals: [], spikes, flows: true, late: { long: [0, 0], pores: [0.9, 1.8], by: last - 0.1, first: 3.8 } }, line: number[] = [], across: number[] = [], hull: number[] = []; for (let k = 0; k <= 120; k++) { const t = mix(from, to, k / 120), p = axis(t), r = wide(t); line.push(...p, r, 0.88 * r, Math.max(0, t)); across.push(...mid(Math.PI, t), ...mid(0, t)); if (k % 3 === 0) { hull.push(...p, 0.70 * r, Math.max(0, t)); const n = r > 0.16 ? 40 : 22; for (let i = 0; i < n; i++) { const a = TAU * i / n; hull.push(...mid(a, t), 0.04, Math.max(0, day(a, t))); } } }
+  // (and its flakes, that stand out from all of that)
+  for (const s of salts) if (s.half > 0.026) hull.push(...s.at, 0.8 * s.half, Math.max(0, s.day));
+  return { strands: [], hollows: [], panels: [], soft, line, across, thorns, hull, room: 0.020, flesh: 0.0170, fills: DOME / on, domed: true, slim: 0.68, salts, marks, built: (upTo, least) => walled(skin, upTo, least) };
+}

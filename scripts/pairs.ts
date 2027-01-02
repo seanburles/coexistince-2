@@ -12,6 +12,9 @@
 // that are published from the Creator. It takes about two minutes, and leaves the computer some of its breath. Their pictures are not
 // made here: they are taken with a browser (see *Grown bodies* in the README).
 //
+// One of the six that is hidden (`"hidden": true` in its file in src/content/grown) stands in no pair, and the two beside it meet instead: so the ring stays closed. It is grown
+// as a specimen all the same, and comes back as soon as it is hidden no more.
+//
 // One of them that a maker has changed in the Creator and published stays changed: what was moved by hand on it, its name and its
 // words are taken from its file, and it is grown so here, alone and for the two it meets.
 
@@ -30,7 +33,8 @@ import type { Row } from '../src/grown/nature.ts';
 import { nameOf, placeOf, SIX } from '../src/grown/places.ts';
 import { grow, type Beside, type Day, type Habit } from '../src/grown/sim.ts';
 import { written } from '../src/grown/written.ts';
-import { bare, torn } from '../src/grown/whole.ts';
+import { isRaw } from '../src/grown/rawbody.ts';
+import { bare, loose, torn } from '../src/grown/whole.ts';
 import { inspect } from '../src/export/stl.ts';
 import { readDays } from '../src/signals/month.ts';
 
@@ -41,7 +45,7 @@ const FROM = '2025-10-01', TO = '2025-12-31', EACH = 3, MONTH = '2025-12';
 const MORE = [{ id: 'forest-park', month: '2026-11' }];
 /** `to` is where its body is written */
 interface Job { name: string; to: string; from: string; days: Day[]; habit: Habit; beside?: Beside }
-interface Done { name: string; points?: number; pores?: number; wide?: number; span?: [number, number]; sound?: boolean; size?: number[]; torn?: number; bare?: number; bytes?: number; took?: number; failed?: string }
+interface Done { name: string; points?: number; pores?: number; wide?: number; span?: [number, number]; sound?: boolean; size?: number[]; torn?: number; bare?: number; /** of one of bars and sheets: how many plates are printed with its bone, and how many of them hang on nothing */ plates?: number; loose?: number; bytes?: number; took?: number; failed?: string }
 
 if (process.send) {
   // --- one of those that do the growing: a body at a time ---
@@ -49,9 +53,9 @@ if (process.send) {
     if (j === 'end') process.exit(0); const t = performance.now(); let said: Done;
     try {
       // (it is looked over as it is read back out of its file, for that is the one that is seen)
-      const g = grow(j.days, j.habit, 24, undefined, j.beside), kept = keep(g, j.from), body = bodyOf(recall(kept)), { pos, index } = body.print(body.last, 200, 0.8), r = inspect({ getAttribute: () => ({ array: pos }), getIndex: () => ({ array: index }) } as unknown as Parameters<typeof inspect>[0], 200), file = gzipSync(kept, { level: 9 });
+      const g = grow(j.days, j.habit, 24, undefined, j.beside), kept = keep(g, j.from), body = bodyOf(recall(kept)), { pos, index } = body.print(body.last, 200, 0.8), raw = isRaw(j.habit.build), r = inspect({ getAttribute: () => ({ array: pos }), getIndex: () => ({ array: index }) } as unknown as Parameters<typeof inspect>[0], 200), file = gzipSync(kept, { level: 9 });
       const { x, y, z } = body.ball, lies = lying(body.outline, [x, y, z], body.trunk!, j.habit.build!.kind);
-      writeFileSync(new URL(`${j.name}.new`, DIR), file); said = { name: j.name, points: g.strands.length, pores: body.came.pores.length, ...lies, sound: r.sound, size: r.size.map((v) => Math.round(v)), torn: torn(g), bare: bare(g), bytes: file.length, took: Math.round(performance.now() - t) };
+      writeFileSync(new URL(`${j.name}.new`, DIR), file); said = { name: j.name, points: body.came.points.length, pores: body.came.pores.length, ...lies, sound: raw ? !r.open && r.crowded < 4 : r.sound, size: r.size.map((v) => Math.round(v)), ...(raw ? { torn: 0, bare: 0, plates: r.pieces - 1, loose: loose({ pos, index }) } : { torn: torn(g), bare: bare(g) }), bytes: file.length, took: Math.round(performance.now() - t) };
     } catch (e) { said = { name: j.name, failed: e instanceof Error ? e.stack ?? e.message : String(e) }; }
     process.send!(said);
   });
@@ -63,10 +67,10 @@ if (process.send) {
   // (what is in the file of each already: what its maker has moved, and its words)
   const had = Object.fromEntries([...SIX, ...MORE.map((m) => m.id)].map((id) => { const f = new URL(`${id}.json`, WORDS); return [id, existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {}]; })), hands = (id: string) => (had[id].kind ? { hands: had[id].hands ?? {}, tint: had[id].tint ?? {} } : { hands: {}, tint: {} });
   const read = Object.fromEntries(SIX.map((id) => [id, gathered(id, days[id])])), madeOf = (id: string): Made => { const g = read[id]; if (!g.measured) throw new Error(`${id}: what its water did in these days is not known. (npm run water)`); days[id] = g.days; return { ...madeFrom(g), ...hands(id), each: EACH }; };
-  const pairs = SIX.map((id, i) => [id, SIX[(i + 1) % SIX.length]] as const), jobs: Job[] = [], kept: { a: string; b: string; bodies: { file: string; from: string }[]; child?: { file: string; from: string } }[] = [];
+  const ring = SIX.filter((id) => !had[id].hidden), pairs = ring.map((id, i) => [id, ring[(i + 1) % ring.length]] as const).slice(0, ring.length > 2 ? undefined : ring.length - 1), jobs: Job[] = [], kept: { a: string; b: string; bodies: { file: string; from: string }[]; child?: { file: string; from: string } }[] = [];
   for (const [a, b] of pairs) {
     const made = [a, b].map(madeOf) as [Made, Made], grown = made.map(daysMade), { course, deeds } = meetingOf(grown[0], grown[1], [made[0].ph, made[1].ph]), born = bornOf(made, deeds), bodies = [a, b].map((id, i) => {
-      const habit = habitMade(made[i]), beside = besideOf(course, heldOf(made[i].kind!, i === 0), i === 0, fedOf(deeds, i as 0 | 1, course.length)), name = `${id}.with.${i ? a : b}`, from = stamp([grown[i], beside], habit); jobs.push({ name, to: new URL(`${name}.body`, DIR).href, from, days: grown[i], habit, beside }); return { file: name, from };
+      const held = heldOf(made[i].kind!, i === 0), habit = habitMade(made[i], held), beside = besideOf(course, held, i === 0, fedOf(deeds, i as 0 | 1, course.length)), name = `${id}.with.${i ? a : b}`, from = stamp([grown[i], beside], habit); jobs.push({ name, to: new URL(`${name}.body`, DIR).href, from, days: grown[i], habit, beside }); return { file: name, from };
     });
     // (and the new one, if they make one)
     const child = born && { file: `${a}.and.${b}`, from: stamp(born.grow.days, born.grow.habit) }; if (child) jobs.push({ name: child.file, to: new URL(`${child.file}.body`, DIR).href, from: child.from, ...born.grow });
@@ -76,7 +80,7 @@ if (process.send) {
   const more = await Promise.all(MORE.map(async ({ id, month }) => {
     const on = same && had[id].days, made: Made = { ...madeFrom(on ? gathered(id, had[id].days) : await gatherMonth(id, month), had[id].other ?? 0), ...hands(id) }, { from: _f, ...met } = on && had[id].beside ? had[id].beside : await neighbour(made), from = stampOf(made); jobs.push({ name: id, to: new URL(`${id}.body`, BODIES).href, from, ...fromMade(made).grow });
     // (and the one that it meets, which feels it from its first day on: so that both can be seen at once)
-    const other: Made = { ...met, other: 0, hands: {}, tint: {} }, [mine, its] = [made, other].map(daysMade), { course, deeds } = meetingOf(mine, its, [made.ph, other.ph]), habit = habitMade(other), beside = besideOf(course, heldOf(other.kind!, false), false, fedOf(deeds, 1, course.length)), with_ = stamp([its, beside], habit);
+    const other: Made = { ...met, other: 0, hands: {}, tint: {} }, [mine, its] = [made, other].map(daysMade), { course, deeds } = meetingOf(mine, its, [made.ph, other.ph]), held = heldOf(other.kind!, false), habit = habitMade(other, held), beside = besideOf(course, held, false, fedOf(deeds, 1, course.length)), with_ = stamp([its, beside], habit);
     jobs.push({ name: `${id}.beside`, to: new URL(`${id}.beside.body`, BODIES).href, from: with_, days: its, habit, beside }); console.log(`${id} and ${met.place}`.padEnd(36), course.map((t) => ({ attract: '●', hesitate: '·', repel: '○' })[t.be]).join(''), deeds.map((d) => `${d.does} ${d.from + 1}-${d.to}`).join(', '));
     return { id, made, from, beside: { ...met, from: with_ } };
   }));
@@ -85,9 +89,9 @@ if (process.send) {
   const stays = new Set(only.length ? jobs.filter((j) => !only.some((w) => j.name.includes(w)) && was.get(j.name) === j.from && existsSync(new URL(j.to))).map((j) => j.name) : []); if (only.length) { console.log(`${stays.size} stay as they are`); for (let i = jobs.length - 1; i >= 0; i--) if (stays.has(jobs[i].name)) jobs.splice(i, 1); }
   const out: Done[] = await new Promise((done) => {
     const got: Done[] = []; if (!jobs.length) done(got); let next = 0, live = 0; const hand = (p: ReturnType<typeof fork>) => { if (next < jobs.length) p.send(jobs[next++]); else { p.send('end'); if (--live === 0) done(got); } };
-    for (let i = 0; i < Math.min(jobs.length, Math.max(1, availableParallelism() - 3)); i++) { live++; const p = fork(new URL(import.meta.url), { execArgv: ['--no-warnings'] }); setPriority(p.pid!, Math.max(8, getPriority())); p.on('message', (m: Done | 'ready') => { if (m !== 'ready') { got.push(m); console.log(m.name.padEnd(32), m.failed ?? `${m.points} arms, ${m.pores} pores, ${m.sound ? 'closed and in one piece' : 'NOT CLOSED OR NOT IN ONE PIECE'}, ${m.torn || m.bare ? `${m.torn} CELLS TORN, ${m.bare} ARMS BARE` : 'whole'}, ${m.size!.join(' × ')} mm, ${Math.round(m.bytes! / 1024)} KB, ${(m.took! / 1000).toFixed(1)} s`); } hand(p); }); }
+    for (let i = 0; i < Math.min(jobs.length, Math.max(1, availableParallelism() - 3)); i++) { live++; const p = fork(new URL(import.meta.url), { execArgv: ['--no-warnings'] }); setPriority(p.pid!, Math.max(8, getPriority())); p.on('message', (m: Done | 'ready') => { if (m !== 'ready') { got.push(m); console.log(m.name.padEnd(32), m.failed ?? `${m.points} arms, ${m.pores} pores, ${m.sound ? (m.plates ? `closed, and its ${m.plates} sheets or crystals too` : 'closed and in one piece') : 'NOT CLOSED OR NOT IN ONE PIECE'}, ${m.torn || m.bare ? `${m.torn} CELLS TORN, ${m.bare} ARMS BARE` : m.loose ? `${m.loose} SHEETS HANG ON NOTHING` : 'whole'}, ${m.size!.join(' × ')} mm, ${Math.round(m.bytes! / 1024)} KB, ${(m.took! / 1000).toFixed(1)} s`); } hand(p); }); }
   });
-  const bad = out.filter((o) => o.failed || !o.sound || o.torn || o.bare); if (bad.length) { for (const f of readdirSync(DIR)) if (f.endsWith('.new')) unlinkSync(new URL(f, DIR)); console.error(`${bad.length} of them did not come out whole, and nothing was written.`); process.exit(1); }
+  const bad = out.filter((o) => o.failed || !o.sound || o.torn || o.bare || o.loose); if (bad.length) { for (const f of readdirSync(DIR)) if (f.endsWith('.new')) unlinkSync(new URL(f, DIR)); console.error(`${bad.length} of them did not come out whole, and nothing was written.`); process.exit(1); }
   const files = new Set([...jobs.map((j) => j.to), ...[...stays].map((n) => new URL(`${n}.body`, DIR).href)]); for (const f of readdirSync(DIR)) if (f.endsWith('.body') && !files.has(new URL(f, DIR).href)) unlinkSync(new URL(f, DIR));
   for (const j of jobs) { writeFileSync(new URL(j.to), readFileSync(new URL(`${j.name}.new`, DIR))); unlinkSync(new URL(`${j.name}.new`, DIR)); }
   const row = (o: object) => JSON.stringify(o).replace(/":/g, '": ').replace(/,"/g, ', "');

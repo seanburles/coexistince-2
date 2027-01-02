@@ -60,6 +60,9 @@ void main() {
   colour = vec4(max(c + (chance(gl_FragCoord.xy) + chance(gl_FragCoord.xy + 71.) - 1.) / 255. * step(1e-4, c.g), 0.), 1.);   // (and a grain finer than the eye, so that it does not fall into bands)
 }`;
 
+/** Makes ready what is drawn with in there. What the card has to tell of it is asked for at once as well: the first time that is asked the page has to wait for the answer, and nobody should see it wait, in the midst of a movement, when the first wisp comes */
+export const readied = (r: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.Camera): Promise<unknown> => r.compileAsync(scene, eye).then(() => scene.traverse((o) => { for (const m of [(o as THREE.Mesh).material ?? []].flat()) (r.properties.get(m) as { currentProgram?: { getUniforms?: () => unknown } }).currentProgram?.getUniforms?.(); }));
+
 export class Air {
   /** how much of it is seen: nothing, or all, or in between; and by what light */ much = 0; readonly tone = new THREE.Vector3(1, 1, 1);
   /** how bright the specks are, and the haze */ specks = 0.85; haze = 0.050;
@@ -77,7 +80,7 @@ export class Air {
     this.specksAre = new THREE.Mesh(g, new THREE.RawShaderMaterial({ ...over, vertexShader: SPECK_V, fragmentShader: SPECK_F })); this.hazeIs = new THREE.Mesh(plane, new THREE.RawShaderMaterial({ ...over, vertexShader: HAZE_V, fragmentShader: HAZE_F })); this.hazeIs.renderOrder = -1; for (const m of [this.specksAre, this.hazeIs]) { m.frustumCulled = false; this.scene.add(m); }
   }
   /** by how much of the black light it is seen, and of the X-ray: they show what lives, and this does not */ by(black: number, xray: number) { this.tone.set(1, 1, 1).lerp(DIM[0], black).lerp(DIM[1], xray); }
-  /** makes ready what it draws with */ warm(): Promise<unknown> { return this.r.compileAsync(this.scene, this.none); }
+  /** makes ready what it draws with */ warm(): Promise<unknown> { return readied(this.r, this.scene, this.none); }
 
   /** Time goes by for them: `target` is what is looked at, and `eye` from where; `stirs` are the bodies that move among them */
   step(dt: number, target: THREE.Vector3, eye: THREE.Vector3, stirs: Stirs[] = []) {

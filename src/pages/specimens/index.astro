@@ -1,5 +1,5 @@
 ---
-// The specimens. First those that were grown, each a month of real days at one place, lying on its side with the row of those days under it.
+// The specimens. First those that were grown, each a month of real days at one place, with the row of those days under it.
 // After them the bodies from before, with a still, a name, what each answers to and the one thing it does; any two of those can be chosen
 // here, and seen to meet where they always did.
 import Site from '../../layouts/Site.astro';
@@ -27,7 +27,7 @@ const shown = (e: Entry): { r: string; at?: string } => {
       <header>
         <p class="meta">Specimens</p>
         <h1>Grown from real days</h1>
-        <p class="lede">Each body is a month lying on its side, at one place on Earth. Its tail is the first day and its front the last. What the water did there decided how it grew, and the row under each shows that, day by day.</p>
+        <p class="lede">Each body is a month at one place on Earth. Every day added a piece to it, and what has grown never moves again. What the water did there decided how it grew, and the row under each shows that, day by day.</p>
       </header>
       {born.map((e) => <Lying id={e.id} name={e.data.name} made={e.data} wide={e.data.wide} span={e.data.span} level={2} />)}
     </section>

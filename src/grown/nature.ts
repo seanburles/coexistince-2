@@ -8,7 +8,7 @@
 import { clamp, mix, smooth, type Day, type Habit } from './sim.ts';
 
 /** a day at a place, as it was read. What cannot be read there is left out */
-export interface Row { date: string; air: number; snow: number; rain: number; wet: number; sun: number; wind: number; u: number; v: number; ground?: number | null; sea?: number | null; waves?: number | null; /** how far the sea rises and falls with the tide on that day, from its lowest to its highest, in m */ tide?: number | null; river?: number | null; /** how much water the air took, or could have taken had there been any, in mm: the reference evapotranspiration of the FAO, by that day's warmth, light, wind and dampness */ took?: number | null; /** how sour the water is, where that is measured day by day */ ph?: number | null; quakes: number; magnitude: number; /** how far off the strongest of them was, in km */ off?: number; /** what the water did there, where that is measured, in its own measure: see water.ts. Null is a day on which nothing was measured */ own?: number | null }
+export interface Row { date: string; air: number; snow: number; rain: number; wet: number; sun: number; wind: number; u: number; v: number; ground?: number | null; sea?: number | null; waves?: number | null; /** how far the sea rises and falls with the tide on that day, from its lowest to its highest, in m */ tide?: number | null; river?: number | null; /** how much water the air took, or could have taken had there been any, in mm: the reference evapotranspiration of the FAO, by that day's warmth, light, wind and dampness */ took?: number | null; /** how much water the air held, in per cent of what it could hold: its relative humidity, as the mean of the day */ humid?: number | null; /** how sour the water is, where that is measured day by day */ ph?: number | null; quakes: number; magnitude: number; /** how far off the strongest of them was, in km */ off?: number; /** what the water did there, where that is measured, in its own measure: see water.ts. Null is a day on which nothing was measured */ own?: number | null }
 /** a reading over a year: what a tenth of its days lie under, its middle, and what a tenth lie over */
 export type Ends = [number, number, number];
 /** a place's year */
@@ -63,6 +63,9 @@ export function damp(rows: Row[], y: Year): number[] {
 /** how sour water of a pH is, up to one, or how full of lime, down to less one */
 export const sourness = (ph: number): number => (ph < 7.4 ? clamp((7.4 - ph) / 3.4) : -clamp((ph - 7.4) / 1.1));
 
+/** how damp the air was, from nothing to one: a quarter of what it can hold is a desert's, and near to all of it is fog */
+export const dampness = (humid: number): number => clamp((humid - 25) / 70);
+
 /** its days as the growing takes them, each reading between the ends that the year before gave it */
 export function daysOf(rows: Row[], y: Year, ph?: number | null): Day[] {
   // (a storm is what is one for that place: mostly what its own year calls hard wind, and a little what blows as hard anywhere)
@@ -73,6 +76,6 @@ export function daysOf(rows: Row[], y: Year, ph?: number | null): Day[] {
     if (f !== null) flow = clamp(0.1 + 0.75 * f); if (w !== null) warm = clamp(0.08 + 0.8 * w);
     // (an earthquake is felt less, the further off it was)
     const felt = r.quakes ? Math.max(0, r.magnitude - 1.6 * Math.log10(Math.max(1, (r.off ?? 150) / 30))) : 0;
-    return { warm, flow, cold: clamp((4 - r.air) / 24), wet: clamp(r.wet / 18), wind: clamp(r.wind / storm), wx: r.u / storm, wz: -r.v / storm, quake: felt > 1 ? felt : 0, blow: r.wind, moist: moist[i], ...(sour(r) === undefined ? {} : { acid: sour(r) }) };
+    return { warm, flow, cold: clamp((4 - r.air) / 24), wet: clamp(r.wet / 18), wind: clamp(r.wind / storm), wx: r.u / storm, wz: -r.v / storm, quake: felt > 1 ? felt : 0, blow: r.wind, moist: typeof r.humid === 'number' ? dampness(r.humid) : moist[i], ...(sour(r) === undefined ? {} : { acid: sour(r) }) };
   });
 }

@@ -1,4 +1,4 @@
-// The trunk of a body that is a month lying on its side.
+// The trunk of a body that is a month lying on its side. (Kept from before the end of December 2026, as all that is grown along it: see laid.ts.)
 //
 // Its tail is the first day of the month and its front the last: every day lays one slice more on it. How broad that slice is, is the
 // doing of the place's own reading on that day (laid.ts). In most of them it goes nearly straight, and then the outline of the body and the

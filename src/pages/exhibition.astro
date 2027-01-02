@@ -17,7 +17,7 @@ import { SIX } from '../grown/places';
 
 // (a body that is hidden is met by nobody)
 const listed = await grownListed(), guests = listed.filter((e) => e.data.beside).map((e) => e.id), hidden = SIX.filter((id) => !listed.some((e) => e.id === id));
-const two = [0, 1], days = Array.from({ length: 92 }, (_, i) => i), card = { src: '/stills/exhibition-grown.jpg', width: 1600, height: 900, alt: 'Two grown bodies that touch in the dark, each a pale lattice with living tissue inside it: one orange, spread in folded sheets and trailing long streamers, and one green, with many long arms.' };
+const two = [0, 1], days = Array.from({ length: 92 }, (_, i) => i), card = { src: '/stills/exhibition-grown.jpg', width: 1600, height: 900, alt: 'Two grown bodies in the dark, and the first fine threads between them: an open spiral of pierced bone with blue inside it and thorns along its back, and a stout white shell with golden froth in its openings.' };
 ---
 
 <Site title="Exhibition" description="Two organisms side by side, each grown day by day from three months of real weather and water at one place. What changes there decides whether they attract, hesitate or repel." image={card} bare>
@@ -51,7 +51,7 @@ const two = [0, 1], days = Array.from({ length: 92 }, (_, i) => i), card = { src
           <div class="bars" aria-hidden="true">{days.map(() => <span><i></i><i></i></span>)}</div>
           <i class="at" id="at" aria-hidden="true"></i>
           <div class="names" id="months" aria-hidden="true"></div>
-          <input id="day" type="range" min="0" max="31" step="0.01" value="0.6" aria-label="Day" />
+          <input id="day" type="range" min="0" max="31" step="0.01" value="0" aria-label="Day" />
         </div>
       </div>
 
@@ -358,7 +358,7 @@ const two = [0, 1], days = Array.from({ length: 92 }, (_, i) => i), card = { src
 
   try {
     // (?day= is a date of theirs, counted from the first)
-    const last = staged.course.length, first = Math.max(0.6, Math.min(last, Number(asked.get('day')) / pair.each || (calm ? last : 0.6))); room = new Room(canvas, staged, { calm, day: first }); clear();
+    const last = staged.course.length, first = Math.max(0, Math.min(last, asked.has('day') ? Number(asked.get('day')) / pair.each || 0 : calm ? last : 0)); room = new Room(canvas, staged, { calm, day: first }); clear();
     room.drawnTo = (S) => { say(S); lay(S); if (!asked.has('still')) onward(S); };
     await room.done; root.classList.add('grown'); if (calm || asked.has('still')) play(false); clear();
 

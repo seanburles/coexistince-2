@@ -18,10 +18,12 @@ export interface Build {
   /** what chance has in it apart from its cells: where its wall is thick and where it is thin, and how it lies in there. A whole number, and one to each body */ lot?: number;
   /** how long its pores are the way it grows */ rows: number;
   /** how strongly it bends in the wind, and how much it is arched: one, where these are left out */ wind?: number; arch?: number;
+  /** which way round it winds, and the wind draws out what is on it (1 or -1; frame.ts says it, by how it is held): by chance, where this is left out */ turns?: 1 | -1;
   /** what lies at its place, one by one: where from its tail to its front, on which side (-1 to 1), and how large (pools, at Dallol) */ marks?: number[][];
-  /** what a maker moved by hand on it, each from less one to one (hands.ts): how many arms it has, how long they are, how much they curl, how far down they hang; how broad it is, how long, and how much of it the life inside fills */ by?: By;
+  /** how wide its pores are against the usual ones, where they are not grown but laid (raw.ts) */ pores?: number;
+  /** what a maker moved by hand on it, each from less one to one (hands.ts): how many arms it has, how long they are, how much they curl, how far down they hang; how broad it is, how long, and how much of it the life inside fills; and how fast it grows (speed.ts) */ by?: By;
 }
-export interface By { arms?: number; long?: number; curl?: number; hang?: number; full?: number; tall?: number; life?: number }
+export interface By { arms?: number; long?: number; curl?: number; hang?: number; full?: number; tall?: number; life?: number; fast?: number }
 /** a wide opening that a plan leaves: where, which way out, how wide, and from which day */
 export interface Mouth { at: number[]; way: number[]; wide: number; day: number; /** a window: which way it is drawn out, and how many times longer than wide it is */ along?: number[]; longer?: number; /** how many measured pools it is for; and whether it is a lesser basin of such */ pools?: number; lesser?: boolean; /** a slit: the line it follows, x, y, z and half its width, place by place, and the day each was open */ line?: number[]; open?: number[] }
 /** an arm that is to begin: which way, how long, where it sets out from; how thick it is, the way out and the way along the body where it begins, and from which to which angle between the two it turns */

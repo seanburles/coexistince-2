@@ -11,7 +11,7 @@ import { meetingOf } from '../../grown/course';
 import { CALLED } from '../../grown/kinds';
 import type { Laid } from '../../grown/laid';
 import { daysMade } from '../../grown/made';
-import { besideSix, PAIRS } from '../../grown/pairs';
+import { besideSix, joinedOn, PAIRS } from '../../grown/pairs';
 import { nameOf, SIX } from '../../grown/places';
 import { dated, monthsOf } from '../../grown/words';
 import { store } from '../../server/store';
@@ -42,19 +42,19 @@ const published = [
 const by = road();
 
 // the same for the grown ones: those that are being made, and those that are on the site, or will be in a minute
-const site = (await getCollection('grown')).sort((a, b) => a.data.order - b.data.order), many = (n: number) => n.toLocaleString('en-GB'), counted = (d: { points: number; pores: number; kind?: Laid }) => { const a = d.kind ? CALLED[d.kind].limb[0] : 'point'; return `${d.points || !d.kind ? `${d.points} ${a}${d.points === 1 ? '' : 's'} · ` : ''}${many(d.pores)} pores`; };
+const site = (await getCollection('grown')).sort((a, b) => a.data.order - b.data.order), many = (n: number) => n.toLocaleString('en-GB'), counted = (d: { points: number; pores: number; kind?: Laid }) => { const a = d.kind ? CALLED[d.kind].limb[0] : 'point'; return [(d.points || !d.kind) && `${d.points} ${a}${d.points === 1 ? '' : 's'}`, (d.pores || !d.points) && `${many(d.pores)} pores`].filter(Boolean).join(' · '); };
 /** its place, and the month it was grown from; and how its picture, which is a square, goes into its frame: one that is wide to its height fills that from side to side */
 const from = (place: string, first: string) => `${nameOf(place)} · ${dated(first, { month: 'long', year: 'numeric' })}`, fits = (wide: number) => (wide > 1.2 ? undefined : 'object-fit: contain');
 const growing = born.filter((c) => !c.specimen), out = [
   ...site.map((e) => { const mine = born.find((c) => c.specimen === e.id), leaving = !mine && born.some((c) => c.leaving === e.id); return { slug: e.id, id: mine?.id ?? '', name: mine?.name ?? e.data.name, line: from(e.data.place, e.data.days[0].date), day: e.data.days.at(-1)!.date, what: counted(e.data), fit: fits(e.data.wide), picture: `/stills/grown/${e.id}.jpg`, coming: false, leaving, hidden: e.data.hidden, /* (one that was opened from the site and kept here has not been published since) */ changed: !!mine && (!mine.publishedAt || mine.updated > mine.publishedAt), maker: e.data.maker ?? null, first: SIX.includes(e.id) }; }),
   ...born.filter((c) => c.specimen && !site.some((e) => e.id === c.specimen)).map((c) => ({ slug: c.specimen!, id: c.id, name: c.name, line: from(c.place, c.days[0]), day: c.days.at(-1)!, what: counted(c), fit: fits(c.wide), picture: `/api/dashboard/grown/${c.id}/still`, coming: true, leaving: false, hidden: false, changed: false, maker: c.by as string | null, first: false })),
 ];
-/** Those of the Exhibition: of each two that meet there the one and the other, as they grew beside each other; and the new one, where they make one, with the day on which that begins. Of a body that has come to the site besides the six, the one it meets (for it stands above here itself). That one is kept nowhere, and is grown when it is wanted; and where a maker's body has brought it, no picture was taken of it, and that of its place stands for it */
+/** Those of the Exhibition: of each two that meet there the one and the other, as they grew beside each other; the new one, where they make one, with the day on which that begins; and both as one, where they grow together by bone. Of a body that has come to the site besides the six, the one it meets (for it stands above here itself). That one is kept nowhere, and is grown when it is wanted; and where a maker's body has brought it, no picture was taken of it, and that of its place stands for it */
 const guests = site.filter((e) => e.data.beside && !e.data.hidden).map((e) => ({ e, p: besideSix({ slug: e.id, ...e.data, beside: e.data.beside! }) }));
-const season = [...PAIRS.map((p) => ({ p, who: [0, 1], see: `pair=${p.key}`, picture: (i: number) => { const [a, b] = p.made.map((m) => m.place); return `season/${i === 2 ? `${a}.and.${b}` : i ? `${b}.with.${a}` : `${a}.with.${b}`}`; } })),
-  ...guests.map(({ e, p }) => ({ p, who: [1], see: `with=${e.id}`, picture: (i: number) => (e.data.maker ? `grown/${i === 2 ? e.id : e.data.beside!.place}` : `season/${e.id}.${i === 2 ? 'new' : 'beside'}`) }))].flatMap(({ p: { key, names, made, rows, each }, who, see, picture }) => {
-  const { deeds } = meetingOf(daysMade(made[0]), daysMade(made[1]), [made[0].ph, made[1].ph]), born = bornOf(made, deeds), two = who.map((i) => ({ key, see, who: i, name: names[i], line: `Beside ${names[1 - i]} · ${monthsOf(rows[0])}`, picture: picture(i) }));
-  return [...two, ...(born ? [{ key, see, who: 2, name: 'Their new body', line: `Of ${names.join(' and ')} · from ${dated(rows[0][born.day * each].date)}`, picture: picture(2) }] : [])];
+const season = [...PAIRS.map((p) => ({ p, who: [0, 1], see: `pair=${p.key}`, picture: (i: number) => { const [a, b] = p.made.map((m) => m.place); return `season/${i === 3 ? `${a}.joined.${b}` : i === 2 ? `${a}.and.${b}` : i ? `${b}.with.${a}` : `${a}.with.${b}`}`; } })),
+  ...guests.map(({ e, p }) => ({ p, who: [1], see: `with=${e.id}`, picture: (i: number) => (e.data.maker ? `grown/${i > 1 ? e.id : e.data.beside!.place}` : `season/${e.id}.${i === 3 ? 'joined' : i === 2 ? 'new' : 'beside'}`) }))].flatMap(({ p: { key, names, made, rows, each }, who, see, picture }) => {
+  const { deeds } = meetingOf(daysMade(made[0]), daysMade(made[1]), [made[0].ph, made[1].ph]), born = bornOf(made, deeds), one = joinedOn(made, deeds), two = who.map((i) => ({ key, see, who: i, name: names[i], line: `Beside ${names[1 - i]} · ${monthsOf(rows[0])}`, picture: picture(i) }));
+  return [...two, ...(born ? [{ key, see, who: 2, name: 'Their new body', line: `Of ${names.join(' and ')} · from ${dated(rows[0][born.day * each].date)}`, picture: picture(2) }] : []), ...(one !== undefined ? [{ key, see, who: 3, name: 'The two as one', line: `${names.join(' and ')} · joined from ${dated(rows[0][one * each].date)}`, picture: picture(3) }] : [])];
 });
 ---
 
@@ -132,7 +132,7 @@ const season = [...PAIRS.map((p) => ({ p, who: [0, 1], see: `pair=${p.key}`, pic
 
     <section aria-labelledby="h-season">
       <h2 id="h-season">In the Exhibition <span class="meta quiet">{season.length}</span></h2>
-      <p class="soft">Two that meet lean toward one another as they grow, so each body stands here once for every other that it meets. Where two of them make a new body, that is here too.</p>
+      <p class="soft">Two that meet lean toward one another as they grow, so each body stands here once for every other that it meets. Where two of them make a new body, that is here too; and where two grow together by bone, both are here as one.</p>
       <div class="grid">
         {season.map((b) => (
           <article>
@@ -270,8 +270,7 @@ const season = [...PAIRS.map((p) => ({ p, who: [0, 1], see: `pair=${p.key}`, pic
     let of: Omit<Parameters<typeof press>[0], 'mm' | 'name'> & { called: string; day: string };
     if (who === undefined) of = { url: new URL(print!, location.href).href, called, day };
     else {
-      const { besideSix, PAIRS } = await import('../../grown/pairs'), read = async () => { const r = await fetch(`/bodies/${print}.json`); if (!r.ok) throw new Error('It could not be read just now. Try again in a moment.'); return besideSix(await r.json()); }, p = PAIRS.find((q) => q.key === print) ?? await read(), i = Number(who), { guests, born } = p.staged(), { from } = i === 2 ? born!.guest : guests[i]!;
-      of = { url: from.kept?.url, from: from.kept?.from, grow: from.grow, called: i === 2 ? `${p.names.join(' and ')}, their new body` : `${p.names[i]} beside ${p.names[1 - i]}`, day: p.rows[0].at(-1)!.date };
+      const { besideSix, PAIRS } = await import('../../grown/pairs'), read = async () => { const r = await fetch(`/bodies/${print}.json`); if (!r.ok) throw new Error('It could not be read just now. Try again in a moment.'); return besideSix(await r.json()); }, p = PAIRS.find((q) => q.key === print) ?? await read(), i = Number(who), { guests, born, knit } = p.staged(), day = p.rows[0].at(-1)!.date, source = ({ from: { kept, grow } }: NonNullable<typeof guests[0]>) => ({ url: kept?.url, from: kept?.from, grow }); if (i === 3) { const two = [guests[0], guests[1]!] as const, each = <T,>(f: (g: typeof two[0]) => T): [T, T] => [f(two[0]), f(two[1])]; of = { both: { of: each(source), held: each((g) => g.held), reaches: each((g) => (g.from.outs?.threads ?? 0) > -1), knit: { days: knit!.days, from: knit!.day, lot: knit!.lot } }, called: `${p.names.join(' and ')}, grown together`, day }; } else of = { ...source(i === 2 ? born!.guest : guests[i]!), called: i === 2 ? `${p.names.join(' and ')}, their new body` : `${p.names[i]} beside ${p.names[1 - i]}`, day };
     }
     const { called: name, day: at, ...order } = of, made = await press({ ...order, mm, name: `COEXISTENCE ${name} ${at}, units: mm` }); handOver(made.file, name, at, mm); return saidOf(made);
   }));

@@ -19,7 +19,7 @@
 // finds out for itself. All of it is laid over the finished picture as the specks of the room are (air.ts), and the bone hides what is behind it.
 
 import * as THREE from 'three';
-import { DEEP, type Through } from './air';
+import { DEEP, readied, type Through } from './air';
 import type { Sort } from './kinds';
 import type { Being } from './live';
 import type { Colours } from './palette';
@@ -172,7 +172,8 @@ export class Drift {
 export class Drifts {
   time = 0; readonly u: Record<string, { value: any }>; private r: THREE.WebGLRenderer; private scene = new THREE.Scene(); private none = new THREE.Camera(); readonly list: Drift[] = []; /** how much of it is seen */ much = 1;
   constructor(r: THREE.WebGLRenderer, cloud: THREE.Data3DTexture) { this.r = r; this.u = { uCloud: { value: cloud }, uDepth: { value: null }, uRange: { value: new THREE.Vector2(1, 9) }, uView: { value: new THREE.Matrix4() }, uWide: { value: new THREE.Vector2(1, 1) }, uSize: { value: new THREE.Vector2(1, 1) }, uLens: { value: V() }, uNow: { value: 0 }, uBlack: { value: 0 }, uXray: { value: 0 } }; }
-  make(sort: Sort, colours: Colours): Drift { const d = new Drift(this, sort, colours); d.mesh.visible = false; this.scene.add(d.mesh); this.list.push(d); void this.r.compileAsync(this.scene, this.none).then(() => { d.mesh.visible = true; }, () => { d.mesh.visible = true; }); return d; }
+  make(sort: Sort, colours: Colours): Drift { const d = new Drift(this, sort, colours); d.mesh.visible = false; this.scene.add(d.mesh); this.list.push(d); void this.warm().then(() => { d.mesh.visible = true; }, () => { d.mesh.visible = true; }); return d; }
+  /** makes ready what is in it by now */ warm(): Promise<unknown> { return readied(this.r, this.scene, this.none); }
   leave(d: Drift) { const i = this.list.indexOf(d); if (i >= 0) this.list.splice(i, 1); this.scene.remove(d.mesh); d.mesh.geometry.dispose(); (d.mesh.material as THREE.Material).dispose(); }
   /** something else that is laid over the picture with them (veil.ts) */ add(m: THREE.Mesh) { this.scene.add(m); } remove(m: THREE.Mesh) { this.scene.remove(m); }
   by(black: number, xray: number) { this.u.uBlack.value = black; this.u.uXray.value = xray; }

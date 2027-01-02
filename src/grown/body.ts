@@ -9,6 +9,7 @@ import { dayOf, lifeOf, poser } from './life.ts';
 import { isPore, netOf } from './net.ts';
 import { holesOf, outOf, type Out } from './out.ts';
 import { printOf, type Print } from './print.ts';
+import { isRaw, rawBodyOf } from './rawbody.ts';
 import { runsOf, widen, type Runs } from './runs.ts';
 import { withinOf } from './within.ts';
 import { normals, rounded, shapeOf, soften, split, type Meets, type Shape } from './shape.ts';
@@ -20,12 +21,12 @@ export type Matter = Fresh;
 /** the skeleton as it stands still. The first `few` of its corners make the same surface more plainly, by an index of their own; and `raw` says where each of these stood before it was drawn toward its neighbours */
 export type Still = Matter & { few: number; plain: Uint32Array; raw: Float32Array; round: Round };
 /** What it takes for a skeleton to be rounded where it is drawn (live.ts), and does not change: how many corners it has before that, what touches what in it, its faces when it is rounded, and where those are to be found */
-export interface Round extends Meets { few: number; quads: Uint32Array; runs: Runs }
+export interface Round extends Meets { few: number; quads: Uint32Array; runs: Runs; /** all of it lies there from the first, and what is still to come is left out where it is drawn (`stood`, in bars.ts) */ cut?: boolean }
 type Turned = { pos: Float32Array; nor: Float32Array; kind: Float32Array };
 /** the same faces over and over, and where their corners stood on each of some days, and which way they faced */
 export interface Layers { index: Uint32Array; days: number[]; pos: Float32Array[]; nor: Float32Array[] }
 /** What changes from one moment to the next, and room for it: these go to and fro, and are filled again each time. */
-export interface Moment { day: number; bone: Turned & { raw: Float32Array; many: number; /** and so many of its faces, once it is rounded */ faces: number }; mass: Turned; film: Fresh & { used: number; many: number }; /** whether it is to be gone over from one time to the next: then all of it is placed as it stands at that time, and every corner stays the corner it was */ steady?: boolean }
+export interface Moment { day: number; bone: Turned & { raw: Float32Array; many: number; /** and so many of its faces, once it is rounded */ faces: number }; mass: Turned & { /** and how much of its index is there by then, if not all of it is */ many?: number }; film: Fresh & { used: number; many: number }; /** whether it is to be gone over from one time to the next: then all of it is placed as it stands at that time, and every corner stays the corner it was */ steady?: boolean }
 export interface Body {
   /** the days on which its points were begun and its pores came, in order */ came: { points: Float32Array; pores: Float32Array };
   /** its last day, and the ball it fits in by then; and some places all over it, its ends among them, to see how large it looks from anywhere */ last: number; ball: { x: number; y: number; z: number; r: number }; outline: Float32Array; /** where it stands, by the day: x, y, z, how far round that, and the day from which on. It goes pore by pore, each through all the places that it came by, and then along its points; `tracks` says where each of them begins */ hull: Float32Array; tracks: Uint32Array;
@@ -41,11 +42,12 @@ export interface Body {
   at(t: number, to: Moment): void;
   /** which corners make its films, where each has a place of its own (see `steady`) */ films(): Uint32Array;
   /** its skin as it stood on some of its days, without its pores: what an X-ray shows inside of it */ layers(days: number[]): Layers;
+  /** places all over its bone, for what is to grow on to it (knit.ts): x, y, z, the way out there, how thick it is, and the day. (Only those that are made of bars and walls can say it) */ holds?(): Float32Array;
   /** its skeleton at a time as it is to be printed: see `printOf` */
   print(t: number, mm: number, least: number): Print;
 }
 
-export interface Sign { day: number; what: 'arm' | 'window'; at: [number, number, number]; /** where it lies on a slice that is still to open (see `there`) */ rides?: number[]; /** from when on there is something to be seen there, if that is not at once */ seen?: number; /** how many measured pools it is for */ pools?: number }
+export interface Sign { day: number; what: 'arm' | 'window'; at: [number, number, number]; /** where it lies on a slice that is still to open (see `there`) */ rides?: number[]; /** from when on there is something to be seen there, if that is not at once */ seen?: number; /** how many measured pools it is for */ pools?: number; /** it is for the wind of that day, and not for what the water did */ wind?: boolean; /** or for an earthquake of that day */ shook?: boolean }
 /** where an arm comes out of the body, and when: it sets out from the middle of a slice, and is out once it has gone as far as that is broad */
 function leaves(T: Trunk, { path, laid }: Grown['strands'][number]): Pick<Sign, 'at' | 'seen'> { const out = spot(T, path[0], path[1], path[2]).w; let k = 0; while (k + 8 <= path.length && Math.hypot(path[k] - path[0], path[k + 1] - path[1], path[k + 2] - path[2]) < out) k += 4; return { at: [path[k], path[k + 1], path[k + 2]], seen: laid[k / 4] }; }
 /** the slice that something lies on, if that opens only after it was laid */
@@ -69,6 +71,7 @@ function hullOf(g: Grown, net: ReturnType<typeof netOf>): Pick<Body, 'hull' | 't
 }
 
 export function bodyOf(g: Grown): Body {
+  if (isRaw(g.build)) return rawBodyOf(g);
   const net = netOf(g), life = lifeOf(g, net), pose = poser(g, net, life), mass = g.trunk ? withinOf(g, net) : tissueOf(g, net), holes = holesOf(g, net), film = films(net, holes), last = life.days[life.days.length - 1], f = (n: number) => new Float32Array(n);
   let grown: { shape: Shape; soft: ReturnType<typeof soften> } | undefined; const growing = () => (grown ??= ((shape) => ({ shape, soft: soften(shape) }))(shapeOf(net, true)));
   // What lives in it is a good deal of work to place. So while it grows it is placed four times a day only, and goes over softly from each of these to the next: nothing in it starts or stops at once (it is a quadratic spline through three of them). The one after those is made ready meanwhile, a little with every moment

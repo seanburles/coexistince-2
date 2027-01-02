@@ -1,4 +1,4 @@
-// What lives inside a body that is a month lying on its side.
+// What lives inside a body that is grown along a trunk. (Kept from before: see laid.ts.)
 //
 // It fills the trunk from the tail on, and lags behind the living end, which stands empty and clear for a few days. It is laid out in
 // lobes, in pairs to the left and to the right, and no two quite alike. How they lie is the way of its kind: round and heaped in rooms

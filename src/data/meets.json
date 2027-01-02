@@ -1,9 +1,9 @@
 {
   "about": "The moments that About shows of what comes of two that meet: whose they are, as the Exhibition is asked for them (?pair= for two of the six, ?with= for one that came besides them), and on which of their days: before it, while it happens, and after. The pictures: public/stills/meet, by what comes of it and 1, 2, 3. They are taken anew when the bodies are grown anew (see README).",
   "meets": {
-    "joins": { "with": "forest-park", "days": [5, 10, 21] },
+    "joins": { "pair": "great-salt-lake,grand-prismatic", "days": [67, 73, 92] },
     "makes": { "pair": "dallol,great-salt-lake", "days": [41, 60, 88] },
-    "pales": { "pair": "axial,dallol", "days": [56, 68, 79] },
+    "pales": { "pair": "axial,dallol", "days": [57, 72, 83] },
     "gives": { "pair": "blood-falls,axial", "days": [46, 60, 76] }
   }
 }

@@ -11,11 +11,11 @@ Every organism is made of three things: an outer body that does not move, an inn
 
 ## How a body is made
 
-Each body belongs to one real place, and is one calendar month of it lying on its side. Its tail is the first day and its front the last. What the water did there decides how it grows. Where the seafloor rises and falls it buds one round room after another, where a river stands high it rises on long arms, and where a lake moves its shore it winds up in a crust of flat plates. How far the water went on a day is how much that day adds.
+Each body belongs to one real place, and is one calendar month of it. It begins as a small drop. What the water does there decides by which law it grows. Where a river runs warmer than the air, the edge of a sheet grows faster than its middle, until it has to fold. Where a river stands high the body branches, as the river does. Where the seafloor rises and sinks it winds outward, each chamber wider than the last. How far the water went on a day is how much that day adds.
 
-It begins as a small closed skin with a few pores. As it swells its pores divide, as cells do when they have grown too large, and arms stretch the skin out between them. What is a few days old hardens, and never moves again. Nothing of it is drawn by hand, and the same days always grow the same body.
+The weather does the same to all of them. Rain widens the pores, cold thickens the bone, damp air fills the soft body, and the wind decides where they lean. On warm, damp days a body grows faster, and on cold or dry ones slower, so one can stand open while another is hardly more than a drop. What a day has laid hardens, and never moves again. Nothing of it is drawn by hand, and the same days always grow the same body.
 
-The inner body is grown against the shell it lives in, and holds the one colour there is: that of the water at its place. It knows where the pores are, so it can lie back inside, press against a rim, and come out only where there is an opening wide enough. There it swells out like a bubble. Some of them feel about with tendrils, fine as hair. Of the others a little seeps through the wall, as it does through the skin of a cell: faint wisps of their own colour, that hang in the water between two of them until the other takes them up.
+The inner body is grown against the shell it lives in, and holds the one colour there is: that of the water at its place. It knows where the pores are, so it can lie back inside, press against a rim, and come out only where there is an opening wide enough. There it swells out like a bubble. It breathes, slowly, and so do the clear sheets that some of them carry between their ribs. Some of them feel about with tendrils, fine as hair. Of the others a little seeps through the wall, as it does through the skin of a cell: faint wisps of their own colour, that hang in the water between two of them until the other takes them up.
 
 ## Two of them, for a season
 
@@ -25,6 +25,6 @@ When they come together something happens to both of them, and how alike their w
 
 ## What is real and what is invented
 
-The readings are real: what the water did, the wind, the rain and snow, the cold and the earthquakes of each of those days, at that place. The page of each body shows them day by day. At six places the water is measured, by a sensor on the seafloor, by gauges and from space. The rest are a weather model's values for the place, and each day is set against the same month in ten other years there.
+The readings are real: what the water did, the wind, the rain and snow, the cold, the damp of the air and the earthquakes of each of those days, at that place. The page of each body shows them day by day. At six places the water is measured, by a sensor on the seafloor, by gauges and from space. The rest are a weather model's values for the place, and each day is set against the same month in ten other years there.
 
 What a reading does to a body is invented, and it is the same for every body. So is what two of them make of each other. High water, rain and mild air open a body and wind closes it, and that is why they are drawn together, hesitate, or keep apart. How sour the water is has been measured at those six places as well; what comes of two that meet is the work's own.

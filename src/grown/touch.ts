@@ -7,8 +7,8 @@ import * as THREE from 'three';
 
 /** The box that the bone of a body fits in, by quarters of a day: what has come by then, and it never goes back. The middle of that, and how far it reaches from there */
 export function midsOf(hull: Float32Array, few: number, last: number): number[][] {
-  const mids: number[][] = [], many = last * 4 + 5, lows = Array.from({ length: many }, () => [9, 9, 9, -9, -9, -9]); for (let o = 0; o < few; o += 5) { const q = Math.min(many - 1, Math.max(4, Math.ceil(hull[o + 4] * 4))), m = lows[q]; for (let c = 0; c < 3; c++) { m[c] = Math.min(m[c], hull[o + c]); m[c + 3] = Math.max(m[c + 3], hull[o + c]); } }
-  for (let q = 0; q < many; q++) { const m = lows[Math.max(4, q)], w = q > 4 ? lows[q - 1] : m; for (let c = 0; c < 3; c++) { m[c] = Math.min(m[c], w[c]); m[c + 3] = Math.max(m[c + 3], w[c + 3]); } mids.push([(m[0] + m[3]) / 2, (m[1] + m[4]) / 2, (m[2] + m[5]) / 2, Math.hypot(m[3] - m[0], m[4] - m[1], m[5] - m[2]) / 2]); }
+  const mids: number[][] = [], many = last * 4 + 5, lows = Array.from({ length: many }, () => [9, 9, 9, -9, -9, -9]); for (let o = 0; o < few; o += 5) { const q = Math.min(many - 1, Math.max(0, Math.ceil(hull[o + 4] * 4))), m = lows[q]; for (let c = 0; c < 3; c++) { m[c] = Math.min(m[c], hull[o + c]); m[c + 3] = Math.max(m[c + 3], hull[o + c]); } }
+  const from = Math.max(0, lows.findIndex((m) => m[0] <= m[3])); for (let q = 0; q < many; q++) { const m = lows[Math.max(from, q)], w = q > from ? lows[q - 1] : m; for (let c = 0; c < 3; c++) { m[c] = Math.min(m[c], w[c]); m[c + 3] = Math.max(m[c + 3], w[c + 3]); } mids.push([(m[0] + m[3]) / 2, (m[1] + m[4]) / 2, (m[2] + m[5]) / 2, Math.hypot(m[3] - m[0], m[4] - m[1], m[5] - m[2]) / 2]); }
   // (and it goes over softly: a point that begins does not jerk it about)
   for (let pass = 0; pass < 3; pass++) { const was = mids.map((m) => m.slice()); mids.forEach((m, i) => { for (let c = 0; c < 4; c++) { let s = 0, n = 0; for (let k = -5; k <= 5; k++) { const w = was[Math.min(was.length - 1, Math.max(0, i + k))]; s += w[c]; n++; } m[c] = s / n; } }); }
   return mids;

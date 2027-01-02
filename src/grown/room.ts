@@ -2,8 +2,7 @@
 //
 // Both are there from the first day, as small as they begin, and grow beside each other. What they do is what their days make of
 // them (course.ts): they are drawn together and touch, or come and stop and go back, or keep apart. They go on growing all the
-// while, and what they were to each other stays in their bones: a point that grows on a day when they are drawn together bends
-// toward the other one, and on a day when they are not it bends away.
+// while, each of them by its own days alone: nothing in its bone comes from the other. What a meeting leaves behind is colour, size, and a stain.
 //
 // Bone does not move. What is alive in them does: it draws together, and with that they are pushed along, as a jellyfish is, and
 // glide, and slow down. It swells toward the other, or draws back deep into its bone. Through the wide openings it comes out as
@@ -24,12 +23,15 @@ import type { Sign } from './body';
 import { onClick } from './click';
 import type { Stance } from './frame';
 import { sendsOf } from './kinds';
+import { LEANS, type End, type Line } from './knit';
 import type { Being } from './live';
 import { LookAt } from './look';
 import { One, type From } from './one';
 import { Pace } from './pace';
 import type { Colours } from './palette';
-import { clamp, mix, smooth } from './sim';
+import { clamp, mix, smooth, type Day } from './sim';
+import { hasSkin, shocksOf, stirred } from './skin';
+import { BREATHES } from './soft';
 import { Spread, type Lies } from './tags';
 import { MARKS, tuning } from './stuff';
 import { Stands, touching } from './touch';
@@ -37,7 +39,7 @@ import { there } from './trunk';
 import { Veil } from './veil';
 
 export interface Guest { id: string; from: From; /** the colours it has of its own */ colours: Colours; /** from which side it is seen there: so it is held */ held: Stance; /** how high the water stood at its place, day by day, from nought to one: what lives in it goes by that */ own?: (number | undefined)[] }
-export interface Staged { /** the second one may be missing: then the first stays alone */ guests: [Guest, Guest | null]; course: Tie[]; /** what comes of it when they are together; and the new one that they make, if they do, with the day it begins on */ deeds?: Deed[]; born?: { day: number; guest: Guest } }
+export interface Staged { /** the second one may be missing: then the first stays alone */ guests: [Guest, Guest | null]; course: Tie[]; /** what comes of it when they are together; and the new one that they make, if they do, with the day it begins on */ deeds?: Deed[]; born?: { day: number; guest: Guest }; /** and the net of bone that grows between them, if they do that (knit.ts): from which day on, out of which days, and in which colours */ knit?: { day: number; days: Day[]; lot: number; colours: Colours } }
 /** by what light they are seen: that of the lamps; the black light, which shows what is alive; or the X-ray, which shows what they have grown through */
 export type Light = 'day' | 'black' | 'xray';
 /** how things stand, for whoever writes about it */
@@ -45,20 +47,22 @@ export interface State { day: number; last: number; both: boolean; be: Be; tie: 
 /** a rectangle on the page */
 export interface Box { l: number; t: number; r: number; b: number }
 
-/** seconds to a day, or to a step of a season: either has some thirty of them, and takes four minutes; how long a glide lasts, how fast they ever go, and how long what lives in them draws together */
-const PER_DAY = 7.8, GLIDE = 2.7, FASTEST = 0.42, SQUEEZE = 1.3;
+/** seconds to a day, or to a step of a season: either has some thirty of them, and takes a little more than four minutes; how long a glide lasts, how fast they ever go, and how long what lives in them draws together */
+const PER_DAY = 7.8, /** (and on the first of them it goes more slowly: that is when they begin. So it does when a new one begins) */ SLOWER = 0.55, GLIDE = 2.7, FASTEST = 0.42, SQUEEZE = 1.3;
 /** how long the first of them waits for the other before it is shown without it, in seconds: at the start, and behind the scenes */
 const WAITS = 2.5, WAITS2 = 30;
 /** the days whose layers the X-ray shows: they come further and further apart, as what grows does */
 const LAYERS = [3, 5, 8, 13, 21];
 /** How far what lives in a body comes out as the water of its place stands high, and goes back as it stands low; how far its second colour spreads by that, and draws together; and how many seconds it takes to follow */
-const FILLS = 0.017, SPREADS = 0.30, FOLLOWS = 2.6, GOLDEN = [0.24, 0.50];
+const FILLS = 0.022, SPREADS = 0.30, FOLLOWS = 2.6, GOLDEN = [0.24, 0.50];
 /** how wide the lens opens on the place where two of them touch, and on one that somebody has clicked on, against how far off that is */
 const TOUCHES = 0.085, PICKED = 0.15;
 /** how much further what lives in one of them swells that is given something, and how much it draws in where it gives; how many more sacs come out of the one, and how many fewer are left of the other; and how much of its colour that one loses */
-const SWELLS = 0.034, DRAWS = 0.022, SACS = 0.9, PALES = 0.72, FADES = 0.62;
-/** how far two that are drawn together lean over to one another */
-const LEANS = 0.26;
+const SWELLS = 0.044, DRAWS = 0.036, SACS = 0.9, PALES = 0.72, FADES = 0.62;
+/** On their first days two of them are hardly larger than specks. How far off each other they are then, and how much higher the one is than the other; and how far to both sides of them, and up and down, is seen from the first: they swell, and the eye keeps still */
+const LONE = 0.34, HIGHER = 0.50, FIRST = [0.48, 0.28];
+/** Where a new one goes to that began between the two: up out of there, and toward whoever looks. In how many days it has left them; how far off the line between them it is then at the least, against how large they are; and which way that is */
+const LEAVES = [0.05, 3.2], OFF = 0.62, OUT = new THREE.Vector3(0, 0.80, 0.60);
 /** There is water between two that come to one another, and it has to get out of the way first. How fast they still are when they touch, and how much faster for all that there is between them; how long it takes them to give way to it, in seconds; how fast each of them goes back when they have touched, where they are drawn to one another and where not, and for how long they are at it; and how much of the turn that is still before them they feel already, a little of it, or more, and how fast they make room for that, for all that is still missing of it */
 const SOFT = 0.02, THIN = 0.6, GIVES = 0.35, BACK = [0.014, 0.034], PARTS = 1.8, AHEAD = [0.12, 0.28, 0.55], SLOWLY = 1.2;
 /** How long what goes over from one to the other takes through each of them, in seconds; how long there is none after that, at the least and at the most; how wide it is; and how far what it comes to swells with it */
@@ -70,7 +74,13 @@ const FLESH = ['uLow', 'uHigh', 'uAmber', 'uPale', 'uFire', 'uEmber', 'uAura', '
 /** when the skin round a new one begins to tear, and when it is gone, for how many days it has */
 export const HATCHES = [0.40, 0.66];
 /** (what light is left when it has gone through it is as pale then as it is) */
-const PALE: Partial<Record<(typeof FLESH)[number], number[]>> = { uInk: [0.80, 0.87, 0.94], uFlush: [0.86, 0.90, 0.95], uDusk: [0.11, 0.12, 0.14] };
+const PALE: Partial<Record<(typeof FLESH)[number], number>> = { uInk: 0.90, uFlush: 0.93, uDusk: 0.13 };
+/** (what grows pale keeps a breath of its own colour: a yellow that went toward grey would be olive) */
+const BREATH = 0.22;
+/** (and in the spiral it lies so thick that more of it has to go before that is seen: less of a breath stays, and it loses by so much more) */
+const THICK = { breath: 0.10, loses: 1.26 };
+/** In how many days two that grow together come to lie as they will; and how many days of the net go by in a second where it is late */
+const GRIPS = 1.3, HURRIES = 1.6;
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), GOLD = (Math.sqrt(5) - 1) / 2;
 const push = (s: number) => (s < 0 || s > SQUEEZE ? 0 : Math.sin(Math.PI * s / SQUEEZE) ** 2 * 2 / SQUEEZE), drawn = (s: number) => smooth(0, 0.6, s) * (1 - smooth(0.7, 3.4, s));
 
@@ -81,17 +91,17 @@ interface Mark { at: THREE.Vector3; day: number; much: number; /** how large it 
 const wideOf = (m: Mark, on: number) => (m.much < 0 ? Math.min(0.66, 0.24 + 0.10 * Math.sqrt(on)) : Math.min(0.8, 0.20 + 0.23 * Math.sqrt(on))) * m.size;
 class Swimmer {
   one: One; being: Being; stands: Stands | null = null; sign: number; side: number; colours: Colours; tune: Tune = tuning(); from: From; id: string;
-  pos = new THREE.Vector3(); vel = new THREE.Vector3(); goal = new THREE.Vector3(); way = new THREE.Vector3(); /** how far it leans over, and round; and how it is held */ private lies: number; private rise: number; lean = 0; round = 0; leanTo = 0; roundTo = 0; nod = 0; nodTo = 0;
+  pos = new THREE.Vector3(); vel = new THREE.Vector3(); goal = new THREE.Vector3(); way = new THREE.Vector3(); /** how far it leans over, and round; and how it is held */ private lies: number; private rise: number; lean = 0; round = 0; leanTo = 0; roundTo = 0; nod = 0; nodTo = 0; /** how far it has gone over from lying as it will to lying as the two do that have grown together, and how that is */ bound = 0; readonly boundTo = new THREE.Quaternion(); readonly stance: Stance; /** what comes out of it is known */ out: Promise<void>; isOut = () => {};
   /** when it was last pushed on, how hard and which way, and when it will be again */ since = -9; hard = 0; next = 0; many = 0; aim = new THREE.Vector3(); jet = new THREE.Vector3(); reach = 0.15; mid = new THREE.Vector3(); swell = 0; toward = 0; glow = 1; heave = 0; here = 0; beat = 0;
   /** how open its days make it; how far that lets out what comes out of it, how much that feels for the other, how strong its light is and how fast it runs; how it lay before; and for how long its threads have been touching the other, and when that last gave it anything */
-  opens: number[]; open = 0.7; feels = 0; lit = 0.5; quick = 1; lay: THREE.Matrix4 | null = null; held = 0; gave = -99;
+  opens: number[]; /** the earthquakes of its days, if its skin answers to them (skin.ts) */ shocks: [number, number][] | null; open = 0.7; feels = 0; lit = 0.5; quick = 1; lay: THREE.Matrix4 | null = null; held = 0; gave = -99;
   /** how high the water stands at its place (see `Guest`), and how far what lives in it has followed that */ water: number[] | null; level = 0.5; private levelled = -99;
   /** the day it was last lit on (before the first time, none), and how much of that is to be done in haste */ lamps = -1; haste = 0; /** where the other has touched it, as it lies in itself, and on which day */ marks: Mark[] = []; /** what it sends out into the water, if it is one that does */ drift: Drift | null = null; /** how much it has had of the other one, or has given it; and how far it has swollen just now with what comes to it */ fed = 0; gulp = 0; private worn = ''; box: Box | null = null; /** and which small squares of the page it takes up */ cover: Spread | null = null;
-  constructor(look: LookAt, g: Guest, sign: number) { this.id = g.id; this.from = g.from; this.colours = g.colours; this.opens = openness(g.from.grow.days).map((o) => o.open); this.water = g.own?.every((v) => v !== undefined) ? (g.own as number[]) : null; for (const [k, v] of Object.entries(g.colours)) (this.tune as unknown as Record<string, { value: { set?: (...a: number[]) => void } }>)[k]?.value.set?.(...v); this.being = look.live.being(this.tune); this.one = new One(look, this.being); this.sign = sign; this.side = g.held.turn * Math.PI / 180; this.lies = g.held.lean * Math.PI / 180; this.rise = g.held.rise * Math.PI / 180; }
+  constructor(look: LookAt, g: Guest, sign: number) { this.id = g.id; this.thick = g.from.grow.habit.build?.kind === 'rooms'; this.from = g.from; this.colours = g.colours; this.opens = openness(g.from.grow.days).map((o) => o.open); this.shocks = hasSkin(g.from.grow.habit.build?.kind) ? shocksOf(g.from.grow.days) : null; this.water = g.own?.every((v) => v !== undefined) ? (g.own as number[]) : null; for (const [k, v] of Object.entries(g.colours)) (this.tune as unknown as Record<string, { value: { set?: (...a: number[]) => void } }>)[k]?.value.set?.(...v); this.being = look.live.being(this.tune); this.one = new One(look, this.being); this.sign = sign; this.stance = g.held; this.out = new Promise((done) => { this.isOut = done; }); this.side = g.held.turn * Math.PI / 180; this.lies = g.held.lean * Math.PI / 180; this.rise = g.held.rise * Math.PI / 180; }
   /** what lives in it goes by its water, slowly; only where the day is quite another one it is there at once */
   follows(day: number, dt: number) { const w = this.water; if (!w) return; const x = clamp(day - 0.5, 0, w.length - 1), i = Math.min(w.length - 2, Math.floor(x)), to = mix(w[i], w[i + 1], x - i); this.level += (to - this.level) * (Math.abs(day - this.levelled) > 1 ? 1 : 1 - Math.exp(-dt / FOLLOWS)); this.levelled = day; }
   /** by chance, but always the same: numbers that never come round */ odd(k: number) { return ((this.many + 1) * GOLD * (k + 1) + (this.sign > 0 ? 0.37 : 0) + k * 0.29) % 1; }
-  turned(to: THREE.Quaternion) { const q = new THREE.Quaternion(); return to.setFromAxisAngle(Z, this.lean - this.lies).multiply(q.setFromAxisAngle(X, this.nod + this.rise)).multiply(q.setFromAxisAngle(Y, this.round - this.side)); }
+  turned(to: THREE.Quaternion) { const q = new THREE.Quaternion(); to.setFromAxisAngle(Z, this.lean - this.lies).multiply(q.setFromAxisAngle(X, this.nod + this.rise)).multiply(q.setFromAxisAngle(Y, this.round - this.side)); return this.bound ? to.slerp(this.boundTo, this.bound) : to; }
   /** how it will lie when it has done so much of the turn that is still before it */
   will(so: number): THREE.Quaternion { const { lean, round, nod } = this; this.lean += (this.leanTo - lean) * so; this.round += (this.roundTo - round) * so; this.nod += (this.nodTo - nod) * so; const q = this.turned(new THREE.Quaternion()); this.lean = lean; this.round = round; this.nod = nod; return q; }
   /** the colour that it gives: its own, as that was before any of it went */ get gives() { const { uHigh, uAmber } = this.colours; return new THREE.Vector3(...uHigh).lerp(new THREE.Vector3(...uAmber), 0.35); }
@@ -101,10 +111,12 @@ class Swimmer {
   colourAt(day: number, x: number, y: number, z: number, lot: number): number[] {
     const { uHigh, uAmber, uInk, uGift } = this.tune, own = ownColour({ uHigh: uHigh.value.toArray(), uAmber: uAmber.value.toArray(), uInk: uInk.value.toArray() }, lot), g = this.gift(day, x, y, z), c = uGift.value.toArray().map((v, i) => mix(own[i], v, g)), grey = 0.20 + 0.95 * (0.36 * c[0] + 0.50 * c[1] + 0.14 * c[2]), gone = 0.92 * smooth(0.1, 0.75, this.gift(day, x, y, z, true)); return c.map((v, i) => mix(v, [0.92, 0.88, 0.83][i] * grey, gone));
   }
+  private thick: boolean;
   /** its colours as they are now: how far they have gone over into those of the other one, and how far it has been drained */
-  wears(other: Colours, into: number, drained: number) {
+  wears(other: Colours, into: number, less: number) {
+    const drained = Math.min(1, less * (this.thick ? THICK.loses : 1)), breath = this.thick ? THICK.breath : BREATH;
     const key = `${into.toFixed(3)} ${drained.toFixed(3)}`; if (key === this.worn) return; this.worn = key;
-    for (const k of FLESH) { const a = this.colours[k], b = other[k], v = [0, 1, 2].map((i) => mix(a[i], (a[i] + b[i]) / 2, into)), g = 0.30 * v[0] + 0.55 * v[1] + 0.15 * v[2], pale = PALE[k] ?? [0.90, 0.96, 1.02].map((c) => (g * 1.1 + (k === 'uHigh' || k === 'uAmber' || k === 'uPale' ? 0.20 : 0.04)) * c); (this.tune[k].value as THREE.Vector3).set(mix(v[0], pale[0], drained), mix(v[1], pale[1], drained), mix(v[2], pale[2], drained)); }
+    for (const k of FLESH) { const a = this.colours[k], b = other[k], v = [0, 1, 2].map((i) => mix(a[i], (a[i] + b[i]) / 2, into)), g = 0.30 * v[0] + 0.55 * v[1] + 0.15 * v[2], tint = this.colours.uHigh.map((c) => (Math.max(c, 0) / Math.max(...this.colours.uHigh)) ** breath), pale = (PALE[k] ? tint.map((c) => c * PALE[k]!) : null) ?? tint.map((c) => (g * 1.1 + (k === 'uHigh' || k === 'uAmber' || k === 'uPale' ? 0.20 : 0.04)) * c); (this.tune[k].value as THREE.Vector3).set(mix(v[0], pale[0], drained), mix(v[1], pale[1], drained), mix(v[2], pale[2], drained)); }
   }
   /** it is a little lighter for a while, from a place on, or toward it; `p` is how much of its way that has gone */
   runs(at: THREE.Vector3, p: number, on: boolean, much: number) {
@@ -113,8 +125,8 @@ class Swimmer {
   }
   leave() { this.one.leave(); this.drift?.leave(); this.drift = null; }
 }
-interface Pair { a: Swimmer; b: Swimmer; course: Tie[]; /** they can be shown: both of them, or the first alone where the other is long in coming */ first: Promise<void>; ready: boolean; /** the new one that they make, if they do, and the day it begins on; and what comes of all their meetings */ c: Swimmer | null; born: number; deeds: Deed[] }
-const all = (p: Pair | null): Swimmer[] => (p ? [p.a, p.b, ...(p.c ? [p.c] : [])] : []);
+interface Pair { a: Swimmer; b: Swimmer; course: Tie[]; /** they can be shown: both of them, or the first alone where the other is long in coming */ first: Promise<void>; ready: boolean; /** the new one that they make, if they do, and the day it begins on; and what comes of all their meetings */ c: Swimmer | null; born: number; deeds: Deed[]; /** the net that grows between them, if it does; from which day on; how many of its days are over; and how each of the two lies at it */ n: Swimmer | null; knits: number; run: number; lies: { way: THREE.Quaternion; at: THREE.Vector3 }[] | null; /** and the lines in it that the threads of either come to lie on; and how long all of that takes, against what it does as a rule */ lines: Map<number, Line>[]; soon: number }
+const all = (p: Pair | null): Swimmer[] => (p ? [p.a, p.b, ...(p.c ? [p.c] : []), ...(p.n ? [p.n] : [])] : []);
 
 export class Room {
   readonly look: LookAt; readonly camera = new THREE.PerspectiveCamera(19, 1, 0.1, 60); controls!: OrbitControls; readonly state: State; light: Light = 'day';
@@ -125,8 +137,8 @@ export class Room {
 
   constructor(canvas: HTMLCanvasElement, staged: Staged, o: { calm?: boolean; look?: LookAt; day?: number; /** the room has specks and haze in it, unless this says no */ air?: boolean } = {}) {
     this.canvas = canvas; this.calm = !!o.calm; this.alone = !staged.guests[1]; this.look = o.look ?? new LookAt(canvas); this.look.live.first.shown = false; this.airs = o.air !== false; this.pace = new Pace(this.look.live);
-    this.state = { day: o.day ?? 0.6, last: staged.course.length, both: false, be: 'hesitate', tie: staged.course[0], touching: false, forced: false, playing: false, over: false, deeds: [], born: false };
-    onClick(canvas, (x, y, about) => this.pick(x, y, about)); this.fit(); addEventListener('resize', this.fit); const warm = this.look.warm(true); this.on = this.pair(staged, true);
+    this.state = { day: o.day ?? 0, last: staged.course.length, both: false, be: 'hesitate', tie: staged.course[0], touching: false, forced: false, playing: false, over: false, deeds: [], born: false };
+    onClick(canvas, (x, y, about) => this.pick(x, y, about)); this.fit(); addEventListener('resize', this.fit); if (staged.guests[1]) this.sleeve = new Veil(this.look.drifts); /* (nothing is to be seen of it yet, but it is made ready with the rest) */ const warm = this.look.warm(true); this.on = this.pair(staged, true);
     this.done = Promise.all([warm, this.on.first]).then(() => { this.look.live.settle(); this.a.being.shown = true; this.dist = -1; this.state.playing = true; this.was = performance.now(); requestAnimationFrame(this.frame); });
   }
   /** two bodies are made ready, or fetched, both at once. One that is late, or that cannot be had, does not keep the other waiting for long */
@@ -134,13 +146,16 @@ export class Room {
     const [one, other] = staged.guests, a = new Swimmer(this.look, one, -1), b = new Swimmer(this.look, other ?? one, 1); b.pos.set(3.2, 0.1, -0.5);
     // (one that will be given something will have more sacs then: they are reckoned with from the first)
     const deeds = staged.deeds ?? [], born = staged.born, c = born ? new Swimmer(this.look, born.guest, 0) : null, takes = (s: Swimmer) => deeds.some((d) => d.does === 'gives' && (d.who === 0 ? b : a) === s);
-    const open = (s: Swimmer, hurry: boolean, day = this.state.day) => { s.one.calm = this.calm; s.one.whenOut = (o) => { const q = s.one; s.stands = new Stands(q.hull, q.tracks, s.being.centre, q.radius, q.last, One.takes(o, { ...s.from.outs, sacs: clamp((s.from.outs?.sacs ?? 0) + (takes(s) ? SACS : 0), -1, 1) })); s.haste = 140; const w = s.from.grow.habit.build, sort = this.calm ? null : sendsOf(w?.kind, w?.wall); if (sort) s.drift = this.look.drifts.make(sort, s.colours); }; return s.one.open(s.from, hurry ? day : 0.6, hurry).then((q) => { s.stands ??= new Stands(q.hull, q.tracks, s.being.centre, q.radius, q.last); s.reach = s.stands.mid(hurry ? day : 0.6, s.mid); }); }, p: Pair = { a, b, course: staged.course, ready: false, first: Promise.resolve(), c, born: born?.day ?? Infinity, deeds }, one1 = open(a, hurry), two = other ? open(b, hurry).catch((e) => console.warn(e)) : null;
-    p.first = one1.then(() => two && Promise.race([two, new Promise<void>((go) => setTimeout(go, (hurry ? WAITS : WAITS2) * 1000))])).then(() => { p.ready = true; if (!c) return; const day = this.state.day - p.born; void open(c, hurry && day > -2, Math.max(0.6, day)).catch((e) => console.warn(e)); }); return p;
+    const open = (s: Swimmer, hurry: boolean, day = this.state.day) => { s.one.calm = this.calm; s.one.whenOut = (o) => { const q = s.one; s.stands = new Stands(q.hull, q.tracks, s.being.centre, q.radius, q.last, One.takes(o, { ...s.from.outs, sacs: clamp((s.from.outs?.sacs ?? 0) + (takes(s) ? SACS : 0), -1, 1) })); s.haste = 140; s.isOut(); const w = s.from.grow.habit.build, sort = this.calm ? null : sendsOf(w?.kind, w?.wall); if (sort) s.drift = this.look.drifts.make(sort, s.colours); }; return s.one.open(s.from, hurry ? day : 0, hurry).then((q) => { s.stands ??= new Stands(q.hull, q.tracks, s.being.centre, q.radius, q.last); s.reach = s.stands.mid(hurry ? day : 0, s.mid); }); }, knit = other ? staged.knit : undefined, n = knit ? new Swimmer(this.look, { id: `${a.id} and ${b.id}`, from: { grow: { days: knit.days, habit: {} as From['grow']['habit'] } }, colours: knit.colours, held: { turn: 0, rise: 0, lean: 0 } }, 0) : null, p: Pair = { a, b, course: staged.course, ready: false, first: Promise.resolve(), c, born: born?.day ?? Infinity, deeds, n, knits: knit?.day ?? Infinity, run: -1, lies: null, lines: [], soon: 1 }, one1 = open(a, hurry), two = other ? open(b, hurry).catch((e) => console.warn(e)) : null; if (n) n.being.amid = true;
+    p.first = one1.then(() => two && Promise.race([two, new Promise<void>((go) => setTimeout(go, (hurry ? WAITS : WAITS2) * 1000))])).then(() => { p.ready = true; if (!c) return; const day = this.state.day - p.born; void open(c, hurry && day > -2, Math.max(0, day)).catch((e) => console.warn(e)); });
+    // (the net is worked out from what both of them have come to be)
+    if (n && knit) void Promise.all([a.out, b.out]).then(() => Promise.all([a.one.holds(), b.one.holds()])).then((holds) => { n.one.calm = true; const ends = [a, b].map((s, i) => ({ holds: holds[i], hull: s.one.hull, held: s.stance, sheets: s.one.soft?.out.webs?.many ? s.one.soft.out.webs.lay : undefined, threads: s.one.soft && (s.from.outs?.threads ?? 0) > -1 && s.one.soft.out.threads.many ? s.one.soft.out.threads : null })) as [End, End]; return n.one.open({ ...n.from, knit: { ends, days: knit.days, from: knit.day, lot: knit.lot } }, 0); }).then((q) => { n.being.pivot.set(0, 0, 0); n.reach = 0.5 * q.radius; n.haste = 140; p.soon = q.knit!.soon; p.lines = [0, 1].map((i) => new Map(q.knit!.lines.filter((l) => l.of === i).map((l) => [l.which, l]))); p.lies = q.knit!.lies.map(({ turn: m, move }) => ({ way: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().set(m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, 0, 0, 0, 1)), at: new THREE.Vector3(...move) })); }).catch((e) => console.warn(e));
+    return p;
   }
   /** the two that come after these are made ready behind the scenes */ async next(staged: Staged) { for (const s of all(this.waits)) s.leave(); const p = (this.waits = this.pair(staged)); await p.first; }
   get nextIsReady() { return !!this.waits?.ready; }
   /** the room goes dark, and when there is light again the next two are in it */
-  turn(): Promise<void> { return new Promise((done) => { if (!this.waits?.ready || this.going) { done(); return; } this.going = () => { const gone = this.on; this.on = this.waits!; this.waits = null; for (const s of all(gone)) s.leave(); for (const v of [this.cocoon, this.sleeve]) if (v) v.there = 0; this.picked = null; Object.assign(this.state, { day: 0.6, last: this.on.course.length, both: false, be: 'hesitate', tie: this.on.course[0], touching: false, forced: false, over: false, deeds: [], born: false }); this.quick = true; this.recall = false; this.forced = -1e9; this.a.being.shown = true; this.hands = -1e9; this.extent(false); this.dist = -1; done(); }; }); }
+  turn(): Promise<void> { return new Promise((done) => { if (!this.waits?.ready || this.going) { done(); return; } this.going = () => { const gone = this.on; this.on = this.waits!; this.waits = null; for (const s of all(gone)) s.leave(); for (const v of [this.cocoon, this.sleeve]) if (v) v.there = 0; this.picked = null; Object.assign(this.state, { day: 0, last: this.on.course.length, both: false, be: 'hesitate', tie: this.on.course[0], touching: false, forced: false, over: false, deeds: [], born: false }); this.quick = true; this.recall = false; this.forced = -1e9; this.a.being.shown = true; this.hands = -1e9; this.extent(false); this.dist = -1; done(); }; }); }
 
   /** the picture is as large as its window; and on a screen that is taller than it is wide the two stand over one another */
   private fit = () => {
@@ -151,12 +166,31 @@ export class Room {
   leaves(o: Partial<{ top: number; bottom: number; left: number; right: number }>) { const [w, h] = this.size0; for (const [k, v] of Object.entries(o)) this.free[k as 'top'] = v / (k === 'top' || k === 'bottom' ? h : w); }
   get playing() { return this.state.playing; } set playing(on: boolean) { this.state.playing = on; }
   /** to another day at once */
-  seek(t: number) { const S = this.state, to = clamp(t, 0.6, S.last); this.quick = Math.abs(to - S.day) > 1; this.recall ||= this.quick; S.day = to; S.over = false; for (const s of [this.a, this.b]) s.marks = s.marks.filter((m) => m.day <= to); }
-  /** the day one of them stands at: the new one has days of its own */ private when(s: Swimmer) { return s === this.on.c ? Math.max(0.5, this.state.day - this.on.born) : this.state.day; }
+  seek(t: number) { const S = this.state, to = clamp(t, 0, S.last); this.quick = Math.abs(to - S.day) > 1; this.recall ||= this.quick; S.day = to; S.over = false; for (const s of [this.a, this.b]) s.marks = s.marks.filter((m) => m.day <= to); }
+  /** the day one of them stands at: the new one has days of its own */ private when(s: Swimmer) { return s === this.on.n ? Math.max(0, this.on.run) : s === this.on.c ? Math.max(0, this.state.day - this.on.born) : this.state.day; }
   /** the skin about what grows between them, and the one that closes round the two */ private cocoon: Veil | null = null; private sleeve: Veil | null = null; private born = new THREE.Vector3(); private line = new THREE.Vector3(1, 0, 0);
   /** they come together now, whatever their days say; and after a while go on as before */ meet() { this.forced = this.clock; }
   leave() { this.stop = true; removeEventListener('resize', this.fit); this.controls.dispose(); for (const p of [this.on, this.waits]) for (const s of all(p)) s.leave(); this.cocoon?.leave(); this.sleeve?.leave(); }
 
+  /** The net between them, once there is any of it: and how many of its days are over. (Where it was worked out too late for that, it catches up with its day, and does not stand there all at once) */
+  private knits(met: boolean, step: number): Swimmer | null {
+    const P = this.on, { n } = P; if (!n) return null; const want = this.state.day - P.knits, on = met && !!P.lies && want > 0; n.being.shown = on; if (!on) { P.run = -1; for (const s of [P.a, P.b]) s.bound = 0; return null; }
+    const first = P.run < 0; P.run = this.quick || !this.state.playing ? want : Math.min(want, Math.max(0, P.run) + step * HURRIES); if (first) { n.since = -99; if (!this.state.playing) this.quick = true; } return n;
+  }
+  /**
+   * Two that have grown together are one body. They go to where they lie at the net between them, softly; and from then on what moves is the one of them: it is pushed on when what lives in both draws together, and glides, and turns a little.
+   * (Each is held by its own bone, and not by its middle: that wanders as it grows)
+   */
+  private asOne(n: Swimmer, step: number, now: number) {
+    const P = this.on, two = [P.a, P.b], at = P.lies!.map((l, i) => two[i].mid.clone().applyQuaternion(l.way).add(l.at)), grip = P.run >= GRIPS * P.soon ? 1 : smooth(0, GRIPS * P.soon, P.run), anew = n.since < -90, mid = at[0].clone().add(at[1]).multiplyScalar(0.5);
+    if (anew) { n.lean = n.round = n.nod = n.leanTo = n.roundTo = n.nodTo = 0; n.next = now; if (grip === 1) { n.pos.copy(mid).negate(); n.vel.set(0, 0, 0); } else { n.pos.copy(two[0].pos).add(two[1].pos).multiplyScalar(0.5).sub(mid); n.vel.copy(two[0].vel).add(two[1].vel).multiplyScalar(0.5); } n.since = now - 9; }
+    n.goal.copy(mid).applyQuaternion(n.turned(new THREE.Quaternion())).negate(); if (step) this.swim(n, step, now, true); n.turned(n.being.way);
+    for (const [i, s] of two.entries()) {
+      const to = at[i].clone().applyQuaternion(n.being.way).add(n.pos), was = s.pos.clone(); s.boundTo.copy(n.being.way).multiply(P.lies![i].way); s.bound = grip;
+      if (grip === 1) s.pos.copy(to); else if (step) { const k = 1 - Math.exp(-step / 2.4); s.vel.multiplyScalar(Math.exp(-step / GLIDE)); s.pos.addScaledVector(s.vel, step * (1 - grip)).lerp(to, 1 - Math.exp(-step * 0.5 * grip / (1.001 - grip))); s.lean += (s.leanTo - s.lean) * k; s.round -= s.round * k; s.nod -= s.nod * k; }
+      if (anew && grip === 1) s.vel.set(0, 0, 0); else if (step && grip === 1) s.vel.lerp(was.subVectors(s.pos, was).divideScalar(step), 1 - Math.exp(-step / 0.3)); s.turned(s.being.way); s.goal.copy(to); s.since = n.since; s.beat = n.beat; s.hard = n.hard; s.aim.copy(n.aim); s.many = n.many; s.next = now;
+    }
+  }
   /** how it moves: it is pushed on when what lives in it draws together, and glides from that */
   private swim(s: Swimmer, dt: number, now: number, still: boolean) {
     if (now >= s.next) {
@@ -203,18 +237,30 @@ export class Room {
   }
   /** what lays the second of two out in the first, as that lies in itself, with their middles in one place (`back` turns the first one back) */
   private laidIn(back: THREE.Quaternion, way: THREE.Quaternion, p: THREE.Vector3, q: THREE.Vector3) { return new THREE.Matrix4().makeRotationFromQuaternion(back.clone().multiply(way)).multiply(new THREE.Matrix4().makeTranslation(-q.x, -q.y, -q.z)).premultiply(new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)); }
+  /**
+   * Where a new one is to be, with the two at `p` and `q`: on the line between them at first (`part` of the way along it), and then out of that, as far as it has to be to lie on neither of them, and as far at
+   * the least as leaves it clear water about it (`leaves`: how much of that way it has gone)
+   */
+  private seat(c: Swimmer, p: THREE.Vector3, q: THREE.Vector3, part: number, hold: number, leaves: number, to: THREE.Vector3) {
+    const { a, b } = this, u = q.clone().sub(p), D = u.length() || 1; u.divideScalar(D); const out = OUT.clone().addScaledVector(u, -OUT.dot(u)).normalize(), [ra, rb] = [[a, p], [b, q]].map(([s, at]) => this.near(s as Swimmer, c, c.pos.clone().sub(at as THREE.Vector3).normalize()) + hold);
+    const x = mix(part * D, clamp((D * D + ra * ra - rb * rb) / (2 * D), 0.2 * D, 0.8 * D), leaves), far = Math.max(OFF * (a.reach + b.reach) / 2, Math.sqrt(Math.max(0, ra * ra - x * x)), Math.sqrt(Math.max(0, rb * rb - (D - x) ** 2))); to.copy(p).addScaledVector(u, x).addScaledVector(out, far * leaves);
+  }
   /** What comes out of one of them, and what that does: how far it is out and how much it feels for the other goes by the day (`doubt`: how far the two have gone back from one another just now) */
   private comesOut(s: Swimmer, met: boolean, step: number, now: number, close: number, jolt: number) {
     const c = this.on.c, young = this.state.born && !!c && s !== c, { soft } = s.one, S = this.state, pale = S.deeds.some((d) => d.does === 'pales'), o = s === this.a ? this.b : this.a, B = s.being, e = now - s.since, [open, feels, lit, quick] = !met ? [1, 0, 0.5, 1] : S.be === 'attract' ? [1.08, 0.40 + 0.60 * close, 0.45 + 0.20 * close, 1.3] : S.be === 'repel' ? [0.55, -0.55 - 0.35 * close, 0.12, 0.6] : [0.92, (0.12 + 0.58 * close) * (1 - 1.7 * this.doubt), 0.45, 1], k = 1 - Math.exp(-step / 1.5);
     s.open += (open - s.open) * k; s.feels += (feels - s.feels) * k; s.lit += (lit - s.lit) * k; s.quick += (quick - s.quick) * k; if (!soft) return; { const { sacs = 0, threads = 0 } = s.from.outs ?? {}; soft.wants({ sacs: clamp(sacs + SACS * s.fed, -1, 1), threads: threads <= -1 ? -1 : clamp(threads + 0.5 * s.fed, -1, 1) }); }
     // (how it lies in the room, and how that is in its own terms: what hangs from it stays behind a little)
     const lies = (s: Swimmer) => new THREE.Matrix4().makeRotationFromQuaternion(s.being.way).setPosition(s.pos).multiply(new THREE.Matrix4().makeTranslation(-s.being.pivot.x, -s.being.pivot.y, -s.being.pivot.z)), lay = lies(s), back = lay.clone().invert(), carry = s.lay ? back.clone().multiply(s.lay) : undefined, t = s.one.at; s.lay = lay; if (step <= 0 && Math.abs(soft.day - t) < 1e-6) return;
-    const stream = new THREE.Vector3(0.06, -0.60, 0.04).addScaledVector(s.vel, -1.6).applyQuaternion(B.way.clone().invert()), bones = met ? o.one.bones : null, near = !!bones && s.feels > -0.3 && s.pos.distanceTo(o.pos) < s.reach + o.reach + 1.2; let goal, keep; if (near) {
+    const stream = new THREE.Vector3(0.06, -0.60, 0.04).addScaledVector(s.vel, -1.6).applyQuaternion(B.way.clone().invert()), bones = met ? o.one.bones : null, near = !!bones && s.feels > -0.3 && s.pos.distanceTo(o.pos) < s.reach + o.reach + 1.2, { n, run } = this.on, net = n?.being.shown && n.one.bones && s !== n ? n : null, lines = net ? this.on.lines[s === this.a ? 0 : 1] : undefined; let goal, keep, past; if (net) {
+      // (and none of them goes through the net between them)
+      const ribs = net.one.bones!, E = lies(net).invert().multiply(lay).elements, F = back.clone().multiply(lies(net)).elements, v = this.three, at = (m: number[], x: number, y: number, z: number, c: number) => m[c] * x + m[c + 4] * y + m[c + 8] * z + m[c + 12]; ribs.on(net.one.at);
+      past = (p: Float32Array, q: number, off: number) => { const x = p[q], y = p[q + 1], z = p[q + 2]; for (let i = 0; i < 3; i++) v[i] = at(E, x, y, z, i); if (!ribs.clear(v, 0, off)) return false; for (let i = 0; i < 3; i++) p[q + i] = at(F, v[0], v[1], v[2], i); return true; };
+    } if (near) {
       bones!.on(o.one.at); const E = lies(o).invert().multiply(lay).elements, F = back.clone().multiply(lies(o)).elements, v = this.three, at = (m: number[], x: number, y: number, z: number, c: number) => m[c] * x + m[c + 4] * y + m[c + 8] * z + m[c + 12];
       goal = (x: number, y: number, z: number, chance: number, to: number[]) => { if (!bones!.facing(at(E, x, y, z, 0), at(E, x, y, z, 1), at(E, x, y, z, 2), chance, to)) return false; const [a, b, c] = to; for (let i = 0; i < 3; i++) to[i] = at(F, a, b, c, i); return true; };
       keep = (p: Float32Array, q: number, off: number) => { const x = p[q], y = p[q + 1], z = p[q + 2]; for (let i = 0; i < 3; i++) v[i] = at(E, x, y, z, i); if (!bones!.clear(v, 0, off)) return false; for (let i = 0; i < 3; i++) p[q + i] = at(F, v[0], v[1], v[2], i); return true; };
     }
-    soft.step(t, step, { open: clamp((0.70 + 0.35 * openAt(s.opens, Math.max(0, t))) * s.open + 0.20 * drawn(e) * s.beat + 0.15 * jolt, 0.2, 1), way: B.u.uToward.value, toward: s.feels, stream, carry, lit: s.lit, quick: s.quick, gift: s.marks.length ? (x, y, z) => s.gift(S.day, x, y, z) : undefined, goal, keep }); this.look.live.stirred(B);
+    soft.step(t, step, { open: clamp((0.70 + 0.35 * openAt(s.opens, Math.max(0, t))) * s.open + 0.20 * drawn(e) * s.beat + 0.15 * jolt, 0.2, 1), way: B.u.uToward.value, toward: s.feels, stream, carry, lit: s.lit, quick: s.quick, gift: s.marks.length ? (x, y, z) => s.gift(S.day, x, y, z) : undefined, goal, keep, past, lines, run }); this.look.live.stirred(B);
     // (its threads have held on to the other for a while: something of its colour has gone over by them)
     s.held = soft.touches && step ? s.held + step : Math.max(0, s.held - 2 * step); if (s.held > 1.8 && now - s.gave > 5 && s.feels > 0.2) { s.gave = now; this.into(o, o.being.within(B.without(soft.spot.clone())), 0.34, MARKS - 1, 0.85 * TAKES, 0.06, 0.8, pale); }
     // A little of what is dissolved in it goes through its wall into the water between them, and the other one takes some of that up, or the new one, for as long as that grows. There is more of it from one that gives, and hardly any where they keep from one another
@@ -227,56 +273,61 @@ export class Room {
 
   private frame = () => {
     if (this.stop) return; requestAnimationFrame(this.frame); const now0 = performance.now(); if (this.asleep) { this.was = now0; return; } const raw = (now0 - this.was) / 1000, real = Math.min(0.05, raw), dt = real * this.speed; this.was = now0; this.tick++;
-    const S = this.state; if (this.going && this.dark >= 1) { this.going(); this.going = null; } const { a, b } = this, course = this.on.course; if (S.playing) { this.clock += dt; if (S.day >= S.last) S.over = true; else if (!this.holds) S.day = Math.min(S.last, S.day + dt / PER_DAY); } const now = this.clock, step = S.playing ? dt : 0;
+    const S = this.state; if (this.going && this.dark >= 1) { this.going(); this.going = null; } const { a, b } = this, course = this.on.course; if (S.playing) { this.clock += dt; if (S.day >= S.last) S.over = true; else if (!this.holds) S.day = Math.min(S.last, S.day + dt / PER_DAY * Math.min(mix(SLOWER, 1, smooth(0.4, 2, S.day)), this.on.c ? mix(1, SLOWER, smooth(-0.7, 0, S.day - this.on.born) * (1 - smooth(1, 2.6, S.day - this.on.born))) : 1)); } const now = this.clock, step = S.playing ? dt : 0;
     this.dark = clamp(this.dark + (this.going ? real / 1.5 : -real / 1.8)); this.look.expose = 1 - smooth(0, 1, this.dark);
 
     // --- who is there, and what they are to each other ---
     // (as a rule both are there. Only one that was long in coming comes in later, from out of the picture)
     const met = !this.alone && b.one.ready && !!b.stands; if (met && !S.both) { b.being.shown = true; b.pos.set(a.pos.x + (this.quick ? 1.6 : this.wide + b.reach + 1.1), 0.12, this.quick ? 0 : -0.5); b.vel.set(0, 0, 0); b.next = 0; this.apart = b.pos.x - a.pos.x; if (this.quick) b.here = 1; } S.both = met; if (!met) { b.being.shown = false; b.here = 0; } b.here += ((met ? 1 : 0) - b.here) * (1 - Math.exp(-step / 3));
     S.forced = now - this.forced < 16; S.tie = tieAt(course, S.day - 1e-6); const be: Be = S.forced ? 'attract' : S.tie.be; if (be !== S.be) { S.be = be; this.bond = now; } const since = now - this.bond;
-    const P = this.on, { c } = P, made = met && !!c && c.one.ready && !!c.stands && S.day > P.born + 0.02, joins = P.deeds.find((d) => d.does === 'joins'), joined = met && joins ? smooth(joins.from, joins.from + 3.2, S.day) : 0, here = made ? [a, b, c!] : met ? [a, b] : [a];
-    if (c) { c.being.shown = made; c.here = !made ? 0 : this.quick ? 1 : c.here + (1 - c.here) * (1 - Math.exp(-step / 2.4)); } S.born = made; S.deeds = met ? P.deeds.filter((d) => S.day > d.from && S.day <= d.to) : []; for (const [i, s] of [a, b].entries()) s.fed = met ? fedAt(P.deeds, i as 0 | 1, S.day) : 0;
+    const P = this.on, { c } = P, made = met && !!c && c.one.ready && !!c.stands && S.day > P.born, joins = P.deeds.find((d) => d.does === 'joins'), joined = met && joins ? smooth(joins.from, joins.from + 3.2, S.day) : 0, here = made ? [a, b, c!] : met ? [a, b] : [a];
+    /* (while time is held nothing moves by itself: so if the new one is ready only now, all of them take their places anew) */ if (made && !S.born && !S.playing) this.quick = true;
+    if (c) { c.being.shown = made; c.here = !made ? 0 : this.quick ? 1 : c.here + (1 - c.here) * (1 - Math.exp(-step / 2.4)); } S.born = made; const net = this.knits(met, step); S.deeds = met ? P.deeds.filter((d) => S.day > d.from && S.day <= d.to) : []; for (const [i, s] of [a, b].entries()) s.fed = met ? fedAt(P.deeds, i as 0 | 1, S.day) : 0;
 
     // --- where each of them wants to be ---
     // (where they go to another day at once, they lie as they would by then)
-    const leans = (doubt: number) => (joined ? LEANS * (1 - joined) : be === 'attract' ? LEANS : be === 'repel' ? -0.24 : 0.12 * (1 - 2 * doubt)); if (met && this.quick) { b.lean = leans(0); a.lean = -b.lean; }
+    const leans = (doubt: number) => (joined ? LEANS * (P.n ? 1 : 1 - joined) : be === 'attract' ? LEANS : be === 'repel' ? -0.24 : 0.12 * (1 - 2 * doubt)); if (met && this.quick) { b.lean = leans(0); a.lean = -b.lean; }
     for (const s of all(P)) if (s.stands) { s.reach = s.stands.mid(this.when(s), s.mid); s.being.pivot.copy(s.mid); s.turned(s.being.way); }
     if (met) {
-      if (this.quick) { a.pos.set(-1, 0, 0); b.pos.set(1, 0, 0); this.soon = AHEAD.map(() => 0); this.shove = [0, 0, 0]; } const d = b.pos.clone().sub(a.pos); let far = d.length(); const u = d.clone().divideScalar(far || 1), near = this.near(a, b, u);
+      if (this.quick) { if (net) net.since = -99; a.pos.set(-1, 0, 0); b.pos.set(1, 0, 0); this.soon = AHEAD.map(() => 0); this.shove = [0, 0, 0]; } const d = b.pos.clone().sub(a.pos); let far = d.length(); const u = d.clone().divideScalar(far || 1), near = this.near(a, b, u);
       // (they come, and stop, and go back, and are never still for the same time twice)
       // (where something of the one is about to come in the way of the other, as they turn, they make room for it in time)
       if (step) this.soon[this.tick % AHEAD.length] = this.near(a, b, u, AHEAD[this.tick % AHEAD.length]); const room = Math.max(near, ...(step ? this.soon : []));
       const beat = 11 + 3 * a.odd(3), turn = ((since + 3) % beat) / beat, doubt = (this.doubt = smooth(0.30, 0.50, turn) * (1 - smooth(0.86, 1, turn)));
+      // (which way the line between them goes: on the first days the one is higher than the other, and further off)
+      const lone = 1 - smooth(0.8, 4.4, S.day), tilt = (1 - smooth(1, 7, S.day)) * ((a.id.length + b.id.length) % 2 ? 1 : -1), line = new THREE.Vector3(1, 0.10 * Math.sin(now * 0.05) + HIGHER * tilt, -0.10 * Math.cos(now * 0.037) - 0.6 * HIGHER * tilt).normalize();
       // (and by how large they are: a hand's breadth between two that are small would be a gulf)
-      const small = clamp((a.reach + b.reach) / 1.6, 0.25, 1), gap = be === 'attract' ? -0.004 - 0.008 * joined : small * (be === 'repel' ? 1.05 : 0.16 + 0.46 * doubt);
-      // (the new one lies on the line between them, and they make room for it as it grows: they hold it, where they are drawn together, and else each keeps its distance from it)
-      const toC = made ? [this.near(a, c!, u), this.near(c!, b, u)] : [0, 0], hold = small * (be === 'attract' ? 0.02 : be === 'repel' ? 0.50 : 0.10 + 0.20 * doubt), want = made ? mix(room + gap, Math.max(room + gap, toC[0] + toC[1] + 2 * hold), smooth(0, 1, c!.here)) : room + gap, part = made ? (toC[0] + hold) / (toC[0] + toC[1] + 2 * hold) : 0.5;
-      if (this.quick) { this.apart = Math.max(near + 0.02, want); a.pos.set(-this.apart / 2, 0, 0); b.pos.set(this.apart / 2, 0, 0); if (made) c!.pos.lerpVectors(a.pos, b.pos, part); for (const s of here) s.being.at.copy(s.pos); far = this.apart; this.quick = false; } this.apart += (want - this.apart) * (1 - Math.exp(-step / 1.1));
-      const line = new THREE.Vector3(1, 0.10 * Math.sin(now * 0.05), -0.10 * Math.cos(now * 0.037)).normalize(); a.goal.copy(line).multiplyScalar(-this.apart / 2); b.goal.copy(line).multiplyScalar(this.apart / 2); if (made) { if (c!.here < 0.02) c!.pos.lerpVectors(a.pos, b.pos, part); c!.goal.lerpVectors(a.goal, b.goal, part); c!.goal.z += 0.6 * c!.reach; }
+      const small = clamp((a.reach + b.reach) / 1.6, 0.25, 1), gap = be === 'attract' ? -0.004 - 0.008 * joined : small * (be === 'repel' ? 1.05 : 0.16 + 0.46 * doubt), apart0 = room + gap + LONE * lone;
+      // (A new one begins on the line between them, and they make room for it there as long as it is small. Then it goes up out of that, into water of its own: they are together again, and it stays near them, as far from each as they are from one another)
+      const age = made ? S.day - P.born : 0, leaves = made ? smooth(LEAVES[0], LEAVES[1], age) : 0, toC = made ? [this.near(a, c!, u), this.near(c!, b, u)] : [0, 0], hold = small * (be === 'attract' ? 0.02 : be === 'repel' ? 0.50 : 0.10 + 0.20 * doubt), want = made ? mix(Math.max(apart0, toC[0] + toC[1] + 2 * hold), apart0, leaves) : apart0, part = made ? (toC[0] + hold) / (toC[0] + toC[1] + 2 * hold) : 0.5;
+      /* (one that is ready only when it has left them long ago is put where it is by then: between them it would push them apart) */ const seated = () => { c!.pos.lerpVectors(a.pos, b.pos, part).addScaledVector(OUT, leaves * 0.6 * (a.reach + b.reach)); if (leaves) for (let k = 0; k < 6; k++) this.seat(c!, a.pos, b.pos, part, hold, leaves, c!.pos); };
+      if (this.quick) { this.apart = Math.max(near + 0.02, want); a.pos.copy(line).multiplyScalar(-this.apart / 2); b.pos.copy(line).multiplyScalar(this.apart / 2); if (made) seated(); for (const s of here) s.being.at.copy(s.pos); far = this.apart; this.quick = false; } this.apart += (want - this.apart) * (1 - Math.exp(-step / 1.1));
+      a.goal.copy(line).multiplyScalar(-this.apart / 2); b.goal.copy(line).multiplyScalar(this.apart / 2); if (made) { if (c!.here < 0.02) seated(); this.seat(c!, a.goal, b.goal, part, hold, leaves, c!.goal); }
       b.leanTo = leans(doubt); a.leanTo = -b.leanTo;
       // they touch, and are never inside one another
       const deep = near - far, between = made ? [[a, c!], [c!, b]].map(([p, q], i) => { const v = q.pos.clone().sub(p.pos), l = v.length() || 1; v.divideScalar(l); const in1 = this.near(p, q, v) - l; this.gives(i ? 2 : 1, p, q, v, -in1, -in1, small, step); return in1; }) : null; S.touching = between ? Math.min(...between) > -0.05 : deep > -0.03; if (this.recall) this.recalls();
       // (and when they have, they go back a little, as softly as they came)
       if (deep > -0.03 && step && now - this.touched > 1.5) { this.mark(); this.parted = this.touched = now; } if (S.touching && step) this.touched = Math.max(this.touched, now - 1.4);
-      this.gives(0, a, b, u, -deep, far - room, small, step); const parts = (now - this.parted) / PARTS; if (parts < 1 && !made) { const j = BACK[be === 'attract' ? 0 : 1] * small * 2 * Math.sin(Math.PI * parts) ** 2 * step / PARTS; a.vel.addScaledVector(u, -j); b.vel.addScaledVector(u, j); }
+      if (!net) this.gives(0, a, b, u, -deep, far - room, small, step); const parts = (now - this.parted) / PARTS; if (parts < 1 && !made && !net) { const j = BACK[be === 'attract' ? 0 : 1] * small * 2 * Math.sin(Math.PI * parts) ** 2 * step / PARTS; a.vel.addScaledVector(u, -j); b.vel.addScaledVector(u, j); }
       for (const s of [a, b]) { const o = s === a ? b : a; s.way.copy(o.pos).sub(s.pos).normalize(); s.being.u.uToward.value.copy(s.way).applyQuaternion(s.being.way.clone().invert()); }
     } else { S.touching = false; a.goal.set(0, 0, 0); a.leanTo = 0; }
-    if (step) { this.swim(a, step, now, !met || be !== 'repel'); if (met) this.swim(b, step, now, be !== 'repel'); if (made) this.swim(c!, step, now, true); if (joined > 0.4 && a.since === now) b.next = now; }
+    if (net) this.asOne(net, step, now); else if (step) { this.swim(a, step, now, !met || be !== 'repel'); if (met) this.swim(b, step, now, be !== 'repel'); if (made) this.swim(c!, step, now, true); if (joined > 0.4 && a.since === now) b.next = now; }
     this.closes(met, made, joined, step, now);
     this.runs(met, made, step, now);
 
     // --- what lives in them, and by what light it is seen ---
     const close = met ? 1 - smooth(0.05, 0.9, a.pos.distanceTo(b.pos) - this.lastNear) : 0, jolt = (this.jolt += (Math.exp(-(now - this.touched) / 1.6) * (now - this.touched < 9 ? 1 : 0) - this.jolt) * (1 - Math.exp(-step / 0.55))), pales = met ? paleAt(this.on.deeds, S.day) : 0, ease3 = 1 - Math.exp(-real / 0.45);
     this.black += ((this.light === 'black' ? 1 : 0) - this.black) * ease3; this.xray += ((this.light === 'xray' ? 1 : 0) - this.xray) * ease3; if (this.black < 1e-3) this.black = 0; if (this.xray < 1e-3) this.xray = 0; this.look.live.shine = 0.85 * this.black + 0.35 * this.xray;
-    for (const s of here) {
-      const e = now - s.since, k = 1 - Math.exp(-step / 1.5), to = !met ? [0.002, 0, 1, 0.0035] : be === 'attract' ? [0.006, 0.020 + 0.034 * close, 1.25 + 0.9 * close, 0.005] : be === 'repel' ? [-0.016, -0.004, 0.6, 0.002] : [-0.002, 0.026 * close * (1 - smooth(0.25, 0.45, ((since + 3) % 11) / 11)), 0.95, 0.004], t = s.tune;
+    for (const s of net ? [...here, net] : here) {
+      const e = now - s.since, k = 1 - Math.exp(-step / 1.5), to = !met ? [0.002, 0, 1, 0.0035] : be === 'attract' ? [0.006, 0.020 + 0.034 * close, 1.25 + 0.9 * close, 0.005] : be === 'repel' ? [-0.022, -0.004, 0.6, 0.002] : [-0.002, 0.026 * close * (1 - smooth(0.25, 0.45, ((since + 3) % 11) / 11)), 0.95, 0.004], t = s.tune;
       s.swell += (to[0] - s.swell) * k; s.toward += (to[1] - s.toward) * k; s.glow += (to[2] - s.glow) * k; s.heave += (to[3] - s.heave) * k; const small = clamp(s.reach / 0.6, 0.25, 1);
-      s.follows(this.when(s), step); if (s !== c) s.wears((s === a ? b : a).colours, 0.92 * joined, Math.max(PALES * Math.max(0, -s.fed), FADES * pales)); const high = 2 * s.level - 1, far = SPREADS * high; t.uGold.value.set(GOLDEN[0] - far, GOLDEN[1] - far);
-      s.being.u.uStir.value.set((s.swell + FILLS * high - 0.016 * drawn(e) * s.beat + s.fed * (s.fed > 0 ? SWELLS : DRAWS) + GULPS * s.gulp) * small, s.toward * small, (s.heave + 0.012 * jolt) * small, now * 0.55 + (s === b ? 2 : 0));
+      s.follows(this.when(s), step); if (s !== c && s !== net) s.wears((s === a ? b : a).colours, 0.92 * joined, Math.max(PALES * Math.max(0, -s.fed), FADES * pales)); const high = 2 * s.level - 1, far = SPREADS * high; t.uGold.value.set(GOLDEN[0] - far, GOLDEN[1] - far);
+      s.being.u.uStir.value.set((s.swell + BREATHES * (s.one.soft?.breath ?? 0) + FILLS * high - 0.016 * drawn(e) * s.beat + s.fed * (s.fed > 0 ? SWELLS : DRAWS) + GULPS * s.gulp) * small, s.toward * small, (s.heave + 0.012 * jolt) * small, now * 0.55 + (s === b ? 2 : 0)); if (s === net) s.being.u.uStir.value.set(0, 0, 0.0006, now * 0.55);
       t.uOwn.value = 0.022 * s.glow * (1 + 0.5 * drawn(e) * s.beat + 0.5 * jolt + 0.9 * Math.max(0, s.fed)); t.uGlow.value = 0.030 * s.glow * (1 + 0.8 * Math.max(0, s.fed));
+      if (s.shocks) t.uSkin.value.set(stirred(s.shocks, this.when(s), s.from.outs?.skin), now, 0, 0);
       t.uBlack.value = this.black; t.uXray.value = this.xray; t.uDay.value.set(1, 1, 1).lerp(new THREE.Vector3(0.10, 0.085, 0.26), this.black).lerp(new THREE.Vector3(0.03, 0.035, 0.05), this.xray);
       if (this.light === 'xray') s.one.layers(LAYERS); for (const l of s.being.layers) (l.mesh.material as THREE.RawShaderMaterial).uniforms.uThere.value = smooth(l.day, l.day + 1.4, s.one.at);
-      const o = s === a ? b : a; if (met && o.one.ready) { s.being.u.uGuestAt.value.copy(o.pos); s.being.at.copy(s.pos); s.being.within(s.being.u.uGuestAt.value); s.being.u.uGuest.value.set(...(o.colours.uFire as [number, number, number] ?? [1, 0.3, 0.05])).multiplyScalar(0.55 * o.glow * b.here * (1 - this.black) * (1 - this.xray)); } else s.being.u.uGuest.value.set(0, 0, 0);
+      const o = s === a ? b : a; if (met && o.one.ready && s !== net) { s.being.u.uGuestAt.value.copy(o.pos); s.being.at.copy(s.pos); s.being.within(s.being.u.uGuestAt.value); s.being.u.uGuest.value.set(...(o.colours.uFire as [number, number, number] ?? [1, 0.3, 0.05])).multiplyScalar(0.55 * o.glow * b.here * (1 - this.black) * (1 - this.xray)); } else s.being.u.uGuest.value.set(0, 0, 0);
       t.uGift.value.copy(o.gives); for (let i = 0; i < MARKS; i++) { const m = s.marks[i], on = m ? Math.max(0, this.when(s) - m.day) : 0; t.uGiftIs.value.setComponent(i, m ? m.much * smooth(0, 1.6, on) : 0); if (m) (t.uGiftAt.value[i] as THREE.Vector4).set(m.at.x, m.at.y, m.at.z, wideOf(m, on)); }
       s.being.at.copy(s.pos);
     }
@@ -290,13 +341,13 @@ export class Room {
     this.controls.update(); this.camera.updateMatrixWorld();
 
     // --- they are drawn ---
-    const took = real * Math.max(1, this.speed); a.one.to(S.day, took); b.one.to(S.day, took); if (c) c.one.to(this.when(c), took, made ? 1 : 0.4); if (this.waits) { this.waits.a.one.to(0.6, took, 0.3); this.waits.b.one.to(0.6, took, 0.3); } // (they are put on the card little by little: nobody waits for them)
+    const took = real * Math.max(1, this.speed); a.one.to(S.day, took); b.one.to(S.day, took); if (c) c.one.to(this.when(c), took, made ? 1 : 0.4); if (P.n) P.n.one.to(this.when(P.n), took, net ? 1 : 0.4); if (this.waits) { this.waits.a.one.to(0, took, 0.3); this.waits.b.one.to(0, took, 0.3); } // (they are put on the card little by little: nobody waits for them)
     const L = this.look.live;
     // (Light comes to them from many sides, and each has to be asked again as they grow. They grow slowly: so it goes round them a side at a time, now the one and now the other. Only one that has just come, or has gone to quite another day, is lit at once)
-    for (const s of here) { const i = s === b ? 1 : 0, now0 = s.lamps < 0; if (Math.abs(s.one.at - s.lamps) > 0.6) s.haste = 60; s.lamps = s.one.at; L.light(now0 ? 999 : s.haste > 0 ? 5 : !met || this.tick % 2 === i ? 1 : 0, s.being, now0 || this.tick % 8 === 4 * i); s.haste -= 5; }
+    for (const s of net ? [...here, net] : here) { const i = s === b ? 1 : 0, now0 = s.lamps < 0; if (Math.abs(s.one.at - s.lamps) > 0.6) s.haste = 60; s.lamps = s.one.at; L.light(now0 ? 999 : s.haste > 0 ? 5 : !met || this.tick % 2 === i ? 1 : 0, s.being, now0 || this.tick % 8 === 4 * i); s.haste -= 5; }
     const back = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 2), deep = (s: Swimmer) => this.camera.position.clone().sub(s.pos).dot(back) - s.reach * 0.30, plain = met ? Math.min(deep(a), deep(b)) * 0.6 + Math.max(deep(a), deep(b)) * 0.4 : deep(a);
     // (The lens sees all of them, as a rule. When they touch it goes to where that is, and opens; and where somebody clicked it does so there, for a while)
-    if (this.picked && (now0 - this.picked.since > 40000 || !this.picked.s.being.shown)) this.picked = null; const { picked } = this, news = made && S.day - P.born < 6, spot = picked ? picked.s.being.without(picked.at.clone()) : news ? c!.pos.clone() : met && be === 'attract' && this.spot ? a.being.without(this.spot.clone()) : null, much = picked ? 1 : news ? 0.75 * smooth(6, 4.4, S.day - P.born) : spot ? smooth(0.55, 0.97, close) : 0, ke = this.calm ? 1 : 1 - Math.exp(-real / (picked ? 0.24 : 0.9));
+    if (this.picked && (now0 - this.picked.since > 40000 || !this.picked.s.being.shown)) this.picked = null; const { picked } = this, news = made && S.day - P.born < 6, spot = picked ? picked.s.being.without(picked.at.clone()) : news ? c!.pos.clone() : net ? net.pos.clone() : met && be === 'attract' && this.spot ? a.being.without(this.spot.clone()) : null, much = picked ? 1 : news ? 0.75 * smooth(6, 4.4, S.day - P.born) : spot ? smooth(0.55, 0.97, close) : 0, ke = this.calm ? 1 : 1 - Math.exp(-real / (picked ? 0.24 : 0.9));
     if (spot) { const z = this.camera.position.clone().sub(spot).dot(back); this.sharp = this.tight < 0.02 ? z : this.sharp + (z - this.sharp) * ke; this.opens += ((picked ? PICKED : TOUCHES) - this.opens) * (this.tight < 0.02 ? 1 : ke); } this.tight += (much - this.tight) * ke; if (this.tight < 1e-3) this.tight = 0;
     const focus = mix(plain, this.sharp, this.tight), seen = { camera: this.camera, target: this.controls.target, focus: Math.max(0.3, focus), open: mix(0.030, this.opens, this.tight) * focus / 8 };
     this.breathes(step, met); this.look.draw(seen); this.look.show(0); this.look.renderer.info.reset();
@@ -350,7 +401,7 @@ export class Room {
     // (where they stand is known for every half day; and in between they grow on)
     const { at: was, where } = on(soon ? 0.2 : 0), at = soon ? was : mix(was, on(0.5).at, (this.when(b) * 2) % 1); if (soon || a !== this.a || b !== this.b) return Math.max(0.03, at); this.spot = where; return (this.lastNear = Math.max(0.1, at));
   }
-  private laidOut(s: Swimmer, fine = false): [Float32Array, number] { s.turned(s.being.way); const m = new THREE.Matrix4().makeRotationFromQuaternion(s.being.way).setPosition(s.pos).multiply(new THREE.Matrix4().makeTranslation(-s.mid.x, -s.mid.y, -s.mid.z)); return s.stands!.lay(Math.max(1.5, this.when(s)), m, fine); }
+  private laidOut(s: Swimmer, fine = false): [Float32Array, number] { /* (it is looked at as it will be drawn next. It must not be turned to that already: it would stand still for a picture after it, and go on by two steps in the one that follows) */ const m = new THREE.Matrix4().makeRotationFromQuaternion(s.turned(new THREE.Quaternion())).setPosition(s.pos).multiply(new THREE.Matrix4().makeTranslation(-s.mid.x, -s.mid.y, -s.mid.z)); return s.stands!.lay(this.when(s), m, fine); }
   /** how much room they take up, as they are looked at from in front */
   private extent(met: boolean) {
     let l = 9, r = -9, d = 9, u = -9; for (const s of this.state.born && met ? all(this.on) : met ? [this.a, this.b] : [this.a]) {
@@ -358,8 +409,9 @@ export class Room {
       // (the one that is still coming in counts for as much as it is there)
       if (s === this.b && this.b.here < 0.98) { const k = smooth(0, 1, this.b.here); sl = mix(r, sl, k); sr = mix(r, sr, k); sd = mix(d, sd, k); su = mix(u, su, k); } l = Math.min(l, sl); r = Math.max(r, sr); d = Math.min(d, sd); u = Math.max(u, su);
     }
-    // (one that is small is looked at from near, but not so near that it could not be seen to grow)
-    const w = (r - l) / 2, h = (u - d) / 2, ra = this.a.being.radius, rb = this.b.being.radius, k = 0.13 * (met ? 1 - smooth(0.35, 0.75, (this.a.reach + this.b.reach) / (ra + rb)) : 1); this.goalMid.set((l + r) / 2, (d + u) / 2, 0); this.wide = mix(w, met ? (ra + rb) * 0.8 : ra * 0.8, k); this.high = mix(h, met ? Math.max(ra, rb) : ra, k);
+    // (One that is small is looked at from near, but not so near that it could not be seen to grow: and on the first days the eye does not come any nearer)
+    const least = (v: number, f: number) => (v ** 4 + f ** 4) ** 0.25;
+    const w = (r - l) / 2, h = (u - d) / 2, ra = this.a.being.radius, rb = this.b.being.radius, k = 0.13 * (met ? 1 - smooth(0.35, 0.75, (this.a.reach + this.b.reach) / (ra + rb)) : 1); this.goalMid.set((l + r) / 2, (d + u) / 2, 0); this.wide = least(mix(w, met ? (ra + rb) * 0.8 : ra * 0.8, k), FIRST[0]); this.high = least(mix(h, met ? Math.max(ra, rb) : ra, k), FIRST[1]);
   }
   /** Where they are on the page, each in a rectangle that goes along softly. Asked for once, it is kept up from then on */
   boxes(): [Box | null, Box | null, Box | null] { if (!this.boxed) { this.boxed = true; this.frames(true); } return [this.a.box, this.state.both ? this.b.box : null, this.state.born ? this.on.c!.box : null]; }

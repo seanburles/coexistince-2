@@ -14,7 +14,7 @@
 // What the water is made of leans on that a little. Shells with rooms, ledges and closed walls are built of lime in nature, which sour water
 // takes away again, and limy water gives. None of it settles the kind. It gives each of them a weight. The first body of a month is of the
 // kind that weighs most (or, at the six places where somebody measures what the water does, of the kind that this makes), and every other one
-// is dealt its kind by those weights: so where two of the readings are alike, or for as long as a season brings one place the weather of
+// is dealt its kind by those weights (where the water is measured that weighs as much as all the readings together: deal.ts): so where two of the readings are alike, or for as long as a season brings one place the weather of
 // another, their kinds cross over.
 
 import { chance, clamp, mix, smooth, type Day, type Habit } from './sim.ts';
@@ -24,13 +24,13 @@ import type { By } from './plans.ts';
 
 /** What each is called, what the water does that it is made by, and how it is to be read: one plain sentence, for whoever sees it the first time. And what stands out of it: one of those, and what gives them */
 export const CALLED: Record<Laid, { name: string; water: string; looks: string; limb: [one: string, by: string] }> = {
-  rooms: { name: 'A row of rooms', water: 'The water rises and falls', looks: 'It buds: each time the water has risen it blows up one more round room, the larger the higher that rose.', limb: ['arm', 'how often the water rose'] },
-  mantle: { name: 'A folded mantle', water: 'The water is warmer than the air', looks: 'It spreads like a leaf: a slim body with a thin sheet in folds along both its sides. The warmer the water was than the air, the wider the sheet and the more folds there are in it.', limb: ['streamer', 'the warmth of its water'] },
-  waist: { name: 'A stem on long arms', water: 'The river stands high', looks: 'It reaches first and stands up after: a slim stem on long arms. Its waist is where the surface of the river was, and one pair of arms after another grows for as long as it is below that.', limb: ['arm', 'how long it was under water'] },
-  basket: { name: 'An open basket', water: 'The water falls as rain', looks: 'It stands open, as a basket of long pores: the more rain fell, the broader it is and the wider they stand. Every day of heavy rain put a spine in its crown, for as long as there was room.', limb: ['spine', 'its days of heavy rain'] },
-  shield: { name: 'A round shield', water: 'The water dries away', looks: 'It widens all round at once, in plates, as ground does that dries. Where pools were left it stands open in basins, and a spine stands up for them.', limb: ['spine', 'its pools, or the rain that dried again'] },
-  slit: { name: 'A closed pod', water: 'The water is frozen', looks: 'It is curled up: a pod of bands that lie over one another, and the colder it was the closer they follow. It is open along its back only as far as something could thaw.', limb: ['spine', 'its windiest days'] },
-  ledges: { name: 'A shell in a crust', water: 'The shore moves', looks: 'It winds up as a snail’s shell does, in a crust of flat plates that lie over one another. The further the shore moved on a day, the further the plates of that day stand off, as salt does that flakes.', limb: ['thorn', 'the days on which its shore moved far'] },
+  rooms: { name: 'An open spiral', water: 'The water rises and falls', looks: 'It winds outward in a spiral, one chamber after another. Where the water stood high there is a wide chamber with horns, and where it sank there is a neck. The further it moved, the wider the spiral opens there.', limb: ['horn', 'its chambers, and its windiest days'] },
+  mantle: { name: 'A folded mantle', water: 'The water is warmer than the air', looks: 'Thin sheets grow out of two bars of bone, row by row. The warmer the water was than the air, the longer each row is than the one before it, so the sheets have to fold.', limb: ['thorn', 'the turns of its water, and the wind'] },
+  waist: { name: 'A branching stem', water: 'The river stands high', looks: 'It is nothing but streams. They lie together in its middle, and at both ends they divide, and some meet again. The higher the river stood, the further they ran that day and the wider they opened.', limb: ['fork', 'the rain, and how high the river stood'] },
+  basket: { name: 'An open net', water: 'The water falls as rain', looks: 'It is a net, knotted one knot after another, each so far round from the last that its threads wind about it both ways. The more rain fell, the wider its meshes and the broader the body. Days of heavy rain drew thorns out of its crests.', limb: ['thorn', 'its days of heavy rain'] },
+  shield: { name: 'A shell of foam', water: 'The water dries away', looks: 'It is foam that has set hard. The more ground its pools covered, the longer the foam went on by its own law, by which large bubbles take the place of small ones. Where a large pool lay its bubbles have burst, and what lives in it swells out there.', limb: ['thorn', 'its pools, and its windiest days'] },
+  slit: { name: 'A cracked shell', water: 'The water is frozen', looks: 'It has cracked as ice does, and what lives in it runs through the cracks as lightning runs: from the middle to the edge, and it forks on its way. The further the frost let go, the more often it forks. Where a day was mild the crack stands open.', limb: ['thorn', 'how many of its cracks came to its edge'] },
+  ledges: { name: 'A twisted shell', water: 'The shore moves', looks: 'Broad ridges wind round it, with lace between them. The further the shore moved on a day, the further they turn there, and the larger the flakes of salt that stand on them, square within square.', limb: ['thorn', 'its windiest days'] },
 };
 
 /** What of some of them goes through the wall into the water, where all others have threads: brine from under the ice, cells, salt, or what an acid pool gives off (drift.ts) */
@@ -91,6 +91,6 @@ const APART = 0.75;
 export function habitLaid(kind: Laid, y: Year, seed: number, days: Day[], m: Month, other = 0, marks?: number[][]): Habit {
   const much = days.reduce((s, d) => s + (d.own ?? 0.5), 0) / Math.max(1, days.length), round = (v: number) => Math.round(v * 1000) / 1000, lots = chance(seed ^ 0x3c6ef372), off = () => round(APART * (2 * lots() - 1)), by: By | undefined = other ? { arms: off(), long: off(), curl: round(0.7 * off()), hang: round(0.5 * off()), full: round(0.8 * off()), tall: round(0.8 * off()) } : undefined, wind = other ? round(1.2 + 1.1 * off()) : 1, arch = other ? round(1 + 1.5 * off()) : 1;
   // (what lives in the sea is always wet)
-  const wet = mix(clamp(0.30 + 0.24 * Math.log((m.fell + 4) / (m.took + 4))), 0.66, smooth(0.5, 0.95, m.sea)), pore = mix(0.046, 0.060, wet) * (other ? 2 ** (0.42 * off()) : 1);
+  const wet = mix(clamp(0.30 + 0.24 * Math.log((m.fell + 4) / (m.took + 4))), 0.66, smooth(0.5, 0.95, m.sea)), pore = mix(0.042, 0.064, wet) * (other ? 2 ** (0.42 * off()) : 1);
   return { ...habitOf(y, seed), pore: round(kind === 'basket' ? 1.10 * pore : pore), unlike: 0.8, tight: 0.10, full: 0.12, build: { kind, size: round(clamp(much)), slender: round(clamp((m.air + 12) / 40)), rows: 0.5, lot: 1 + (seed % 997), ...(other ? { wind, arch } : {}), ...(marks ? { marks } : {}), ...(by ? { by } : {}) } };
 }

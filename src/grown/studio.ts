@@ -11,7 +11,7 @@ import type { Layers, Moment } from './body';
 import { Bones } from './bones';
 import { onClick } from './click';
 import { stamp } from './keep';
-import { axisOf, FIRST, framed, lying, sideOf, type Stance } from './frame';
+import { axisOf, FIRST, framed, lying, seenAs, type Stance } from './frame';
 import { LookAt } from './look';
 import type { From } from './one';
 import { Pace } from './pace';
@@ -22,15 +22,17 @@ import { asked, ownColour, type Drift } from './drift';
 import type { Outs } from './hands';
 import { sendsOf } from './kinds';
 import type { Out } from './out';
-import { clamp, smooth } from './sim';
-import { Soft, type Mood } from './soft';
+import type { Print } from './print';
+import { clamp, mix, smooth } from './sim';
+import { hasSkin, shocksOf, stirred } from './skin';
+import { BREATHES, HEAVES, Soft, type Mood } from './soft';
 import { Spread } from './tags';
 import { about, midAt, midsOf } from './touch';
 import type { Ask, Told } from './worker';
 import type { Report } from '../export/stl';
 
 /** a file for a printer, and what is known of it */
-export interface Printed { file: ArrayBuffer; report: Report; pores: { open: number; were: number } }
+export interface Printed { file: ArrayBuffer; report: Report; pores: { open: number; were: number }; set?: Print['set'] }
 /** what is told of it while it goes on */
 export interface Hears {
   /** it stands at another day, or on the way there */ day?(t: number): void;
@@ -49,6 +51,8 @@ const buffers = (m: Moment) => [m.bone.pos, m.bone.nor, m.bone.kind, m.bone.raw,
 const OPENS = 0.17;
 /** and by how much of that on the end that grows, while its days go by */
 const FOLLOWS = 0.6;
+/** and on the first of its days time goes more slowly, by so much: that is when it begins */
+const SLOWER = 0.5;
 /** the days whose layers the X-ray shows: they come further and further apart, as what grows does (see room.ts) */
 const LAYERS = [3, 5, 8, 13, 21];
 
@@ -57,8 +61,8 @@ interface Answer<T> { done(t: T): void; bad(e: Error): void }
 class Held {
   readonly worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   /** what came first: it as it stood on the day that was asked for */ first: Extract<Told, { body: unknown }> | null = null; grows: Extract<Told, { grows: unknown }> | null = null; layers: Layers | null = null; layered = false;
-  parts: Partial<Record<'bone' | 'mass' | 'film' | 'sac' | 'thread', THREE.Mesh>> = {}; /** what comes out of it, and how open its days make it for that */ out: Out | null = null; soft: Soft | null = null; /** and what it sends out into the water, if it is one that does (drift.ts) */ drift: Drift | null = null; /** how large it was, day by day (touch.ts) */ mids: number[][] | null = null; opens: number[]; still: THREE.Mesh | null = null; stillFor = -1; room: Moment[] = []; shown: Moment | null = null; waiting = false; asked = -1; at = -1; gone = false; /** whether it came to be seen is told to whoever asked for it */ given: (there: boolean) => void = () => {};
-  constructor(public from: From, public colours: Colours, /** it is another body, and not the same one changed */ readonly fresh: boolean) { this.opens = openness(from.grow.days).map((o) => o.open); }
+  parts: Partial<Record<'bone' | 'mass' | 'film' | 'sac' | 'thread' | 'web', THREE.Mesh>> = {}; /** what comes out of it, and how open its days make it for that */ out: Out | null = null; soft: Soft | null = null; /** and what it sends out into the water, if it is one that does (drift.ts) */ drift: Drift | null = null; /** how large it was, day by day (touch.ts) */ mids: number[][] | null = null; opens: number[]; /** the earthquakes of its days, if its skin answers to them (skin.ts) */ shocks: [number, number][] | null; still: THREE.Mesh | null = null; stillFor = -1; room: Moment[] = []; shown: Moment | null = null; waiting = false; asked = -1; at = -1; gone = false; /** whether it came to be seen is told to whoever asked for it */ given: (there: boolean) => void = () => {};
+  constructor(public from: From, public colours: Colours, /** it is another body, and not the same one changed */ readonly fresh: boolean) { this.opens = openness(from.grow.days).map((o) => o.open); this.shocks = hasSkin(from.grow.habit.build?.kind) ? shocksOf(from.grow.days) : null; }
   ask(a: Ask, over: Transferable[] = []) { this.worker.postMessage(a, over); }
   /** what was asked of it that takes a while, and is not answered yet: the body written down, and a file for a printer. It is answered in the order in which it was asked */ keeps: Answer<Uint8Array>[] = []; files: Answer<Printed>[] = [];
   leave(look: LookAt) { for (const a of [...this.keeps, ...this.files]) a.bad(new Error('Another body took its place meanwhile. Try again.')); this.keeps = []; this.files = []; this.gone = true; this.worker.terminate(); for (const m of [this.still, ...Object.values(this.parts)]) if (m) look.drop(m); this.still = null; this.parts = {}; this.soft?.leave(); this.soft = null; this.drift?.leave(); this.drift = null; }
@@ -102,7 +106,7 @@ export class Studio {
   colour(colours: Colours) { if (this.on) this.on.colours = colours; if (this.next) this.next.colours = colours; this.wear(colours); this.on?.drift?.colour(colours); this.moved = true; }
 
   /** and with more of what comes out of it, or less: at once too. It moves for a while then, so that one sees what that has done */
-  outs(o: Outs) { for (const h of [this.on, this.next]) if (h) { const was = h.from.outs ?? {}; if ((was.sacs ?? 0) === (o.sacs ?? 0) && (was.threads ?? 0) === (o.threads ?? 0) && (was.sends ?? 0) === (o.sends ?? 0)) continue; h.from = { ...h.from, outs: { ...o } }; h.soft?.wants(o); if (h === this.on) { this.stirs = true; this.rate = 1; this.since = 0; this.until = 6; this.stood = -1; } } }
+  outs(o: Outs) { for (const h of [this.on, this.next]) if (h) { const was = h.from.outs ?? {}; if ((was.sacs ?? 0) === (o.sacs ?? 0) && (was.threads ?? 0) === (o.threads ?? 0) && (was.sends ?? 0) === (o.sends ?? 0) && (was.skin ?? 0) === (o.skin ?? 0)) continue; h.from = { ...h.from, outs: { ...o } }; h.soft?.wants(o); if (h === this.on) { this.stirs = true; this.rate = 1; this.since = 0; this.until = 6; this.stood = -1; } } }
 
   /** the body that stood there is gone, and nothing is there but what grows */
   private clear() { const { look } = this; this.on?.leave(look); look.live.leaveLayers(look.live.first); this.on = null; this.ready = false; this.controls.enabled = false; this.own = false; this.goal = null; this.picked = null; this.tight = 0; this.play(false); }
@@ -111,7 +115,7 @@ export class Studio {
     if (h !== this.next) return; this.dark = () => {
       const look = this.look, { body: b, still, soft } = h.first!, first = !this.on, born = first && this.budded; if (h.fresh) this.own = false; if (this.on) { this.on.leave(look); look.live.leaveLayers(look.live.first); } this.on = h; this.next = null; if (born) this.rise = 0; else this.shed(); this.wear(h.colours);
       this.last = b.last; this.radius = b.ball.r; this.outline = b.outline; look.centre.set(b.ball.x, b.ball.y, b.ball.z); look.radius = b.ball.r * 0.98; h.at = h.first!.day; h.stillFor = h.at; if (first || h.fresh) this.want = Math.min(day, b.last); this.want = Math.min(this.want, b.last);
-      h.still = look.add(still, 'bone'); h.parts.mass = look.add({ ...soft.mass, index: b.mass.index }, 'flesh'); h.parts.film = look.add(soft.film, 'film'); h.parts.film.geometry.setDrawRange(0, soft.film.many); h.first = { ...h.first!, still: null as never, soft: null as never }; if (h.grows) this.lay(h); if (h.out) this.comes(h); this.by(this.light);
+      h.still = look.add(still, 'bone'); h.parts.mass = look.add({ ...soft.mass, index: b.mass.index }, 'flesh'); h.parts.mass.geometry.setDrawRange(0, soft.mass.many ?? Infinity); h.parts.film = look.add(soft.film, 'film'); h.parts.film.geometry.setDrawRange(0, soft.film.many); h.first = { ...h.first!, still: null as never, soft: null as never }; if (h.grows) this.lay(h); if (h.out) this.comes(h); this.by(this.light);
       this.controls.enabled = true; if (born) this.goal = this.first(b.outline, this.o.fill ?? FIRST.fill); else if (this.own && this.stance.lean === this.about) this.reach(); else this.start(); this.moved = true; if (!this.ready) { this.ready = true; look.live.settle(); } this.count(h.at, still.index.length); this.hears.there?.(); this.hears.day?.(h.at); h.given(true);
     };
   }
@@ -119,7 +123,7 @@ export class Studio {
   private lay(h: Held) { const { grows, room } = h.grows!; h.grows = null; h.room = room; const c = room[0].bone.pos.length / 3; h.parts.bone = this.look.add({ ...grows, pos: new Float32Array(c * 3), nor: new Float32Array(c * 3), kind: new Float32Array(c * 4), raw: new Float32Array(c * 3) }, 'bone'); h.parts.bone.visible = false; }
 
   /** what comes out of it is there: it swells out of its bone little by little */
-  private comes(h: Held) { const { hull, tracks } = h.first!.body; h.soft = new Soft(h.out!, new Bones(hull, tracks, h.out!.path), this.calm).wants(h.from.outs); [h.parts.sac, h.parts.thread] = this.look.comes(h.out!, h.soft); this.rate = 1; this.until = 9; this.stirs = true; this.since = 0; this.stood = -1; this.moved = true; const b = h.from.grow.habit.build, sort = this.calm ? null : sendsOf(b?.kind, b?.wall); if (sort) h.drift = this.look.drifts.make(sort, h.colours); }
+  private comes(h: Held) { const { hull, tracks } = h.first!.body; h.soft = new Soft(h.out!, new Bones(hull, tracks, h.out!.path), this.calm).wants(h.from.outs); [h.parts.sac, h.parts.thread, h.parts.web] = this.look.comes(h.out!, h.soft); this.rate = 1; this.until = 9; this.stirs = true; this.since = 0; this.stood = -1; this.moved = true; const b = h.from.grow.habit.build, sort = this.calm ? null : sendsOf(b?.kind, b?.wall); if (sort) h.drift = this.look.drifts.make(sort, h.colours); }
   /** It moves for a while, and then it is still for a while, and never as long as the last time. While it is still the photograph is taken */
   private stir(h: Held, dt: number) {
     const { soft } = h; if (!soft) return;
@@ -127,8 +131,12 @@ export class Studio {
     if (this.calm) { this.stirs = false; this.rate = 0; const t = Math.max(0, h.at); if (this.stood === h.at) return; this.stood = h.at; soft.settle(); soft.step(t, 0, this.mood(openAt(h.opens, t))); this.look.live.stirred(); this.moved = true; return; }
     this.since += dt; if (this.since > this.until) { this.stirs = !this.stirs; this.since = 0; this.turns++; const by = (this.turns * 0.618034) % 1; this.until = this.stirs ? 8 + 6 * by : 13 + 7 * by; }
     this.rate += ((this.stirs ? 1 : 0) - this.rate) * (1 - Math.exp(-dt / 0.9)); if (!this.stirs && this.rate < 0.02) this.rate = 0; const t = Math.max(0, h.at), open = openAt(h.opens, t);
+    // (and what lives in the shell breathes: as long as it moves at all, and it comes to rest as it is in the photograph)
+    const goes = smooth(0, 1, this.rate); this.look.live.first.u.uStir.value.set(BREATHES * soft.breath * goes, 0, HEAVES * goes, soft.time * 0.55);
     if (this.rate <= 0 && this.stood === h.at) return; this.stood = h.at; soft.step(t, dt * this.rate, this.mood(open)); this.look.live.stirred(); this.moved = true;
   }
+  /** Its skin, if it has one that answers to a shock: how far it is stirred goes by its day, and the shapes on it run for as long as anything else of it moves */
+  private skins(h: Held, dt: number) { const v = this.look.tune.uSkin.value, s = h.shocks ? stirred(h.shocks, Math.max(0, h.at), h.from.outs?.skin) : 0, on = s && !this.calm ? dt * Math.max(this.rate, this.playing ? 1 : 0) : 0; if (s === v.x && !on) return; v.x = s; v.y += on; this.moved = true; }
   /** a body by itself: nothing is near that it could feel for */ private mood(open: number): Mood { return { open: clamp(0.70 + 0.35 * open, 0.35, 1), way: this.none, toward: 0, stream: this.stream }; }
   /** nothing is to move by itself */ calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private rate = 0; private until = 9; private stirs = false; private since = 0; private turns = 0; private stood = -1; private none = new THREE.Vector3(); /** the water goes by it slowly, and a little downward */ private stream = new THREE.Vector3(0.25, -0.85, 0.15);
   private heard(h: Held, data: Told, make: () => void) {
@@ -164,7 +172,7 @@ export class Studio {
   /** and how it lies in its picture, if it lies on its side (frame.ts) */ get lies() { const b = this.on?.first?.body; return b?.trunk ? lying(b.outline, [b.ball.x, b.ball.y, b.ball.z], b.trunk, this.on!.from.grow.habit.build?.kind) : null; }
   /** where a place of it is on the page, in points from the corner of the canvas */
   onPage(x: number, y: number, z: number): [number, number] { const v = this.spot.set(x, y, z).project(this.camera); return [(v.x + 1) / 2 * this.canvas.clientWidth, (1 - v.y) / 2 * this.canvas.clientHeight]; } private spot = new THREE.Vector3();
-  /** and which small squares of a page it takes up as it stands now, arms and all (tags.ts): `w` and `h` are how large that is, and `x` and `y` where its picture is on it. Some of its pores are enough to know that */
+  /** and which small squares of a page it takes up as it stands now, thorns and all (tags.ts): `w` and `h` are how large that is, and `x` and `y` where its picture is on it. Some of its pores are enough to know that */
   cover(w: number, h: number, x: number, y: number): Spread | null {
     const b = this.on?.first?.body; if (!b) return null; const { hull: H, tracks: T } = b, t = this.at, to = new Spread(w, h), W = this.canvas.clientWidth, L = this.canvas.clientHeight, v = this.spot;
     const each = Math.max(1, Math.floor(T.length / 1500)), more = about(H, T, each) * L / 2 / (Math.tan(this.camera.fov * Math.PI / 360) * this.camera.position.distanceTo(this.controls.target)); for (let i = 0; i < T.length; i += each) { let o = T[i] * 5; const end = i + 1 < T.length ? T[i + 1] * 5 : H.length; if (H[o + 4] > t) continue; while (o + 5 < end && H[o + 9] <= t) o += 5; v.set(H[o], H[o + 1], H[o + 2]).project(this.camera); to.add((v.x + 1) / 2 * W + x, (1 - v.y) / 2 * L + y, more); }
@@ -172,9 +180,10 @@ export class Studio {
   }
   /** the day it stands at */ get at() { return this.on?.at ?? -1; }
   /** on which day each of its points came, and each of its pores */ get came() { return this.on?.first?.body.came ?? null; }
-  /** to another day */ seek(t: number) { this.play(false); this.want = clamp(t, 0.6, this.last); }
+  /** the first of its days on which there is anything of it: one that has a kind begins as a small ball (germ.ts) */ private get least() { return this.on?.from.grow.habit.build ? 0 : 0.6; }
+  /** to another day */ seek(t: number) { this.play(false); this.want = clamp(t, this.least, this.last); }
   /** it goes on by itself, from its first day if it stands at its last */
-  play(on: boolean) { if (on && !this.on) return; if (on && this.want >= this.last - 0.01) this.want = 0.6; if (on !== this.playing) { this.playing = on; this.hears.playing?.(on); } }
+  play(on: boolean) { if (on && !this.on) return; if (on && this.want >= this.last - 0.01) this.want = this.least; if (on !== this.playing) { this.playing = on; this.hears.playing?.(on); } }
   /** by what light it is seen */ by(light: Light) { this.light = light; if (light === 'xray' && this.on && !this.on.layered) { this.on.layered = true; this.on.ask({ layers: LAYERS }); } this.moved = true; }
   /** its skeleton as it stands on the day that is shown, as a file for a printer */
   print(mm: number, least: number, name: string): Promise<Printed> { if (!this.on) return Promise.reject(new Error('There is no body yet')); this.play(false); const h = this.on; return new Promise((done, bad) => { h.files.push({ done, bad }); h.ask({ print: this.want, mm, least, name }); }); }
@@ -210,7 +219,7 @@ export class Studio {
   private zoom() { const { camera, wide, canvas } = this, [w, h] = this.frozen || !this.o.within ? [camera.aspect, 1] : this.o.within().map((v) => Math.max(40, v) / canvas.clientHeight); camera.zoom = Math.min(h * Math.max(1, wide), w * Math.max(1, 1 / wide)); this.controls.panSpeed = 1 / camera.zoom; camera.updateProjectionMatrix(); }
   /** look at it from a side, near enough for it to fill its share of the picture. It hangs there leaning, as a thing does that nobody has stood up */
   from(turn: number, rise: number, lean: number, near = 1) {
-    const { camera, controls } = this, { side, up } = sideOf(turn, rise, lean), s = new THREE.Vector3(...side); this.leans(lean); camera.up.set(...(lean === 90 ? axisOf(lean) : up)); const { at, far } = this.set(this.outline, s, this.o.fill ?? FIRST.fill); if (this.o.off) at.add(new THREE.Vector3(...this.o.off));
+    const { camera, controls } = this, { side, up } = seenAs({ turn, rise, lean }), s = new THREE.Vector3(...side); this.leans(lean); camera.up.set(...up); const { at, far } = this.set(this.outline, s, this.o.fill ?? FIRST.fill); if (this.o.off) at.add(new THREE.Vector3(...this.o.off));
     this.whole = far; camera.position.copy(at).addScaledVector(s, far * near); controls.target.copy(at); controls.update(); this.moved = true;
   }
   /** where to look, and from how far, for all of it to be in the picture from a side: `fill` is how much of the picture it takes up */
@@ -220,7 +229,7 @@ export class Studio {
   /** another body stands there now, and is looked at from the same side, and from as near for its size */
   private reach() { const { camera, controls } = this, near = camera.position.distanceTo(controls.target) / this.whole, side = camera.position.clone().sub(controls.target).normalize(), { at, far } = this.set(this.outline, side, this.o.fill ?? FIRST.fill); this.whole = far; controls.target.copy(at); camera.position.copy(at).addScaledVector(side, far * near); controls.update(); }
   /** where the lens has to be for all of it to be seen from the side that a body is first seen from */
-  private first(all: Float32Array, fill: number) { const { o, look, camera } = this, { turn, rise, lean } = this.stance, { side, up } = sideOf(turn, rise, lean), f = framed(all, look.centre.toArray(), side, up, camera.fov, fill), at = new THREE.Vector3(...f.at); if (o.off) at.add(new THREE.Vector3(...o.off)); return { at, far: f.far * (o.far ?? 1), wide: f.wide }; }
+  private first(all: Float32Array, fill: number) { const { o, look, camera } = this, { side, up } = seenAs(this.stance), f = framed(all, look.centre.toArray(), side, up, camera.fov, fill), at = new THREE.Vector3(...f.at); if (o.off) at.add(new THREE.Vector3(...o.off)); return { at, far: f.far * (o.far ?? 1), wide: f.wide }; }
   /** The skin of one that grows by itself. It is kept in the middle, and looked at from further off than it needs, so that one sees how it grows; and toward its last day from as near as the body that will come of it */
   private round() {
     const { look } = this, [pos, part] = this.skin!, n = pos.length / 3, step = Math.max(1, Math.floor(n / 1000)), some = new Float32Array(Math.floor(n / step) * 3); for (let i = 0; i < some.length / 3; i++) for (let c = 0; c < 3; c++) some[i * 3 + c] = pos[i * step * 3 + c];
@@ -229,7 +238,7 @@ export class Studio {
   }
   /** and it goes there, softly */
   private approach(dt: number) {
-    const goal = this.goal!, k = 1 - Math.exp(-dt / 0.42), { camera, controls } = this, { turn, rise, lean } = this.stance, { side, up } = sideOf(turn, rise, lean); this.leans(lean); this.wide += (goal.wide - this.wide) * k; this.whole += (goal.far - this.whole) * k; controls.target.lerp(goal.at, k); if (dt > 9) { this.wide = goal.wide; this.whole = goal.far; controls.target.copy(goal.at); }
+    const goal = this.goal!, k = 1 - Math.exp(-dt / 0.42), { camera, controls } = this, { side, up } = seenAs(this.stance); this.leans(this.stance.lean); this.wide += (goal.wide - this.wide) * k; this.whole += (goal.far - this.whole) * k; controls.target.lerp(goal.at, k); if (dt > 9) { this.wide = goal.wide; this.whole = goal.far; controls.target.copy(goal.at); }
     this.zoom(); camera.up.set(...up); camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(...side), this.whole); camera.lookAt(controls.target); camera.updateMatrixWorld(); this.moved = true;
     if (this.on && Math.abs(goal.far - this.whole) < 4e-4 * goal.far && Math.abs(goal.wide - this.wide) < 1e-3 && goal.at.distanceTo(controls.target) < 4e-4 * goal.far) { this.goal = null; this.start(); }
   }
@@ -283,7 +292,7 @@ export class Studio {
     if (h) for (const l of look.live.first.layers) (l.mesh.material as THREE.RawShaderMaterial).uniforms.uThere.value = smooth(l.day, l.day + 1.4, h.at);
     if (h) {
       const before = camera.position.clone(); controls.update(); { const step = before.distanceTo(camera.position) / before.distanceTo(controls.target); if (this.moved && !this.held && step > 0 && step < 1.5e-4) { controls.enableDamping = false; controls.update(); controls.enableDamping = true; } } // (what is left of a turn once it can hardly be seen is let go, so that it comes to rest)
-      if (this.playing) { this.want = Math.min(this.last, this.want + dt / (this.o.second ?? 1.1)); if (this.want >= this.last) this.play(false); }
+      if (this.playing) { this.want = Math.min(this.last, this.want + dt / (this.o.second ?? 1.1) * mix(SLOWER, 1, smooth(0.4, 2.4, this.want))); if (this.want >= this.last) this.play(false); }
       if (h.parts.bone) {
         if (!h.waiting && this.want !== h.at && h.room.length) { const to = h.room.pop()!; h.asked = this.want; h.waiting = true; h.ask({ at: this.want, to }, buffers(to)); }
         else if (!this.o.plain && !h.waiting && this.want === h.at && !h.still && h.stillFor !== h.at && (this.quiet += dt) > 0.12) { h.waiting = true; h.stillFor = h.at; h.ask({ still: h.at }); }
@@ -291,7 +300,7 @@ export class Studio {
       }
       this.hears.day?.(this.playing ? this.want : h.at < 0 ? this.want : h.at);
     }
-    if (h) this.stir(h, dt);
+    if (h) { this.stir(h, dt); this.skins(h, dt); }
     let shown = false; if (!this.calm) this.breathes(dt);
     if (this.moved || look.live.dark) {
       if (this.calm) this.breathes(0); shown = true; const seen = { camera, target: controls.target, ...this.lens() }; look.live.light(h?.still ? 999 : 26, undefined, true, this.rate > 0 ? 3 : 12); look.draw(seen); look.begin(); look.show(0); this.moved = false; this.done = this.near = this.rest = 0; if (this.isStill) { this.isStill = false; this.hears.still?.(false); }

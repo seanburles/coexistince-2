@@ -5,13 +5,13 @@
 import { getEntry, render } from 'astro:content';
 import Site from '../layouts/Site.astro';
 import world from '../data/places.json';
-import { ALIKE, meetingOf, UNLIKE, type Does } from '../grown/course';
+import { ALIKE, EVEN, meetingOf, UNLIKE, type Does } from '../grown/course';
 import { CALLED } from '../grown/kinds';
-import { daysMade } from '../grown/made';
+import { daysMade, threaded } from '../grown/made';
 import { besideSix, PAIRS } from '../grown/pairs';
 import { nameOf, PLACES, SIX } from '../grown/places';
 import { MEASURED } from '../grown/water';
-import { dated } from '../grown/words';
+import { dated, looksOf } from '../grown/words';
 import meets from '../data/meets.json';
 import water from '../data/water.json';
 import { grownListed, listed } from '../model/listed';
@@ -19,28 +19,33 @@ import { grownListed, listed } from '../model/listed';
 const page = (await getEntry('pages', 'about'))!, before = (await getEntry('pages', 'before'))!;
 const { Content } = await render(page), { Content: Before } = await render(before);
 /** what the water does at the six places where that is measured, and what it does as rain, which falls nearly everywhere; and the kind of body that each makes (src/grown/kinds.ts), with the specimen that shows it, if it is on the site */
-const all = await grownListed(), born = new Set(all.map((e) => e.id)), wet = all.find((e) => e.data.kind === 'basket'), seven = [...SIX.map((id) => ({ ...CALLED[MEASURED[id].kind], of: born.has(id) ? id : null })), { ...CALLED.basket, of: wet?.id ?? null }];
+const all = await grownListed(), born = new Set(all.map((e) => e.id)), wet = all.find((e) => e.data.kind === 'basket');
+// (what is said of each is said of the one that stands there: so it speaks of what was measured at its place)
+const says = (id: string | undefined, looks: string) => { const e = all.find((o) => o.id === id); return e ? looksOf(e.data) : looks; }, seven = [...SIX.map((id) => { const kind = CALLED[MEASURED[id].kind]; return { ...kind, looks: says(id, kind.looks), of: born.has(id) ? id : null }; }), { ...CALLED.basket, looks: says(wet?.id, CALLED.basket.looks), of: wet?.id ?? null }];
 /** what each reading of a day changes, in any body that is grown (src/grown/words.ts says the same of each of them, with its own days) */
 const does = [
   ['Water', 'Its growth', 'What the water does decides how the body grows. How far it rose, dried, froze or warmed on a day is how much that day adds to it.'],
-  ['Wind', 'Its curve', 'The body bends the way the wind blows.'],
-  ['Rain and snow', 'Its pores', 'The wetter the month, the wider its pores, and a hard rain opens windows in its sides. Where nothing falls for long the wall closes to a shell.'],
-  ['Cold and warmth', 'Its wall and its arms', 'The colder a day is for its month, the thicker the wall that is laid on it. Where it is cold its arms are short and stout, and where it is warm long and thin.'],
-  ['Sour water, or limy', 'Its ribs', 'Sour water thins its ribs and lets more pores run together. Water full of lime makes its ribs stouter.'],
+  ['Warmth', 'Its pace', 'On warm days a body grows faster, and on cold ones slower. Damp air and high water help it on, and sour water holds it back.'],
+  ['Wind', 'Its lean', 'The body leans the way the wind blows, and a day of hard wind can draw a thorn out of it.'],
+  ['Rain and snow', 'Its pores', 'The wetter the month, the wider its pores. Where nothing falls for long the wall closes to a shell.'],
+  ['Cold', 'Its bone', 'The colder a day is for its month, the thicker the bone that is laid on it.'],
+  ['Humidity', 'What lives in it', 'The damper the air, the fuller the soft body, and the more of it comes out through the pores.'],
+  ['Sour water, or limy', 'Its bone, as a whole', 'Sour water thins its bone. Water full of lime makes it stouter.'],
   ['The place and its light', 'Its colour', 'The one colour inside is that of the water there: of what grows in it, of what it is frozen to, or of what it leaves behind when it dries. So it can change with the season: a cold sea is dark blue in winter, and greener once there is light for plankton to grow.'],
-  ['An earthquake', 'A seam', 'Whatever sets on that day comes out thicker: a seam that stays.'],
+  ['An earthquake', 'A seam', 'Whatever sets on that day comes out thicker: a seam that stays. On the spiral, dark shapes run over the skin as well, for some days.'],
 ];
 /** What comes of two that meet, and by what (src/grown/course.ts): where in the Exhibition it can be seen, from the day on which it begins; and three moments of it as pictures, before, while and after (src/data/meets.json) */
-const met = [...PAIRS.map((p) => ({ p, at: `pair=${p.key}` })), ...all.filter((e) => e.data.beside && !e.data.maker).map((e) => ({ p: besideSix({ slug: e.id, ...e.data, beside: e.data.beside! }), at: `with=${e.id}` }))];
+/** (one that is hidden meets nobody, and nothing is said of its water: `seven` only says what water like that does) */
+const ring = PAIRS.filter((p) => p.places.every((o) => born.has(o.id))), met = [...ring.map((p) => ({ p, at: `pair=${p.key}` })), ...all.filter((e) => e.data.beside && !e.data.maker).map((e) => ({ p: besideSix({ slug: e.id, ...e.data, beside: e.data.beside! }), at: `with=${e.id}` }))];
 const seen = met.flatMap(({ p, at }) => meetingOf(daysMade(p.made[0]), daysMade(p.made[1]), [p.made[0].ph, p.made[1].ph]).deeds.map((d) => ({ does: d.does, long: d.to - d.from, names: p.names.join(' and '), href: `/exhibition?${at}&day=${Math.max(1, d.from * p.each)}` })));
 const comes = ([
-  ['joins', 'Their waters are alike, and they stay together', 'The two become one', 'One skin closes round both. From then on they have one colour and one beat, and they do not part again.'],
-  ['makes', 'Their waters are far apart, and they stay together', 'A new body begins', 'It grows between them in a clear skin, in the way of the one and with the wall of the other. Both of them feed it.'],
+  ['joins', 'Their waters are alike, and they stay together', 'The two become one', 'One skin closes round both. From then on they have one colour and one beat, and they do not part again. Where the two waters are nearly the same, and one of the bodies has tendrils, these take hold of the other and turn to bone: a net grows between them, and joins both skeletons.'],
+  ['makes', 'Their waters are far apart, and they stay together', 'A new body begins', 'It begins between them as a small ball in a clear skin. Then it grows in the way of the one, with something of the other in its bone, and both of them feed it.'],
   ['pales', 'Their waters are far apart', 'Both lose their colour', 'While they touch the colour goes out of both. Most of it comes back once they part, and a dark stain stays on the bone where they touched.'],
   ['gives', 'Their waters are in between, or alike but not yet for long', 'One gives, and the other grows', 'The one whose water stands the higher gives, and shrinks. The other swells, and takes on some of its colour.'],
-] as [Does, string, string, string][]).map(([what, when, name, says]) => { const of = meets.meets[what] as { pair?: string; with?: string; days: number[] }, { p, at } = met.find((m) => m.at === (of.pair ? `pair=${of.pair}` : `with=${of.with}`))!; return { what, when, name, says, of: p.names.join(' and '), first: `/exhibition?${at}&day=${of.days[1]}`, frames: of.days.map((d) => dated(p.rows[0][d - 1].date)), at: what === 'joins' || what === 'makes' ? seen.filter((s) => s.does === what) : seen.filter((s) => s.does === what && s.names === p.names.join(' and ')).sort((a, b) => b.long - a.long).slice(0, 1) }; });
+] as [Does, string, string, string][]).flatMap(([what, when, name, says]) => { const of = meets.meets[what] as { pair?: string; with?: string; days: number[] }, one = met.find((m) => m.at === (of.pair ? `pair=${of.pair}` : `with=${of.with}`)); if (!one) return []; const { p, at } = one; return { what, when, name, says, of: p.names.join(' and '), first: `/exhibition?${at}&day=${of.days[1]}`, frames: of.days.map((d) => dated(p.rows[0][d - 1].date)), at: what === 'joins' || what === 'makes' ? seen.filter((s) => s.does === what) : seen.filter((s) => s.does === what && s.names === p.names.join(' and ')).sort((a, b) => b.long - a.long).slice(0, 1) }; });
 /** these places by how sour their water is; and the scale that is set against, from the sourest to a little beyond the least sour */
-const waters = [...new Set([...SIX, ...met.slice(PAIRS.length).map((m) => m.p.places[0].id)])].map((id) => ({ id, name: nameOf(id), ph: (water.places as Record<string, { ph: number }>)[id].ph })).sort((a, b) => a.ph - b.ph), scale = 9;
+const waters = [...new Set([...SIX.filter((id) => born.has(id)), ...met.slice(ring.length).map((m) => m.p.places[0].id)])].map((id) => ({ id, name: nameOf(id), ph: (water.places as Record<string, { ph: number }>)[id].ph, threads: all.some((e) => e.id === id && threaded(e.data)) })).sort((a, b) => a.ph - b.ph), scale = 9;
 /** who says how sour the water is, each of them once */
 const acids = [...new Map((Object.values(water.places) as { by: string; link: string }[]).map((a) => { const by = a.by.replace(/^GEMStat .*$/, 'GEMStat').replace(/, as told .*$/, ''); return [by, { by, link: a.link }]; })).values()].sort((a, b) => a.by.localeCompare(b.by));
 const rows = (await listed()).map((e) => ({ id: e.data.reading as string, who: e.data.name, href: `/specimens/${e.id}` }));
@@ -75,16 +80,16 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
       <ol class="comes">
         {comes.map((c) => <li><a class="frames" href={c.first} aria-label={`${c.of}: ${c.name.toLowerCase()}. See it in the Exhibition`}>{c.frames.map((day, i) => <span class:list={{ on: i === c.frames.length - 1 }}><img src={`/stills/meet/${c.what}-${i + 1}.jpg`} alt="" loading="lazy" width="1200" height="675" data-day={day} /></span>)}<small>{c.frames.at(-1)}</small></a><h3>{c.name}</h3><p class="when">{c.when}</p><p class="soft">{c.says}{c.at.length > 0 && <span class="at">See it: {c.at.map((s, i) => <Fragment>{i ? ', or ' : ''}<a href={s.href}>{s.names}</a></Fragment>)}</span>}</p></li>)}
       </ol>
-      <div class="waters" id="waters" role="group" aria-label={`The places by the pH of their water. Two are alike that are no more than ${ALIKE} apart, and far apart from ${UNLIKE} on`} data-alike={ALIKE} data-unlike={UNLIKE}>
+      <div class="waters" id="waters" role="group" aria-label={`The places by the pH of their water. Two are alike that are no more than ${ALIKE} apart, and far apart from ${UNLIKE} on`} data-alike={ALIKE} data-unlike={UNLIKE} data-even={EVEN}>
         <p class="soft">Choose a place to see what its body can do with the others.</p>
-        {waters.map((w) => <button type="button" data-ph={w.ph} aria-pressed={w.id === 'great-salt-lake' ? 'true' : 'false'}><b>{w.name}</b><span class="on" style={`--at: ${(w.ph / scale).toFixed(4)}`}><i></i><small>pH {w.ph}</small></span><em></em></button>)}
+        {waters.map((w) => <button type="button" data-ph={w.ph} data-threads={w.threads ? '' : undefined} aria-pressed={w.id === 'great-salt-lake' ? 'true' : 'false'}><b>{w.name}</b><span class="on" style={`--at: ${(w.ph / scale).toFixed(4)}`}><i></i><small>pH {w.ph}</small></span><em></em></button>)}
         <p class="ends" aria-hidden="true"><span>Sour</span><span>Limy</span></p>
       </div>
     </section>
 
     <section class="path" aria-labelledby="does-h">
       <p class="meta">From a day to a body</p>
-      <h2 id="does-h">Each reading does one thing</h2>
+      <h2 id="does-h">What each reading does</h2>
       <ol class="does">
         {does.map(([reading, of, says]) => <li><p class="big">{reading}</p><p class="big">{of}</p><p class="soft">{says}</p></li>)}
       </ol>
@@ -121,8 +126,8 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
       <dl>
         <div><dt class="meta quiet">Artist</dt><dd>Montserrat Lopez</dd></div>
         <div><dt class="meta quiet">Places</dt><dd>{places.length} places are read, from {nameOf(places[0].id)} at {places[0].lat.toFixed(0)}° N to {nameOf(places.at(-1)!.id)} at {Math.abs(places.at(-1)!.lat).toFixed(0)}° S: {places.map((p) => nameOf(p.id)).join(', ')}. Every body of the work begins from one of them.</dd></div>
-        <div><dt class="meta quiet">Weather, this hour and month</dt><dd><a href="https://open-meteo.com/">Open-Meteo</a>, a weather model's values for each place: rain, snow, temperature, wind, sunlight and the warmth of the ground on each day that grows a body, the same month in ten other years, to know what is usual there, and humidity, soil water, cloud and visibility for this hour</dd></div>
-        <div><dt class="meta quiet">Water, measured</dt><dd>At six places somebody measures what the water does. <a href={MEASURED.axial.link}>Axial Seamount</a>: pressure on the seafloor, Ocean Observatories Initiative, funded by the US National Science Foundation. <a href={MEASURED['grand-prismatic'].link}>Grand Prismatic</a>: the Firehole River, USGS gauge 06036905. <a href={MEASURED.manaus.link}>Central Amazon</a>: the Rio Negro at Manaus, Agência Nacional de Águas, station 14990000. <a href={MEASURED['great-salt-lake'].link}>Great Salt Lake</a>: its level at Saltair, USGS gauge 10010000. <a href={MEASURED.dallol.link}>Dallol and Blood Falls</a> have no sensor: their pools and their stain are measured by colour in pictures from Copernicus Sentinel-2</dd></div>
+        <div><dt class="meta quiet">Weather, this hour and month</dt><dd><a href="https://open-meteo.com/">Open-Meteo</a>, a weather model's values for each place: rain, snow, temperature, humidity, wind, sunlight and the warmth of the ground on each day that grows a body, the same month in ten other years, to know what is usual there, and soil water, cloud and visibility for this hour</dd></div>
+        <div><dt class="meta quiet">Water, measured</dt><dd>At {['none', 'one', 'two', 'three', 'four', 'five', 'six'][SIX.filter((id) => born.has(id)).length]} places somebody measures what the water does. <a href={MEASURED.axial.link}>Axial Seamount</a>: pressure on the seafloor, Ocean Observatories Initiative, funded by the US National Science Foundation. <a href={MEASURED['grand-prismatic'].link}>Grand Prismatic</a>: the Firehole River, USGS gauge 06036905. <a href={MEASURED.manaus.link}>Central Amazon</a>: the Rio Negro at Manaus, Agência Nacional de Águas, station 14990000. <a href={MEASURED['great-salt-lake'].link}>Great Salt Lake</a>: its level at Saltair, USGS gauge 10010000. {born.has('blood-falls') ? <Fragment><a href={MEASURED.dallol.link}>Dallol and Blood Falls</a> have no sensor: their pools and their stain are measured</Fragment> : <Fragment><a href={MEASURED.dallol.link}>Dallol</a> has no sensor: its pools are measured</Fragment>} by colour in pictures from Copernicus Sentinel-2</dd></div>
         <div><dt class="meta quiet">Water, how sour</dt><dd>One figure for each place, where somebody has measured it or a map or a model of the world has it; a body's page says which. {acids.map((a, i) => <>{i ? ', ' : ''}<a href={a.link}>{a.by[0].toUpperCase() + a.by.slice(1)}</a></>)}</dd></div>
         <div><dt class="meta quiet">Weather, the year</dt><dd><a href={world.link}>{world.source}</a>, for each place, {day(world.from)} to {day(world.to)}</dd></div>
         <div><dt class="meta quiet">Sea</dt><dd><a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo Marine</a>, a wave and ocean model's values for the open sea off each place that has one: wave height, sea temperature and sea level</dd></div>
@@ -233,10 +238,10 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 
   });
 
   // what the chosen one of these places can do with each of the others
-  const waters = document.getElementById('waters')!, all = [...waters.querySelectorAll('button')], [alike, unlike] = [waters.dataset.alike, waters.dataset.unlike].map(Number), ph = (b: HTMLElement) => Number(b.dataset.ph);
+  const waters = document.getElementById('waters')!, all = [...waters.querySelectorAll('button')], [alike, unlike, even] = [waters.dataset.alike, waters.dataset.unlike, waters.dataset.even].map(Number), ph = (b: HTMLElement) => Number(b.dataset.ph);
   const choose = (one: HTMLElement) => {
     waters.style.setProperty('--from', String(Math.max(0, ph(one) - alike) / 9)); waters.style.setProperty('--to', String(Math.min(9, ph(one) + alike) / 9));
-    for (const b of all) { const own = b === one, far = Math.round(Math.abs(ph(b) - ph(one)) * 100) / 100, says = b.querySelector('em')!; b.setAttribute('aria-pressed', String(own)); says.textContent = own ? '' : far <= alike ? 'Become one' : far >= unlike ? 'Make a new body' : 'One gives, the other grows'; says.className = !own && (far <= alike || far >= unlike) ? 'one' : ''; }
+    for (const b of all) { const own = b === one, far = Math.round(Math.abs(ph(b) - ph(one)) * 100) / 100, says = b.querySelector('em')!; b.setAttribute('aria-pressed', String(own)); says.textContent = own ? '' : far <= even && [b, one].some((o) => 'threads' in o.dataset) ? 'Become one, joined by bone' : far <= alike ? 'Become one' : far >= unlike ? 'Make a new body' : 'One gives, the other grows'; says.className = !own && (far <= alike || far >= unlike) ? 'one' : ''; }
   };
   for (const b of all) b.addEventListener('click', () => choose(b)); choose(all.find((b) => b.getAttribute('aria-pressed') === 'true')!);
 </script>

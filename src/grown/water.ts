@@ -93,10 +93,10 @@ export function levelsOf(place: string, kind: Laid, rows: Row[], y: Year, each =
 /** The days of a body as its growing takes them: each reading of the weather where it stands among the same month of ten years, and with it what the water did. Some days can be taken together as one (`each`): a season is grown three days at a time */
 export function laidDays(place: string, kind: Laid, rows: Row[], y: Year, usual?: Usual | null, ph?: number | null, each = 1): Day[] {
   const all = daysOf(rows, y, ph).map((d, i) => {
-    const r = rows[i], u = usual?.[r.date.slice(5, 7)], hard = r.wet >= HEAVY ? 1 : 0; if (!u) return { ...d, wz: 0.6 * d.wz, mm: r.wet, hard };
-    const wind = rank(u.wind, r.wind), warm = rank(u.air, r.air), k = wind / Math.max(1, r.wind); return { ...d, warm, cold: 1 - warm, wet: r.wet < 0.2 ? 0 : 0.2 + 0.8 * rank(u.wet, r.wet), wind, wx: r.u * k, wz: -0.6 * r.v * k, mm: r.wet, hard };
+    const r = rows[i], u = usual?.[r.date.slice(5, 7)], hard = r.wet >= HEAVY ? 1 : 0, heat = r.sea ?? (kind === 'mantle' ? r.ground : null) ?? r.air; if (!u) return { ...d, wz: 0.6 * d.wz, mm: r.wet, heat, hard };
+    const wind = rank(u.wind, r.wind), warm = rank(u.air, r.air), k = wind / Math.max(1, r.wind); return { ...d, warm, cold: 1 - warm, wet: r.wet < 0.2 ? 0 : 0.2 + 0.8 * rank(u.wet, r.wet), wind, wx: r.u * k, wz: -0.6 * r.v * k, mm: r.wet, heat, hard };
   }), own = levelsOf(place, kind, rows, y, each);
   if (each === 1) return all.map((d, i) => ({ ...d, own: own[i] }));
   // (a storm of one day is a storm still, and so is a downpour, and an earthquake: of these the strongest day counts, and of the others the mean)
-  return own.map((q, b) => { const d = all.slice(b * each, b * each + each), m = (k: keyof Day) => mean(d.map((x) => x[k])) ?? 0, most = (k: keyof Day) => Math.max(...d.map((x) => x[k] ?? 0)); return { warm: m('warm'), flow: m('flow'), cold: m('cold'), wet: most('wet'), wind: most('wind'), wx: m('wx'), wz: m('wz'), quake: most('quake'), blow: m('blow'), moist: m('moist'), mm: d.reduce((s, x) => s + (x.mm ?? 0), 0), hard: d.reduce((s, x) => s + (x.hard ?? 0), 0), own: q, ...(d[0].acid === undefined ? {} : { acid: m('acid') }) }; });
+  return own.map((q, b) => { const d = all.slice(b * each, b * each + each), m = (k: keyof Day) => mean(d.map((x) => x[k])) ?? 0, most = (k: keyof Day) => Math.max(...d.map((x) => x[k] ?? 0)); return { warm: m('warm'), flow: m('flow'), cold: m('cold'), wet: most('wet'), wind: most('wind'), wx: m('wx'), wz: m('wz'), quake: most('quake'), blow: m('blow'), moist: m('moist'), mm: d.reduce((s, x) => s + (x.mm ?? 0), 0), heat: m('heat'), hard: d.reduce((s, x) => s + (x.hard ?? 0), 0), own: q, ...(d[0].acid === undefined ? {} : { acid: m('acid') }) }; });
 }

@@ -1,4 +1,5 @@
-// What the wall of a body is like: how thick it is, where it is a closed shell, and what stands up from it.
+// What the wall of a body is like that is grown along a trunk: how thick it is, where it is a closed shell, and what stands up from it. (Kept from before:
+// see laid.ts. The walls of the bodies that the site shows are laid by walled.ts.)
 //
 // Each way of growing has a wall of its own. A shell that winds has a crust of salt: flat plates, a row of them for each day that its shore
 // drew back, and the further it moved on that day the further they stand off.

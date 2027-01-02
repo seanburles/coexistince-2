@@ -29,7 +29,7 @@ export class Outline implements Lies {
   edge(l: number, r: number, way: 1 | -1) { return way * this.all.reduce((m, [x, y]) => (x > l && x < r ? Math.max(m, way * y) : m), -Infinity); }
   side(t: number, b: number, way: 1 | -1) { return way * this.all.reduce((m, [x, y]) => (y > t && y < b ? Math.max(m, way * x) : m), -Infinity); }
 }
-/** One that swims, arms and all: from places all over it, by the small squares of the page that these lie in */
+/** One that swims, thorns and all: from places all over it, by the small squares of the page that these lie in */
 export class Spread implements Lies {
   private wide: number; private high: number; private on: Uint8Array;
   constructor(w: number, h: number, private each = 11) { this.wide = Math.ceil(w / each); this.high = Math.ceil(h / each); this.on = new Uint8Array(this.wide * this.high); }

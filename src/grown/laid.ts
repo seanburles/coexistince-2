@@ -3,17 +3,19 @@
 // Water does seven things at the places of this project, and each of them is a way for a body to grow. They are unlike one another from the
 // first days on, and not only when they are done:
 //
-//   rooms     the sea rises and falls, and its floor with it   it buds: one more round room each time the water has risen, as large as it rose
-//   mantle    the water is warmer than the air                 it spreads like a leaf: a slim body with a thin sheet along both its sides, in folds, as steam folds over a hot spring
-//   waist     the river stands high or low                     it reaches first, and stands up after: a slim stem on long arms, with a waist where the surface is
-//   basket    rain falls, and runs off again                   it stands open: a basket of long pores, broad where it was wet, with a crown of spines round its mouth
-//   shield    it dries, and leaves pools                       it widens all round at once: a round shield in plates, as broad as its pools, with a spine for each of them
-//   slit      it is frozen shut, and leaks                     it curls up: a closed pod of bands that lie over one another, open along its back as far as the stain reached
-//   ledges    a shore draws back, or comes                     it winds up: a shell with a rib for every day, the higher the further its shore moved
+//   rooms     the sea rises and falls, and its floor with it   it winds outward in a spiral, chamber after chamber (coiled.ts): the higher that stood, the wider the chamber, and the further it moved, the wider the spiral opens
+//   mantle    the water is warmer than the air                 thin sheets grow out of two bars of bone (folded.ts): the warmer it was, the longer each row of them than the one before, so they fold
+//   waist     the river stands high or low                     it is streams that part and meet, as a river is (branched.ts): the higher that stood, the further they ran that day, and the wider they opened
+//   basket    rain falls, and runs off again                   it is knotted as a net, one knot after another (netted.ts): the more it rained, the wider the meshes and the broader the body
+//   shield    it dries, and leaves pools                       it is foam that has set (foamed.ts): the more ground its pools cover, the fewer and larger its bubbles, and where a large one lay they have burst
+//   slit      it is frozen shut, and leaks                     it cracks as ice does (cracked.ts): what lives in it runs outward as lightning runs, and the larger the stain, the more often that forks
+//   ledges    a shore draws back, or comes                     it twists (twisted.ts): the further the shore moved in a day, the further its ridges turn there, and the larger the flakes of salt that set on them
 //
-// `own` is that reading by the day, from nothing to one. A day is told what it is by what has been until then, and never by what comes
-// after: so a body can be grown while its month goes by. What its wall is like is another matter (walls.ts): a body that two others have
-// made together grows as the one of them does, and has the wall of the other.
+// `own` is that reading by the day, from nothing to one. How each of them grows stands in the file that is named beside it. (`Laid`, as a kind of these
+// is called in the code, is from when all of them lay on their side, tail to the left. Of the seven only the last still does.)
+//
+// What stands below is how they grew before that, until the end of December 2026: each as one skin of cells, laid along a trunk (trunk.ts), with a wall
+// of its own (walls.ts) and what lives in it in lobes (within.ts). It is kept, and nothing on the site is grown by it any more.
 
 import { chance as dealt, clamp, mix, ownWander, smooth } from './sim.ts';
 import { alongWall, buds, onSheet, opened, OPENS, SLICE, spot, sunk, trunkOf } from './trunk.ts';

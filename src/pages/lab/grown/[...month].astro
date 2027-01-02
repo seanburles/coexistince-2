@@ -62,6 +62,7 @@ const { month, wide } = Astro.props, name = (m: string, how: Intl.DateTimeFormat
   import { habitOf } from '../../../grown/months';
   import { readings, type Reading } from '../../../grown/sim';
   import { LAMPS, ROOM } from '../../../grown/stuff';
+  import { wholeOf } from '../../../grown/press';
   import { Studio } from '../../../grown/studio';
   import { download } from '../../../export/stl';
 
@@ -97,8 +98,8 @@ const { month, wide } = Astro.props, name = (m: string, how: Intl.DateTimeFormat
   // (as it stands on the day that is shown, 200 mm long and nowhere thinner than 0.8 mm, unless the address asks for something else)
   const MM = n('mm', 200), LEAST = n('least', 0.8);
   print.addEventListener('click', async () => {
-    const day = month.days[dayOf(studio.want)].date; print.disabled = true; print.textContent = 'Making'; const { file, report: r, pores } = await studio.print(MM, LEAST, `COEXISTENCE Grand Prismatic ${day}, units: mm`); print.disabled = false; print.textContent = 'STL'; download(file, `grand-prismatic-${day}-${MM}mm.stl`, 'model/stl');
-    facts.textContent = `${r.sound ? 'Closed, in one piece' : `${r.open} open edges, ${r.pieces} pieces`} · ${r.size.map((v) => v.toFixed(0)).join(' × ')} mm · ${r.volume.toFixed(1)} cm³ · ${pores.open} of ${pores.were} pores open`; Object.assign(window, { __file: { ...r, pores, bytes: file.byteLength } });
+    const day = month.days[dayOf(studio.want)].date; print.disabled = true; print.textContent = 'Making'; const made = await studio.print(MM, LEAST, `COEXISTENCE Grand Prismatic ${day}, units: mm`); const { file, report: r, pores } = made; print.disabled = false; print.textContent = 'STL'; download(file, `grand-prismatic-${day}-${MM}mm.stl`, 'model/stl');
+    facts.textContent = `${wholeOf(made)} · ${r.size.map((v) => v.toFixed(0)).join(' × ')} mm · ${r.volume.toFixed(1)} cm³ · ${pores.open} of ${pores.were} pores open`; Object.assign(window, { __file: { ...r, pores, bytes: file.byteLength } });
   });
 
   // (for whoever takes the picture that this page opens with, or measures it)

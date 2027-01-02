@@ -11,7 +11,7 @@ export class Reads {
   constructor(private root: HTMLElement, made: Made, private date: HTMLElement, go: (t: number) => void) {
     const days = (this.days = made.days), ACROSS = (this.across = made.kind ? days.length : 31); this.all = through(made); this.figures = [...root.querySelectorAll<HTMLElement>('.value b')];
     for (const plot of root.querySelectorAll<HTMLElement>('.plot')) {
-      const time = (e: PointerEvent) => { const { left, width } = plot.getBoundingClientRect(); return Math.min(days.length, Math.max(0.6, ((e.clientX - left) / width) * ACROSS)); }; let held = false;
+      const time = (e: PointerEvent) => { const { left, width } = plot.getBoundingClientRect(); return Math.min(days.length, Math.max(0, ((e.clientX - left) / width) * ACROSS)); }; let held = false;
       plot.addEventListener('pointerdown', (e) => { if (e.button) return; held = true; plot.setPointerCapture(e.pointerId); this.over(-1); go(time(e)); });
       plot.addEventListener('pointermove', (e) => { if (held) go(time(e)); else if (e.pointerType === 'mouse') this.over(this.of(time(e))); });
       for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) plot.addEventListener(end, () => { held = false; }); plot.addEventListener('pointerleave', () => { if (!held) this.over(-1); });

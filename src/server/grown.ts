@@ -26,8 +26,8 @@ const at = (id: string, what: 'json' | 'jpg' | 'body' = 'json') => `grown/${id}.
 export async function read(store: Store, id: string): Promise<Draft | null> { if (!GROWN.test(id)) return null; const bytes = await store.get(at(id)); if (!bytes) return null; try { return JSON.parse(new TextDecoder().decode(bytes)) as Draft; } catch { return null; } }
 export const still = async (store: Store, id: string) => (GROWN.test(id) ? store.get(at(id, 'jpg')) : null);
 export const body = async (store: Store, id: string) => (GROWN.test(id) ? store.get(at(id, 'body')) : null);
-/** the body itself, as the page that grew it has written it down: it is packed, and neither tiny nor vast */
-export async function keepBody(store: Store, id: string, bytes: Uint8Array) { if (bytes.length < 5000 || bytes.length > 2_500_000 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) throw new Refused('Not a body, or too large a one.'); await store.put(at(id, 'body'), bytes, 'application/octet-stream'); }
+/** the body itself, as the page that grew it has written it down: it is packed, and not vast. (Most kinds are worked out again from their days: of those hardly more than the days are written down, and that is small) */
+export async function keepBody(store: Store, id: string, bytes: Uint8Array) { if (bytes.length < 300 || bytes.length > 2_500_000 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) throw new Refused('Not a body, or too large a one.'); await store.put(at(id, 'body'), bytes, 'application/octet-stream'); }
 
 export async function cards(store: Store): Promise<Card[]> {
   const all = await Promise.all((await store.list('grown/')).filter((k) => k.path.endsWith('.json')).map((k) => read(store, k.path.slice(6, -5))));

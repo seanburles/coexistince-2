@@ -1,6 +1,6 @@
 ---
-// One specimen that was grown from the days of a place: the body on its stage, and beside it what made it. It is a month that lies on its
-// side, so the body and the row of its days have one outline; and what the water did at its place drew that. Then each of its readings,
+// One specimen that was grown from the days of a place: the body on its stage, and beside it what made it. It is a month: under it
+// lies a scale with a line to each of its days. Then what the water did at its place, by which it grew, and each of its other readings
 // through the month, with the one thing that it does (words.ts). (The page of a body from before: [slug].astro.)
 import { getCollection } from 'astro:content';
 import Site from '../../layouts/Site.astro';
@@ -12,7 +12,7 @@ import { CALLED } from '../../grown/kinds';
 import { daysMade, type Made } from '../../grown/made';
 import { PAIRS } from '../../grown/pairs';
 import { nameOf, placeOf } from '../../grown/places';
-import { comesOf, dated, looksOf, reaches, reading } from '../../grown/words';
+import { comesOf, dated, looksOf, ofPh, reaches, reading } from '../../grown/words';
 
 export async function getStaticPaths() {
   const all = (await getCollection('grown')).sort((a, b) => a.data.order - b.data.order);
@@ -29,13 +29,14 @@ const meets = d.beside ? [{ id: d.beside.place, made: [made, { ...d.beside, othe
   : PAIRS.filter((q) => q.pages.includes(e.id)).map((q) => ({ id: q.pages.find((id) => id !== e.id)!, made: q.made, href: `/exhibition?pair=${q.key}` }));
 const told = meets.map((m) => {
   const name = nameOf(m.id), { course, deeds } = meetingOf(daysMade(m.made[0]), daysMade(m.made[1]), [m.made[0].ph, m.made[1].ph]), each = m.made[0].each ?? 1, all = m.made[0].days.length, together = course.reduce((s, t, i) => s + (t.be === 'attract' ? Math.min(each, all - i * each) : 0), 0);
-  return { ...m, name, says: comesOf(deeds, m.made[0].place === d.place ? 0 : 1, name), days: `Drawn together on ${together} of ${days(all)}` };
+  // (what can be read of the two of them. What comes of that is there to be seen; and only whoever hears the page is told of it)
+  const me = m.made[0].place === d.place ? 0 : 1, [mine, theirs] = [m.made[me].ph, m.made[1 - me].ph]; return { ...m, name, says: comesOf(deeds, me, name, m.made), reads: `${mine !== undefined && theirs !== undefined ? `${ofPh(mine)} and ${ofPh(theirs)}. ` : ''}Drawn together on ${together} of ${days(all)}.` };
 });
 ---
 
-<Site title={d.name} description={`A body grown day by day from the water and the weather of ${called}, ${p.region}, from ${dated(first)} to ${dated(last, year)}. ${looksOf(made)}`} image={{ src: `/stills/grown/${e.id}.jpg`, width: 1600, height: 1600, alt: `${d.name}: a pale lattice in the dark, with living tissue inside it that comes out through its pores.` }} bare quiet={d.hidden}>
+<Site title={d.name} description={`A body grown day by day from the water and the weather of ${called}, ${p.region}, from ${dated(first)} to ${dated(last, year)}. ${looksOf(made)}`} image={{ src: `/stills/grown/${e.id}.jpg`, width: 1600, height: 1600, alt: `${d.name}: ${kind ? `${CALLED[kind].name.toLowerCase()} in pale bone, in the dark, with living tissue in it` : 'a pale lattice in the dark, with living tissue inside it that comes out through its pores'}.` }} bare quiet={d.hidden}>
   <main id="viewer">
-    <Body still={{ src: `/stills/grown/${e.id}.jpg`, wide: d.wide }} days={kind ? rows.length : 31} span={d.span} high={kind && grown.map((g) => g.own ?? 0.5)} label={`${d.name}, a body of ${many(d.pores)} pores. Drag to turn it, scroll to come closer, click a place to focus on it.`}>
+    <Body still={{ src: `/stills/grown/${e.id}.jpg`, wide: d.wide }} days={kind ? rows.length : 31} span={d.span} high={kind && grown.map((g) => g.own ?? 0.5)} label={`${d.name}, a body of ${d.pores ? `${many(d.pores)} pores` : `${many(d.points)} ${limb}s`}. Drag to turn it, scroll to come closer, click a place to focus on it.`}>
       <button slot="tools" type="button" id="save" aria-label="Save a picture" title="Save a picture"><svg viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7.2l3 3 3-3M3 13h10"></path></svg></button>
     </Body>
 
@@ -44,12 +45,12 @@ const told = meets.map((m) => {
         <p class="meta">{d.name === called ? p.region : `${called} · ${p.region}`}</p>
         <h1>{d.name}</h1>
         {d.line && <p class="lede own">{d.line}</p>}
-        <p class="lede">Grown from {d.days.length} real days, {dated(first)} to {dated(last, year)}: {d.points > 0 && `${d.points} ${limb}${d.points === 1 ? '' : 's'} and `}{many(d.pores)} pores.</p>
+        <p class="lede">Grown from {d.days.length} real days, {dated(first)} to {dated(last, year)}: {[d.points > 0 && `${d.points} ${limb}${d.points === 1 ? '' : 's'}`, (d.pores > 0 || !d.points) && `${many(d.pores)} pores`].filter(Boolean).join(' and ')}.</p>
       </header>
 
       <section class="kind">
         <h2>{kind ? 'How to read it' : 'Its place'}</h2>
-        {kind && <p>{reading(rows)}</p>}
+        {kind && <p>{reading(rows, kind)}</p>}
         <p class="soft">{looksOf(made)}{kind && ` ${reaches(made)}`}{by.length > 0 && ` Its maker then moved ${by.length > 1 ? `${by.slice(0, -1).join(', ')} and ${by.at(-1)}` : by[0]}, by hand.`}</p>
       </section>
 
@@ -65,7 +66,7 @@ const told = meets.map((m) => {
           {told.map((m) => (
             <a href={m.href}>
               <img src={`/stills/grown/${m.id}.jpg`} alt="" loading="lazy" width="1600" height="1600" />
-              <span title={m.days}><b>{m.name}</b><small>{m.says}</small></span>
+              <span><b>{m.name}</b><small>{m.reads}</small><small class="sr">{m.says}</small></span>
               <i aria-hidden="true">See them meet</i>
             </a>
           ))}

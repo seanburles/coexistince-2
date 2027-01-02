@@ -1,7 +1,7 @@
 // What two bodies are to each other, day by day.
 //
 // A body is open on some days and closed on others, and its own place decides which: rain opens it, and water that runs high, and
-// warm ground; wind closes it, and cold. One that lies on its side goes most of all by the water of its place, that draws its outline: it
+// warm ground; wind closes it, and cold. One of the seven kinds goes most of all by the water of its place, by which it grows: it
 // opens while that comes, and closes while it goes. It goes by what has changed. What is always so at its place it is used to, and does not feel.
 // Two that are open are drawn together; two that are closed keep apart; and where one is open and the other closed they come, and
 // stop, and go back. An earthquake at either place makes both of them shrink from one another. No day knows of those after it.
@@ -61,9 +61,11 @@ export function besideOf(course: Tie[], held: Stance, first: boolean, fed?: numb
 /** What comes of it when they are together: the one gives to the other; both of them grow pale where they touch; they become one; or they make a new one */
 export type Does = 'gives' | 'pales' | 'joins' | 'makes';
 /** from the beginning of which day, and to the end of which; and which of the two gives (or, of a new one, whose wall that has): the one whose water stood the higher while they were together */
-export interface Deed { does: Does; from: number; to: number; who: 0 | 1 }
+export interface Deed { does: Does; from: number; to: number; who: 0 | 1; /** of two that become one: their waters are in balance. Then they can grow together, if one of them has something to reach over with (knit.ts) */ even?: true }
 /** How far apart in pH two waters are that are alike, and two that are not; and for what part of all their days two have to be together, one day after another, for the rest to come of it */
 export const ALIKE = 1, UNLIKE = 3, STAY = 7 / 31;
+/** And how near one another they have to be for nothing to even out between them: such two are in balance */
+export const EVEN = 0.25;
 /** how far apart two waters are, in hundredths of a pH, that is as fine as anyone reads it */
 export const apart = (a: number, b: number): number => Math.round(Math.abs(a - b) * 100) / 100;
 /** (where nobody knows how sour one of the waters is, they are taken for neither alike nor unlike) */
@@ -72,7 +74,7 @@ export function deedsOf(course: Tie[], a: Day[], b: Day[], ph: [number | undefin
   for (let i = 0; i < n; i++) {
     if (course[i].be !== 'attract') continue; let j = i; while (j + 1 < n && course[j + 1].be === 'attract') j++;
     all.push({ does: far >= UNLIKE ? 'pales' : 'gives', from: i, to: j + 1, who: more(i, i) }); const day = i + stay;
-    if (day <= j && a[0].own !== undefined && b[0].own !== undefined && !all.some((d) => d.does === 'joins' || d.does === 'makes')) { if (far <= ALIKE) { all.push({ does: 'joins', from: day, to: n, who: more(i, day) }); all[all.length - 2].to = day; break; } if (far >= UNLIKE) all.push({ does: 'makes', from: day, to: n, who: more(i, day) }); }
+    if (day <= j && a[0].own !== undefined && b[0].own !== undefined && !all.some((d) => d.does === 'joins' || d.does === 'makes')) { if (far <= ALIKE) { all.push({ does: 'joins', from: day, to: n, who: more(i, day), ...(far <= EVEN ? { even: true as const } : {}) }); all[all.length - 2].to = day; break; } if (far >= UNLIKE) all.push({ does: 'makes', from: day, to: n, who: more(i, day) }); }
     i = j;
   }
   return all;

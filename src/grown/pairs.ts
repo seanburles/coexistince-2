@@ -6,13 +6,13 @@
 // first. That is done while one looks on, if it is not on file.
 
 import kept from './pairs/pairs.json';
-import { bornOf, coloursBorn, heldBorn } from './born';
-import { besideOf, fedOf, meetingOf, openness, type Tie } from './course';
+import { bornOf, coloursBorn, coloursBoth, half, heldBorn } from './born';
+import { besideOf, fedOf, meetingOf, openness, type Deed, type Tie } from './course';
 import { heldOf, lyingOf, type Stance } from './frame';
-import { coloursMade, daysMade, fromMade, type Made } from './made';
+import { coloursMade, daysMade, fromMade, threaded, type Made } from './made';
 import type { Row } from './nature';
 import type { Colours } from './palette';
-import { nameOf, placeOf, type Place } from './places';
+import { nameOf, placeOf, seedOf, type Place } from './places';
 import type { Staged } from './room';
 
 const urls = import.meta.glob<string>('./pairs/*.body', { eager: true, query: '?url', import: 'default' });
@@ -30,6 +30,9 @@ const levelsOf = (m: Made): number[] => { const days = daysMade({ ...m, each: 1 
 /** one that was published, as src/pages/bodies/[slug].json.ts hands it out. (`from` in the one that it meets: what that one's body is known by, if it is on file beside it) */
 export interface Published extends Made { slug: string; name: string; beside: Omit<Made, 'other' | 'hands' | 'tint'> & { from?: string } }
 
+/** From which of their days on the two grow together by a net of bone (knit.ts), if they do: for that their waters have to be in balance (course.ts), and one of them at the least has to reach for others with tendrils */
+export const joinedOn = (made: [Made, Made], deeds: Deed[]): number | undefined => (made.some(threaded) ? deeds.find((d) => d.even)?.from : undefined);
+
 interface Two { name: string; page: string; made: Made; /** where it is kept; what it is known by there, if it was grown for the other one (that is in it too); and whether it was grown without the other */ url?: string; from?: string; alone?: boolean }
 function pairOf(key: string, two: [Two, Two], /** where the new one is kept that they make, if they do and it is */ child?: { url: string; from: string }): Pair {
   // (they are met on the days that both of them have)
@@ -38,7 +41,8 @@ function pairOf(key: string, two: [Two, Two], /** where the new one is kept that
     key, places, made, colours, rows: made.map((m) => m.days) as [Row[], Row[]], each: made[0].each ?? 1, names: [two[0].name, two[1].name], pages: [two[0].page, two[1].page], levels: () => made.map(levelsOf) as [number[], number[]],
     staged() {
       const { course, deeds } = meetingOf(daysMade(made[0]), daysMade(made[1]), [made[0].ph, made[1].ph]), born = bornOf(made, deeds);
-      return { course, deeds, ...(born ? { born: { day: born.day, guest: { id: `${key}.new`, held: heldBorn(born), colours: coloursBorn(made, born.who), own: born.grow.days.map((d) => d.own), from: { ...(child ? { kept: { url: here(child.url), from: child.from } } : {}), grow: born.grow } } } } : {}), guests: two.map((t, i) => { const { kept: at, grow, outs } = fromMade(t.made, t.url && here(t.url)), held = holds(t.made, i === 0); return { id: t.page, held, colours: colours[i], own: daysMade(made[i]).map((d) => d.own), from: { ...(at ? { kept: { ...at, from: t.from ?? at.from } } : {}), outs, grow: { ...grow, ...(t.alone ? {} : { beside: besideOf(course, held, i === 0, fedOf(deeds, i as 0 | 1, course.length)) }) } } }; }) as Staged['guests'] };
+      const all = made.map(daysMade), on = joinedOn(made, deeds), knit = on !== undefined ? { day: on, days: all[0].slice(on, course.length).map((d, i) => half(d, all[1][on + i])), lot: seedOf(`${made[0].place} with ${made[1].place} ${made[0].days[0].date.slice(0, 7)}`), colours: coloursBoth(...colours) } : undefined;
+      return { course, deeds, ...(knit ? { knit } : {}), ...(born ? { born: { day: born.day, guest: { id: `${key}.new`, held: heldBorn(born), colours: coloursBorn(made, born.who), own: born.grow.days.map((d) => d.own), from: { ...(child ? { kept: { url: here(child.url), from: child.from } } : {}), grow: born.grow } } } } : {}), guests: two.map((t, i) => { const held = holds(t.made, i === 0), { kept: at, grow, outs } = fromMade(t.made, t.url && here(t.url), t.alone ? undefined : held); return { id: t.page, held, colours: colours[i], own: daysMade(made[i]).map((d) => d.own), from: { ...(at ? { kept: { ...at, from: t.from ?? at.from } } : {}), outs, grow: { ...grow, ...(t.alone ? {} : { beside: besideOf(course, held, i === 0, fedOf(deeds, i as 0 | 1, course.length)) }) } } }; }) as Staged['guests'] };
     },
   };
 }

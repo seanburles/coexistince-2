@@ -6,6 +6,7 @@
 
 import type { Day, Grown, Moment, Strand } from './sim.ts';
 import { trunkOf } from './trunk.ts';
+import { near } from './raw.ts';
 
 /** how finely a place is written down: fifty times finer than the finest thread is wide */
 const FINE = 16384;
@@ -20,7 +21,7 @@ export const stamp = (all: unknown, habit: unknown): string => { let h = 2166136
 const before = (w: number, v: number, was: number, parent: Int32Array) => (w && v < was ? v : -2 - Math.max(-1, parent[v]));
 
 export function keep(g: Grown, from: string): Uint8Array {
-  const { skin: s, moments: M } = g, n = s.count, all = M.reduce((a, m) => a + m.count, 0), near = (v: number) => Math.round(v * 1e6) / 1e6;
+  const { skin: s, moments: M } = g, n = s.count, all = M.reduce((a, m) => a + m.count, 0);
   const places = new Int16Array(all * 3), sets = new Uint8Array(all), many = new Uint8Array(all + n), beside: number[] = []; let o = 0, last = new Int32Array(0), rings: number[][] = [], lastSet = new Uint8Array(0);
   for (const [w, m] of M.entries()) {
     const now = Int32Array.from(m.x, (v) => Math.round(v * FINE)), set = Uint8Array.from(m.set, (v) => Math.round(v * 255));

@@ -11,6 +11,7 @@ import type { Being } from './live';
 import type { Laid, LookAt } from './look';
 import type { Stance } from './frame';
 import type { Outs } from './hands';
+import type { Knit, Knits } from './knit';
 import { OWN, STANDS, type Out } from './out';
 import type { Beside, Day, Habit } from './sim';
 import { FULLER, Soft } from './soft';
@@ -18,32 +19,34 @@ import type { Ask, Told } from './worker';
 
 const buffers = (m: Moment) => [m.bone.pos, m.bone.nor, m.bone.kind, m.bone.raw, m.mass.pos, m.mass.nor, m.mass.kind, m.film.pos, m.film.nor, m.film.kind, m.film.index].map((a) => a.buffer);
 /** what a body is made from: where one that is kept lies (and of which readings and habit it has to be, to be the one that is meant), or those themselves */
-export type From = { kept?: { url: string; from: string }; grow: { days: Day[]; habit: Habit; beside?: Beside }; /** how much comes out of it, against what its place gives it */ outs?: Outs; /** how it is held where it is seen alone, if that is another way than the first of them (frame.ts) */ stance?: Stance };
+export type From = { kept?: { url: string; from: string }; grow: { days: Day[]; habit: Habit; beside?: Beside }; /** how much comes out of it, against what its place gives it */ outs?: Outs; /** how it is held where it is seen alone, if that is another way than the first of them (frame.ts) */ stance?: Stance; /** it is none by itself, but what has been knit between two others (knit.ts) */ knit?: Knits };
 /** how far one of its stands is from the next, in days; how many bytes are put on the card with one picture, at the most; and how
  *  fast it ever grows to catch up, in days to a second (it does not jump), and from how far off it does not try to */
 const EVERY = 0.25, PIECE = 340_000, CATCH = 0.7, FAR = 1.5;
 type Part = 'bone' | 'mass' | 'film'; type Name = 'position' | 'normal' | 'kind' | 'raw';
 /** one of the three times: which, whether it is all there, and how many faces its bone has by then */
-interface Time { day: number; whole: boolean; faces: number; many: number; mids: Float32Array }
+interface Time { day: number; whole: boolean; faces: number; many: number; mids: Float32Array; /** and how much of what lives in it is there */ lives: number }
 
 export class One {
-  last = 31; /** the time it stands at */ at = -1; private want = 0.5;
+  last = 31; /** the time it stands at */ at = -1; private want = 0;
   came: { points: Float32Array; pores: Float32Array } = { points: new Float32Array(), pores: new Float32Array() }; /** where it is, by the day: x, y, z, how far round that, and the day */ hull: Float32Array = new Float32Array(); /** and where in that each pore begins */ tracks: Uint32Array = new Uint32Array(); radius = 1.4; /** if it lies on its side: where its days lie, and what each of them did to it (body.ts) */ trunk: Float32Array | null = null; across: Float32Array | null = null; signs: Sign[] = [];
   /** what comes out of it, and how that moves; and where its bone is, for what has to keep clear of it. All that is there a little later than the rest */ soft: Soft | null = null; bones: Bones | null = null; whenOut?: (o: Out) => void; /** and its openings (see out.ts) */ vents: Float32Array = new Float32Array(); /** nothing is to move by itself: so it is all out at once */ calm = false; private rest: BufferGeometry[] = [];
   /** it can be shown */ ready = false; gone = false; heard?: (day: number, pores: number) => void;
   private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }); private look: LookAt; private laid: Partial<Record<Part, Laid>> = {}; private room: Moment[] = []; private runs: Uint32Array = new Uint32Array();
-  private times: Time[] = [0, 1, 2].map(() => ({ day: -1, whole: false, faces: 0, many: 0, mids: new Float32Array() })); private asked: { time: number; day: number } | null = null; private pieces: { of: Laid; name: Name; time: number; all: Float32Array; at: number }[] = []; private moment: Moment | null = null; private shows = [-1, -1];
+  private times: Time[] = [0, 1, 2].map(() => ({ day: -1, whole: false, faces: 0, many: 0, mids: new Float32Array(), lives: Infinity })); private asked: { time: number; day: number } | null = null; private pieces: { of: Laid; name: Name; time: number; all: Float32Array; at: number }[] = []; private moment: Moment | null = null; private shows = [-1, -1];
   constructor(look: LookAt, readonly being: Being) { this.look = look; being.shown = false; }
 
   private ask(a: Ask, over: Transferable[] = []) { this.worker.postMessage(a, over); }
   /** it is made, and stands as it did at a time: all that takes a while, and holds up nothing, unless there is nothing yet to hold up (`hurry`) */
   open(from: From, day: number, hurry = false): Promise<this> {
-    const { grow } = from, make = () => this.ask({ grow: grow.days, habit: grow.habit, day: 0.5, ...(grow.beside ? { beside: grow.beside } : {}) }); this.want = day;
+    const { grow } = from, make = () => this.ask(from.knit ? { knit: from.knit, day: 0 } : { grow: grow.days, habit: grow.habit, day: 0, ...(grow.beside ? { beside: grow.beside } : {}) }); this.want = day;
     return new Promise((done, bad) => {
-      this.worker.onerror = (e) => bad(new Error(e.message)); if (from.kept) this.ask({ read: from.kept.url, from: from.kept.from, day: 0.5 }); else make(); this.isReady = () => { this.ready = true; done(this); };
+      this.worker.onerror = (e) => bad(new Error(e.message)); if (from.kept) this.ask({ read: from.kept.url, from: from.kept.from, day: 0 }); else make(); this.isReady = () => { this.ready = true; done(this); };
       this.worker.onmessage = ({ data }: MessageEvent<Told>) => {
         if (this.gone) return;
         if ('stale' in data) { if (from.kept) console.warn('A body that is kept was grown from other readings, or by another rule. It is grown here instead.'); make(); }
+        else if ('knit' in data) this.knit = data.knit;
+        else if ('holds' in data) { this.told?.(data.holds); this.told = undefined; }
         else if ('heard' in data) this.heard?.(data.heard, data.pores);
         else if ('body' in data) { const b = data.body, g = this.being; this.last = b.last; this.came = b.came; this.hull = b.hull; this.tracks = b.tracks; this.trunk = b.trunk; this.across = b.across; this.signs = b.signs; this.radius = b.ball.r; g.centre.set(b.ball.x, b.ball.y, b.ball.z); g.pivot.copy(g.centre); g.radius = b.ball.r * 0.98; this.mass = b.mass.index; }
         else if ('grows' in data) {
@@ -55,6 +58,8 @@ export class One {
       };
     });
   }
+  /** how the two lie that it is knit between, and the lines that their threads come to lie on */ knit: Pick<Knit, 'lies' | 'lines' | 'soon'> | null = null; private told?: (holds: Float32Array) => void;
+  /** places all over its bone, for what is to grow on to that */ holds(): Promise<Float32Array> { return new Promise((done) => { this.told = done; this.ask({ holds: true }); }); }
   /** the layers it has grown through are looked up, once */ private layered = false; layers(days: number[]) { if (this.layered || !this.laid.bone) return; this.layered = true; this.ask({ layers: days }); }
   /** On a body that lies on its side, how broad what the water did made the slice of a time: from the one end to the other. Nowhere on any other */
   ends(day: number, to: Float32Array): boolean {
@@ -70,7 +75,7 @@ export class One {
   private isReady = () => {}; private mass: Uint32Array = new Uint32Array();
   /** a stand has come from the worker: it is cut in pieces, for the card */
   private put(m: Moment) {
-    const { time } = this.asked!, t = this.times[time], { bone, mass, film } = this.laid; this.moment = m; t.faces = m.bone.faces; t.many = m.bone.many; t.mids = new Float32Array(this.runs.length * 3); this.runs.forEach((c, i) => { for (let k = 0; k < 3; k++) t.mids[i * 3 + k] = m.bone.pos[c * 3 + k]; });
+    const { time } = this.asked!, t = this.times[time], { bone, mass, film } = this.laid; this.moment = m; t.faces = m.bone.faces; t.many = m.bone.many; t.lives = m.mass.many ?? Infinity; t.mids = new Float32Array(this.runs.length * 3); this.runs.forEach((c, i) => { for (let k = 0; k < 3; k++) t.mids[i * 3 + k] = m.bone.pos[c * 3 + k]; });
     for (const [of, from] of [[bone!, { position: m.bone.pos, normal: m.bone.nor, kind: m.bone.kind, raw: m.bone.raw }], [mass!, { position: m.mass.pos, normal: m.mass.nor, kind: m.mass.kind }], [film!, { position: m.film.pos, normal: m.film.nor, kind: m.film.kind }]] as [Laid, Record<string, Float32Array>][]) for (const [name, all] of Object.entries(from)) this.pieces.push({ of, name: name as Name, time, all, at: 0 });
   }
   /** goes on by one picture: some more is put on the card, and what will be needed next is asked for. `much` is how many pieces */
@@ -80,7 +85,7 @@ export class One {
     if (this.asked && this.moment && !this.pieces.length) { const { time, day } = this.asked; this.times[time] = { ...this.times[time], day, whole: true }; this.room.push(this.moment); this.moment = this.asked = null; return; }
     if (this.asked || !this.room.length) return; const [day, keep] = this.next(); if (day === undefined) return;
     let time = -1; this.times.forEach((t, i) => { if (this.shows.includes(i) || (t.whole && keep(t.day))) return; if (time < 0 || !t.whole || (this.times[time].whole && Math.abs(t.day - day) > Math.abs(this.times[time].day - day))) time = i; }); if (time < 0) return;
-    this.times[time] = { ...this.times[time], whole: false }; this.asked = { time, day }; const to = this.room.pop()!; this.ask({ at: Math.max(0.5, day), to }, buffers(to));
+    this.times[time] = { ...this.times[time], whole: false }; this.asked = { time, day }; const to = this.room.pop()!; this.ask({ at: Math.max(0, day), to }, buffers(to));
   }
   /** it has to go to quite another time, and does that at once */ private get jumps() { return this.at < 0 || this.want < this.at - 1e-6 || this.want - this.at > FAR; }
   /** the stand it needs next, and which of those it has it still needs. It goes on from one to the one after; and if it is late, to the one after that */
@@ -92,14 +97,14 @@ export class One {
   }
   /** it is to stand at a time, and goes there: `dt` is how long it has had for that, in seconds. Gives whether it has gone on */
   to(t: number, dt = 0.016, hurry = 1): boolean {
-    this.want = Math.min(this.last, Math.max(0.5, t)); if (!this.laid.bone) return false; this.step(hurry); const { times, want } = this, was = this.at; if (!times.some((q) => q.whole)) return false;
+    this.want = Math.min(this.last, Math.max(0, t)); if (!this.laid.bone) return false; this.step(hurry); const { times, want } = this, was = this.at; if (!times.some((q) => q.whole)) return false;
     const under = (d: number) => { let a = -1; times.forEach((q, i) => { if (q.whole && q.day <= d + 1e-6 && (a < 0 || q.day > times[a].day)) a = i; }); return a; }, over = (d: number) => { let b = -1; times.forEach((q, i) => { if (q.whole && q.day > d + 1e-6 && (b < 0 || q.day < times[b].day)) b = i; }); return b; };
     if (this.jumps) {
       const a = under(want), b = over(want); if (a >= 0 && (want - times[a].day < 1e-6 || (b >= 0 && times[b].day - times[a].day < EVERY * 2.1))) this.at = want;
       else { let n = -1; times.forEach((q, i) => { if (q.whole && (n < 0 || Math.abs(q.day - want) < Math.abs(times[n].day - want))) n = i; }); if (this.at < 0 || Math.abs(times[n].day - want) < Math.abs(this.at - want) - 1e-6) this.at = times[n].day; }
     } else { const b = over(this.at), end = b >= 0 && times[b].day - this.at < 4.5 * EVERY ? Math.max(...times.filter((q) => q.whole && q.day > this.at && q.day - this.at < 4.5 * EVERY).map((q) => q.day)) : this.at; this.at = Math.min(want, end, this.at + CATCH * dt); }
     let a = under(this.at), b = over(this.at); if (a < 0) a = b; if (b < 0 || times[b].day - times[a].day > 4.5 * EVERY) b = a; const [A, B] = [times[a], times[b]], f = a === b ? 0 : (this.at - A.day) / (B.day - A.day), first = !this.ready, other = this.shows[0] !== a || this.shows[1] !== b; if (this.at === was && !first && !other) return false;
-    const w = this.being.u.uWhen.value.set(0, 0, 0); w.setComponent(a, w.getComponent(a) + 1 - f); w.setComponent(b, w.getComponent(b) + f); if (other) { this.shows = [a, b]; this.look.live.up(this.laid.bone.mesh, B.faces, B.many, B.mids); }
+    const w = this.being.u.uWhen.value.set(0, 0, 0); w.setComponent(a, w.getComponent(a) + 1 - f); w.setComponent(b, w.getComponent(b) + f); if (other) { this.shows = [a, b]; this.look.live.up(this.laid.bone.mesh, B.faces, B.many, B.mids); this.laid.mass!.mesh.geometry.setDrawRange(0, B.lives); }
     this.look.live.went(this.being); if (first) this.isReady(); return true;
   }
   /** What comes out of it as something that can be touched: the ball each sac is blown to when it comes to another body, from day to day, and some places on its skin. It is laid out as `hull` and `tracks` are */

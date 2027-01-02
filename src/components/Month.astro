@@ -15,7 +15,7 @@ const line = (r: Through) => { let on = false; return r.values.map((v, i) => { i
 /** How sour the water is there, where that is known: one figure for all of its days, on a line from as sour as can be to full of lime */
 interface Water { ph: number; of: string; how: string; by: string; link: string }
 const known = (water.places as Record<string, Water>)[made.place], sour = made.kind && made.ph !== undefined && known ? { ...known, ph: made.ph } : null, SCALE = 9.4, by = sour ? sourness(sour.ph) : 0;
-const thins = by > 0.05 ? 'The sourer the water, the thinner its ribs, and the more of its pores run together.' : by < -0.05 ? 'The more lime there is in the water, the stouter its ribs.' : 'Neither sour nor limy, it leaves the ribs as they are.';
+const thins = by > 0.05 ? 'The sourer the water, the thinner its bone.' : by < -0.05 ? 'The more lime there is in the water, the stouter its bone.' : 'Neither sour nor limy, it leaves the bone as it is.';
 const under = (r: Through) => { const at = r.values.flatMap((v, i) => (v === null ? [] : [i])); return r.from === 0 && at.length === r.values.length ? `${line(r)}L${at.at(-1)! + 0.5} 100L${at[0] + 0.5} 100Z` : ''; };
 ---
 

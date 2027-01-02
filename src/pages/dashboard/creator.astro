@@ -12,7 +12,7 @@ import { getCollection, getEntry } from 'astro:content';
 import Dash from '../../layouts/Dash.astro';
 import Body from '../../components/Body.astro';
 import { monthsAt } from '../../grown/gather';
-import { handsOf, outsFor, TINTS, type HANDS } from '../../grown/hands';
+import { EVERY_OUT, everyHand, handsOf, outsFor, TINTS, type HANDS } from '../../grown/hands';
 import { daysMade, type Made } from '../../grown/made';
 import { nameOf, PLACES, SIX } from '../../grown/places';
 import { GROWN, read } from '../../server/grown';
@@ -77,13 +77,13 @@ const high = kind && start ? daysMade(start.body as Made).map((d) => d.own ?? 0.
       <button class="advance" id="advance" type="button" aria-expanded="false" aria-controls="advanced"><b>Advanced</b><span>Move it by hand, its colours, its words, its print</span></button>
       <div class="advanced" id="advanced" hidden>
         <p class="soft">Its place and its days made it. Each of these goes on from there, by degrees, and it stays the same body.</p>
-        {[['Its form', handsOf(kind), 'hand'], ['What comes out of it', outsFor(kind), 'tint'], ['Its colours', TINTS, 'tint']].map(([title, all, kind]) => (
+        {[['Its form', everyHand(kind), 'hand'], ['What comes out of it', EVERY_OUT.map((o) => outsFor(kind).find((f) => f.key === o.key) ?? o), 'tint'], ['Its colours', TINTS, 'tint']].map(([title, all, which]) => (
           <section>
             <h3>{title as string}</h3>
             {(all as typeof HANDS).map((h) => (
-              <label class="slide" title={`Given by ${h.by}`}>
+              <label class="slide" title={`Given by ${h.by}`} hidden={which === 'hand' ? !handsOf(kind).some((o) => o.key === h.key) : EVERY_OUT.some((r) => r.key === (h.key as string)) && !outsFor(kind).some((o) => o.key === (h.key as string))}>
                 <span class="top"><b>{h.name}</b><output data-out={h.key}></output></span>
-                <input type="range" min="-1" max="1" step="0.05" value="0" data-kind={kind as string} data-key={h.key} aria-label={`${h.name}: from ${h.less.toLowerCase()} to ${h.more.toLowerCase()}`} />
+                <input type="range" min="-1" max="1" step="0.05" value="0" data-kind={which as string} data-key={h.key} aria-label={`${h.name}: from ${h.less.toLowerCase()} to ${h.more.toLowerCase()}`} />
                 <span class="ends"><span>{h.less}</span><span class="by">{h.by}</span><span>{h.more}</span></span>
               </label>
             ))}
@@ -183,6 +183,7 @@ const high = kind && start ? daysMade(start.body as Made).map((d) => d.own ?? 0.
   .advanced section { display: grid; gap: 0.95rem; }
   .advanced h3 { font-size: 1.08rem; }
   .slide { display: grid; gap: 0.1rem; }
+  .slide[hidden] { display: none; }
   .slide .top { display: flex; justify-content: space-between; align-items: baseline; }
   .slide b { font-weight: 600; font-size: 0.92rem; }
   .slide output { font: 400 0.84rem var(--type); color: var(--paper); }
@@ -230,7 +231,7 @@ const high = kind && start ? daysMade(start.body as Made).map((d) => d.own ?? 0.
 <script>
   import { handOver, LEAST, saidOf } from '../../grown/press';
   import { dealt, madeFrom, weighed, type Gathered } from '../../grown/deal';
-  import { handsOf, outsFor, type Hand } from '../../grown/hands';
+  import { EVERY_OUT, handsOf, NEEDY, outsFor, type Hand } from '../../grown/hands';
   import { CALLED } from '../../grown/kinds';
   import { stampOf, type Made } from '../../grown/made';
   import { nameOf, placeOf } from '../../grown/places';
@@ -249,7 +250,7 @@ const high = kind && start ? daysMade(start.body as Made).map((d) => d.own ?? 0.
   let made: Made | null = null, id = start?.id, specimen = start?.specimen, /** what it was when it was last kept */ was = '', publishedAs = '', working = false, asked = 0;
   const now = () => JSON.stringify([made && [stampOf(made), made.place, made.other, made.tint], name.value.trim(), line.value.trim()]), look = () => JSON.stringify(made && [stampOf(made), made.tint]); let lookWas = '', stampWas = '';
   /** what stands out of it, and its pores: on a body that stands on a point (one from before), its points */
-  const counted = (arms: number, pores: number) => { const a = made?.kind ? CALLED[made.kind].limb[0] : 'point'; return `${arms || !made?.kind ? `${arms} ${a}${arms === 1 ? '' : 's'} · ` : ''}${many(pores)} pores`; };
+  const counted = (arms: number, pores: number) => { const a = made?.kind ? CALLED[made.kind].limb[0] : 'point'; return [(arms || !made?.kind) && `${arms} ${a}${arms === 1 ? '' : 's'}`, (pores || !arms) && `${many(pores)} pores`].filter(Boolean).join(' · '); };
   const stage = new Stage($('stage'), {
     day: (t) => tell(t), growing: (day, pores) => { $('phase').textContent = `Growing · ${dated(made!.days[Math.min(made!.days.length - 1, Math.max(0, Math.ceil(day) - 1))].date)} · ${many(pores)} cells`; },
     counts: (arms, pores) => { $('phase').textContent = counted(arms, pores); }, there: () => { limbs(); stand(); void remember(); },
@@ -272,8 +273,8 @@ const high = kind && start ? daysMade(start.body as Made).map((d) => d.own ?? 0.
     $('dealt').textContent = m.other ? 'This one was dealt its kind by these, as every one after the first is.' : `The first body of a month has ${measured ? 'what is measured there' : 'what weighs most'}. Every one after it is dealt its kind by these.`;
   };
   /** the sliders by what they move on this kind of body. One that has no arms can be given some: until then there is nothing to say of how those are */
-  const named = (kind: Made['kind']) => { for (const h of [...handsOf(kind), ...outsFor(kind)]) { const el = sliders.find((s) => s.dataset.key === h.key)!, l = el.closest('label')!, [less, by, more] = l.querySelectorAll('.ends span'); l.title = `Given by ${h.by}`; l.querySelector('b')!.textContent = h.name; less.textContent = h.less; by.textContent = h.by; more.textContent = h.more; el.setAttribute('aria-label', `${h.name}: from ${h.less.toLowerCase()} to ${h.more.toLowerCase()}`); } };
-  const limbs = () => { const none = !!made?.kind && !studio.came?.points.length; for (const el of sliders) if (['long', 'curl', 'hang'].includes(el.dataset.key!)) el.disabled = none; };
+  const named = (kind: Made['kind']) => { const has = [...handsOf(kind), ...outsFor(kind)].map((o) => o.key as string); for (const el of sliders) if (el.dataset.kind === 'hand' || EVERY_OUT.some((r) => r.key === el.dataset.key)) el.closest('label')!.hidden = !has.includes(el.dataset.key!); for (const h of [...handsOf(kind), ...outsFor(kind)]) { const el = sliders.find((s) => s.dataset.key === h.key)!, l = el.closest('label')!, [less, by, more] = l.querySelectorAll('.ends span'); l.title = `Given by ${h.by}`; l.querySelector('b')!.textContent = h.name; less.textContent = h.less; by.textContent = h.by; more.textContent = h.more; el.setAttribute('aria-label', `${h.name}: from ${h.less.toLowerCase()} to ${h.more.toLowerCase()}`); } };
+  const limbs = () => { const none = !!made?.kind && !studio.came?.points.length, need = NEEDY(made?.kind) as string[]; for (const el of sliders) if (['long', 'curl', 'hang'].includes(el.dataset.key!)) el.disabled = none && need.includes(el.dataset.key!); };
   /** which place, and which month: of the body that stands there, or of the one that is on its way */
   let at: { place: string; month: string } | null = null; const short = (m: string) => dated(`${m}-01`, { month: 'short' }).slice(0, 3), long = (m: string) => dated(`${m}-01`, { month: 'long', year: 'numeric' });
   const where = () => {

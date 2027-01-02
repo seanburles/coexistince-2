@@ -21,24 +21,31 @@ export function framed(all: ArrayLike<number>, centre: V, side: V, upward: V, fo
 }
 /** from which side a body is seen, and how it is held there: so many degrees round, so many up, and leaning by so many */
 export interface Stance { turn: number; rise: number; lean: number }
+/** the side that it is seen from as it is held so, and which way is up in that picture (what lies on its side is held by the line that it lies along) */
+export const seenAs = ({ turn, rise, lean }: Stance): { side: V; up: V } => { const { side, up } = sideOf(turn, rise, lean); return { side, up: lean === 90 ? axisOf(lean) : up }; };
 /** how it is first seen, wherever it is seen alone */
 export const FIRST = { turn: 290, rise: -8, lean: 0, fov: 19, fill: 0.86 };
 /** A month that lies on its side is seen lying: its tail to the left and its front to the right, a little from above. So each of its days is over the same day of the chart below it */
 export const LYING: Stance = { turn: -22, rise: 4, lean: 90 };
-/** Two kinds do not lie along a line. A shell that winds is seen from its side, and a round shield from over its plates: their days go round, or outward, and a line from the chart shows where each of them is */
-const WOUND: Partial<Record<Laid, Stance>> = { ledges: { turn: 78, rise: 6, lean: 0 }, shield: { turn: 25, rise: -48, lean: 0 } };
+/** Some kinds do not lie along a line: those that are bars and sheets have grown at both their ends, and lie aslant; a net stands aslant on its roots, and one looks into its mouth; foam stands aslant on its tail, for so round a body with thorns below it, laid flat, would be an animal that walks, and is turned so that no two of its openings are seen by themselves; a spiral is seen from the side on which its fine first end shows within its turns (from elsewhere that closes them to a ring, and a ring about a hole is an eye), with its broad end low and its horns up: with those below it, it would stand on legs; and a shell that has cracked from its middle is seen from above. Their days go outward, and a line from the chart shows where each of them is */
+const WOUND: Partial<Record<Laid, Stance>> = { rooms: { turn: 185, rise: 0, lean: 30 }, mantle: { turn: 28, rise: 10, lean: 58 }, waist: { turn: -26, rise: 38, lean: 60 }, basket: { turn: -40, rise: 26, lean: 40 }, shield: { turn: 16, rise: -14, lean: 52 }, slit: { turn: 20, rise: 56, lean: 0 } };
 export const straight = (kind?: Laid): boolean => !kind || !WOUND[kind];
 export const lyingOf = (kind?: Laid): Stance => (kind && WOUND[kind]) || LYING;
 /** and how it is held on its own in a high window: its front up, seen from its back */
 export const UPRIGHT: Stance = { turn: 0, rise: 18, lean: 0 };
 /** How each kind is held where two of them meet: so that what is its own can be seen, and its front, or its mouth, or where it stands open, is toward the other one. These are for the one on the left; the one on the right is held the other way round */
-const HELD: Record<Laid, Stance> = { rooms: { turn: 20, rise: 8, lean: 0 }, mantle: { turn: -10, rise: 10, lean: 35 }, waist: { turn: 20, rise: 10, lean: 0 }, basket: { turn: 20, rise: 14, lean: 0 }, shield: { turn: 25, rise: -48, lean: 0 }, slit: { turn: -36, rise: 12, lean: 8 }, ledges: { turn: 78, rise: 6, lean: 0 } };
-export const heldOf = (kind: Laid, left: boolean): Stance => { const h = HELD[kind]; return left ? h : { turn: -h.turn, rise: h.rise, lean: -h.lean }; };
+const HELD: Record<Laid, Stance> = { rooms: { turn: 185, rise: 0, lean: 30 }, mantle: { turn: 28, rise: 10, lean: 52 }, waist: { turn: -30, rise: 34, lean: 58 }, basket: { turn: -40, rise: 22, lean: 40 }, shield: { turn: -20, rise: 6, lean: 34 }, slit: { turn: 20, rise: 50, lean: 10 }, ledges: { turn: 0, rise: 10, lean: 46 } };
+/** (a spiral is seen from its one face on the left and from its other on the right, so that it winds the other way round there. And a foam is no more the same on both its sides: on either it is seen from where the most of its openings
+ * lie side by side, and no two thorns stand over a single one of them) */
+const RIGHT: Partial<Record<Laid, Stance>> = { rooms: { turn: -5, rise: 0, lean: -30 }, shield: { turn: -6, rise: 6, lean: -34 } };
+export const heldOf = (kind: Laid, left: boolean): Stance => { const h = HELD[kind]; return left ? h : RIGHT[kind] ?? { turn: -h.turn, rise: h.rise, lean: -h.lean }; };
+/** Foam is drawn out slantwise, and its openings with it: those stand steep on what leans the one way, if it is slanted so. On one that is slanted the other way they lie level, and then two of them beside each other are eyes, and one below those is a mouth */
+export const steepOf = (held: Stance): 1 | -1 => (held.lean < 0 ? -1 : 1);
 /** the line that whoever drags it turns it about: the one of the body's three that stands upright in the picture */
 export const axisOf = (lean: number): V => { const c = lean * Math.PI / 180; return [-Math.sin(c), Math.cos(c), 0]; };
 /** How one that lies on its side lies in its picture, which is a square: how wide it is to its height there, and where its first day is and where its last, from the left edge to the right. (`trunk` has six numbers to a place along it, and begins each with where that is.) One whose days go round, or outward, has its chart under all of it */
 export function lying(outline: ArrayLike<number>, centre: V, trunk: ArrayLike<number>, kind?: Laid): { wide: number; span: [number, number] } {
-  const { turn, rise, lean } = lyingOf(kind), { side } = sideOf(turn, rise, lean), up = axisOf(lean), right = unit(cross(up, side)), { at, far, wide } = framed(outline, centre, side, up, FIRST.fov, FIRST.fill), t = Math.tan(FIRST.fov * Math.PI / 360);
+  const { side, up } = seenAs(lyingOf(kind)), right = unit(cross(up, side)), { at, far, wide } = framed(outline, centre, side, up, FIRST.fov, FIRST.fill), t = Math.tan(FIRST.fov * Math.PI / 360);
   const across = (o: number) => { const v: V = [trunk[o] - at[0], trunk[o + 1] - at[1], trunk[o + 2] - at[2]]; return Number((0.5 + dot(v, right) / (far - dot(v, side)) / t / 2).toFixed(4)); };
   if (!straight(kind)) { const half = FIRST.fill * Math.min(1, wide) / 2; return { wide: Number(wide.toFixed(3)), span: [Number((0.5 - half).toFixed(4)), Number((0.5 + half).toFixed(4))] }; }
   return { wide: Number(wide.toFixed(3)), span: [across(0), across(trunk.length - 6)] };

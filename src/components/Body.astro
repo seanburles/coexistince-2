@@ -27,7 +27,7 @@ const { still, label, days = 31, span, high } = Astro.props;
       <div class="month" title={high ? 'Each bar is a day, as high as the water that shaped it. Under the body, day by day' : 'Each bar is the pores that grew in a day. A dot is a day on which a point began'}>
         <div class="bars" aria-hidden="true">{Array.from({ length: days }, (_, i) => <span style={high && `--a: ${(0.10 + 0.90 * high[i]).toFixed(3)}`}><b></b><i></i></span>)}</div>
         <i class="at" aria-hidden="true"></i>
-        <input type="range" min="0.6" max={days} step="0.01" value={days} aria-label="Day of the month" />
+        <input type="range" min="0" max={days} step="0.01" value={days} aria-label="Day of the month" />
       </div>
     </div>
     <div class="row">

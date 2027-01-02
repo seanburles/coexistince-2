@@ -1,7 +1,7 @@
 ---
 // Home: the premise, one living body, and a way in.
 //
-// The first of the six stands there grown, lying on its side as it does on its own page, so that there is one to see at once; then, one after
+// The first of the six stands there grown, as it does on its own page, so that there is one to see at once; then, one after
 // another, each of them is born and grows through its month, with the readings of the day that it is in. Under that all of them, each with the row of
 // its days: the six, and what the work has grown besides them (what a maker publishes stands among the specimens). (The page before this one: /lab/home-before.)
 import Site from '../layouts/Site.astro';
@@ -37,8 +37,8 @@ const first = six[0], end = first.made.days.length - 1;
     <section class="inner born">
       <header>
         <p class="meta">What grows them</p>
-        <h2>Each body is a month lying on its side, at one place on Earth.</h2>
-        <p class="lede">Its tail is the first day and its front the last. What the water did there decides how it grows, and the row under each of them shows that, day by day. Then wind bends it, hard rain opens windows in it, and cold thickens its wall.</p>
+        <h2>Each body is a month at one place on Earth.</h2>
+        <p class="lede">Every day adds a piece to it, and what has grown never moves again. What the water did there decides how it grows, and the row under each of them shows that, day by day. Then wind bends it, hard rain opens windows in it, and cold thickens its wall.</p>
       </header>
       <div class="cards">
         {six.map((f) => <Lying id={f.id} name={f.name} made={f.made} wide={f.wide} span={f.span} />)}
@@ -76,7 +76,7 @@ const first = six[0], end = first.made.days.length - 1;
   /* (as large as the body that is to live there: room.ts) */
   .hero .still { position: absolute; left: calc(var(--l) + (100% - var(--l) - var(--r)) / 2); top: calc(var(--t) + (100% - var(--t) - var(--b)) / 2); width: min((100dvh - var(--t) - var(--b)) * max(1, var(--wide)), 1.07 * (100vw - var(--l) - var(--r))); max-width: none; height: auto; translate: -50% -50%; transition: opacity 1.6s; }
   .hero.grown .still { opacity: 0; }
-  /* (never wider than its share of the window: the arms of a body reach to the edge of theirs) */
+  /* (never wider than its share of the window: the thorns and threads of a body reach to the edge of theirs) */
   .words { position: relative; display: grid; gap: 1.6rem; max-width: min(38rem, calc(var(--l) - var(--side) - 1.6rem)); }
   .words h1 { margin-left: -0.045em; font-size: clamp(2.6rem, 5.3vw, 6.6rem); }
   .acts { display: flex; gap: 1.8rem; align-items: center; margin-top: 0.8rem; }

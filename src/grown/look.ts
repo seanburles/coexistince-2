@@ -9,17 +9,19 @@
 // is made in one go (live.ts), and the photograph is laid over that when it is done.
 
 import * as THREE from 'three';
-import { Air } from './air';
+import { Air, readied } from './air';
 import { Drifts } from './drift';
 import type { Matter, Still } from './body';
 import type { Closer } from './closer';
 import { even } from './even';
-import { Live, type Being } from './live';
+import { Live, patched, type Being } from './live';
 import type { Out } from './out';
 import { SAC_STUFF, SAC_V } from './sacs';
+import { since } from './raw';
 import type { Soft } from './soft';
-import { clouds, HEAD, LAMPS, ROOM, STUFF, THROUGH, tuning } from './stuff';
+import { clouds, HEAD, HELD, LAMPS, LETS, ROOM, SHADE_F, STUFF, THROUGH, tuning } from './stuff';
 import { THREAD_STUFF, THREAD_V } from './threads';
+import { WEB_STUFF, WEB_V } from './webs';
 
 /** which lamp is lit at each exposure of sixteen: 4 is the room. Each has as many as the grain asks for that it leaves in the picture: the two behind the body leave most by far, and the room hardly any */
 const ROUND = [0, 1, 2, 0, 1, 3, 0, 1, 0, 2, 1, 0, 4, 1, 2, 0];
@@ -31,18 +33,17 @@ const DEAL = [0.5868104, 0.3116902, 0.6408905, 0.194042, 0.2869425, 0.3898142, 0
 const MOVES = 20;
 
 const COMMON = HEAD + /* glsl */ `
-uniform mat4 uView, uLens, uShade; uniform vec3 uEye, uLampAt, uLampAim, uLampTint; uniform float uLampPower, uLampWet, uRoom, uNear, uFar, uSeed, uTurn, uShare;`;
+uniform mat4 uView, uLens, uShade; uniform vec3 uEye, uLampAt, uLampAim, uLampTint; uniform float uLampPower, uLampWet, uRoom, uNear, uFar, uSeed, uTurn, uShare, uPoint;`;
 
-const VERTEX = COMMON + /* glsl */ `
+const VERTEX = COMMON + HELD + /* glsl */ `
 in vec3 position; in vec3 normal; in vec4 kind; out vec3 vP, vN; out vec4 vK;
-void main() { vP = position; vN = normal; vK = kind; vK.z -= 2. * floor(kind.z * .5); gl_Position = uLens * uView * vec4(position, 1.); }`;
+void main() { vP = position; vN = normal; vK = kind; heldOf(kind.z, vK.z); gl_Position = uLens * uView * vec4(position, 1.); }`;
 /** (of bone the third number says more than how warm it is there, and is left as it is) */
-const BONE_V = VERTEX.replace(' vK.z -= 2. * floor(kind.z * .5);', '');
-const SHADE_V = /* glsl */ `precision highp float; uniform mat4 uShade; in vec3 position; void main() { gl_Position = uShade * vec4(position, 1.); }`;
-const SHADE_F = /* glsl */ `precision highp float; out vec4 colour; void main() { colour = vec4(1.); }`;
+const BONE_V = VERTEX.replace(' heldOf(kind.z, vK.z);', '');
+const SHADE_V = /* glsl */ `precision highp float; uniform mat4 uShade; in vec3 position; in vec4 kind; out float vFilm, vSince; void main() { gl_Position = uShade * vec4(position, 1.); vFilm = ${LETS}; vSince = ${since('kind.y')}; }`;
 
 const LIGHT = COMMON + THROUGH + STUFF + /* glsl */ `
-in vec3 vP, vN; in vec4 vK; out vec4 colour;
+in vec3 vP, vN; in vec4 vK; out vec4 colour; void sized() { point_ = distance(uEye, vP) * uPoint; }
 uniform sampler2D uBoneShade, uFleshShade, uEven; uniform float uTexel; uniform vec2 uShift;
 float scattered(int x, int y) { return texelFetch(uEven, (ivec2(gl_FragCoord.xy + uShift) + ivec2(x, y)) & 63, 0).r; }
 float lottery(float layer) { return fract(scattered(int(layer) * 19, int(layer) * 43) + uTurn * ${DEAL[0]} + uSeed * .125 + layer * .31); } // evenly dealt among neighbouring points, and for each lamp from one of its turns to the next
@@ -62,15 +63,15 @@ vec3 lamp(vec3 P, out vec3 L) {
 
 const BONE_F = LIGHT + /* glsl */ `
 void main() {
-  vec3 V = normalize(uEye - vP), N = normalize(vN); if (dot(N, V) < 0.) N = -N;
-  Bone s = boneOf(vP, N, V, vK); cover(s.seen, 1.);
-  vec3 L, E = lamp(vP, L); float b, m; way(vP, s.N, b, m); vec3 by = E * toBone(b, m, s.old);
+  if (${since('vK.y')} < 0.) discard; vec3 V = normalize(uEye - vP), N = normalize(vN); if (dot(N, V) < 0.) N = -N;   // (that is still to come)
+  sized(); Bone s = boneOf(vP, N, V, vec4(vK.x, max(vK.y, 0.), vK.zw)); cover(s.seen, 1.);
+  vec3 L, E = lamp(vP, L); float b, m; way(vP, s.N, b, m); vec3 by = E * toBone(b, m, s.old, s.soft);
   colour = vec4((uRoom > 0. ? boneRoom(s, by * (.5 + .5 * dot(s.N, L))) : boneLit(s, V, L, by, 1. - .8 * b, 0.)) + s.own, 1.);
 }`;
 const FLESH_F = LIGHT + /* glsl */ `
 void main() {
   vec3 V = normalize(uEye - vP), N = normalize(vN); if (dot(N, V) < 0.) N = -N;
-  Flesh s = fleshOf(vP, N, V, vK); cover(s.seen, 3.);
+  sized(); Flesh s = fleshOf(vP, N, V, vK); cover(s.seen, 3.);
   vec3 L, E = lamp(vP, L); float b, m; way(vP, s.N, b, m);
   colour = vec4((uRoom > 0. ? fleshRoom(s, E * toFlesh(b, m, .5) * (.42 + .42 * dot(s.N, L))) : fleshLit(s, V, L, E * toFlesh(b, m, .9), E * toFlesh(b, m, .75), E * toWet(b, m) * uLampWet, 0.)) + s.own, 1.);
 }`;
@@ -83,31 +84,43 @@ void main() {
 
 /** The sacs. They are laid over what is behind them, and not left to chance; and so that they pass for those of the moving picture, a lamp is to their wet skin what it is there: one soft face */
 const SACK_V = COMMON + SAC_V + /* glsl */ `
-out vec3 vP, vN; out vec4 vK;
-void main() { vP = vN = vec3(1.); vK = vec4(0.); if (!laid()) { gl_Position = vec4(2., 2., 2., 1.); return; } vP = gP; vN = gN; vK = gK; gl_Position = uLens * uView * vec4(gP, 1.); }`;
+out vec3 vP, vN; out vec4 vK; out vec2 vFoot;
+void main() { vP = vN = vec3(1.); vK = vec4(0.); vFoot = vec2(0.); if (!laid() || (sacOf(int(at.w + .5)).there > 2.5 && dot(gOut, uEye - gC) < 0.)) { gl_Position = vec4(2., 2., 2., 1.); return; } vP = gP; vN = gN; vK = gK; vFoot = gFoot; gl_Position = uLens * uView * vec4(gP, 1.); }`;
 const SACK_F = LIGHT + SAC_STUFF + /* glsl */ `
-uniform vec3 uLampMid; uniform float uLampWide;
+uniform vec3 uLampMid; uniform float uLampWide; in vec2 vFoot;
 void main() {
-  vec3 V = normalize(uEye - vP); Sack s = sackOf(vP, normalize(vN), V, vK); vec3 L, E = lamp(vP, L), sum; float b, m; way(vP, s.N, b, m);
+  sized(); vec3 V = normalize(uEye - vP); Sack s = sackOf(vP, normalize(vN), V, vK); vec3 L, E = lamp(vP, L), sum; float b, m; way(vP, s.N, b, m);
   if (uRoom > 0.) sum = s.c / PI * E * toFlesh(b, m, .5) * (.42 + .42 * dot(s.N, L)) * (s.wall + .5 * s.full * mix(.72, .20, s.clear)) * uDay;
   else {
     vec3 at = uLampMid - vP; float d = dot(at, at), wet = toWet(b, m), size = uLampWide * uLampWide; at /= sqrt(d); E = uLampTint * uLampPower * uShare * max(dot(-at, uLampAim), 0.) / (PI * d);
     sum = sackLit(s, V, at, E * toFlesh(b, m, .82), E * wet * uLampWet, uLampTint * uLampPower * uShare / (PI * PI * size) * pane(vP, reflect(-V, s.N), uLampMid, uLampAim, uLampWide) * wet, size / (9. * d));
   }
-  colour = vec4(s.own + sum, sackSeen(s));
+  colour = vec4(s.own + sum, sackSeen(s)) * footOf(vK.x, vFoot);
 }`;
 
 /** and the threads, that way too */
 const FINE_V = COMMON + THREAD_V + /* glsl */ `
-uniform float uPoint; out vec3 vP, vN; out vec4 vK; out vec2 vTurn; flat out vec3 vLight;
+out vec3 vP, vN; out vec4 vK; out vec2 vTurn; flat out vec3 vLight;
 void main() { int i = int(at.z + .5); vTurn = vec2(1., 0.); vP = vN = vec3(1.); vK = vec4(0.); vLight = vec3(0.); if (!laidAs(1.1 * distance(uEye, node(i, 10, 0).xyz) * uPoint)) { gl_Position = vec4(2., 2., 2., 1.); return; } vP = gP; vN = gN; vK = gK; vTurn = gTurn; vLight = vec3(gLong, node(i, 1, 2).zw); gl_Position = uLens * uView * vec4(gP, 1.); }`;
 const FINE_F = LIGHT + THREAD_STUFF + /* glsl */ `
 uniform vec3 uLampMid; uniform float uLampWide; in vec2 vTurn; flat in vec3 vLight;
 void main() {
-  vec3 V = normalize(uEye - vP), N = normalize(vN); Fine s = fineOf(vP, N, V, vK, vTurn, vLight.x, vLight.y, vLight.z); vec3 L, E = lamp(vP, L), sum; float b, m; way(vP, N, b, m);
+  vec3 V = normalize(uEye - vP), N = normalize(vN); sized(); Fine s = fineOf(vP, N, V, vK, vTurn, vLight.x, vLight.y, vLight.z, fwidth(vK.x) * vLight.x); vec3 L, E = lamp(vP, L), sum; float b, m; way(vP, N, b, m);
   if (uRoom > 0.) sum = s.c / PI * E * toFlesh(b, m, .5) * (.42 + .42 * dot(N, L)) * s.seen * uDay;
   else { vec3 at = uLampMid - vP; float d = dot(at, at); at /= sqrt(d); E = uLampTint * uLampPower * uShare * max(dot(-at, uLampAim), 0.) / (PI * d); sum = fineLit(s, V, at, E * toFlesh(b, m, .82), E * toWet(b, m) * uLampWet, uLampWide * uLampWide / (9. * d)); }
   colour = vec4(s.own + sum, s.seen);
+}`;
+
+/** The sheets. Of them that is there by chance which can be seen through: so they stand among the bone and before and behind one another as they do in the room */
+const WEBS_V = COMMON + '\n#define PATCHED\n' + WEB_V + /* glsl */ `
+out vec3 vP, vN, vRest; out vec4 vK, vWeb, vOn, vOut; out vec2 vEdge;
+void main() { vP = vN = vRest = vec3(1.); vK = vWeb = vOn = vOut = vec4(0.); vEdge = vec2(0.); if (!laid()) { gl_Position = vec4(2., 2., 2., 1.); return; } vP = gP; vN = gN; vWeb = gWeb; vEdge = gEdge; vOn = gOn; vOut = gOut; vRest = gRest; gl_Position = uLens * uView * vec4(gP, 1.); }`;
+const WEBS_F = LIGHT + WEB_STUFF + /* glsl */ `
+in vec4 vWeb, vOn, vOut; in vec2 vEdge; in vec3 vRest;
+void main() {
+  vec3 V = normalize(uEye - vP), N = normalize(vN); if (dot(N, V) < 0.) N = -N; sized(); Web s = webOf(vP, vRest, N, V, vWeb, vEdge, vOn, vOut); cover(s.seen, 5. + 1.37 * vWeb.w);
+  vec3 L, E = lamp(vP, L); float b, m; way(vP, N * sign(dot(N, L) + 1e-6), b, m);
+  colour = vec4((uRoom > 0. ? webRoom(s, E * toFlesh(b, m, .5) * .5) : webLit(s, V, L, E * toFlesh(b, m, .82), E * toWet(b, m) * mix(1., uLampWet, .5), 0.)) + s.own, 1.);
 }`;
 
 const SHEET_V = /* glsl */ `precision highp float; in vec3 position; void main() { gl_Position = vec4(position.xy, 0., 1.); }`;
@@ -182,9 +195,11 @@ export class LookAt {
   }
   /** what the sacs of a body are drawn with, their far walls and then their near ones; and its threads */
   private outs(soft: { list: THREE.Texture | null; ropes: THREE.Texture | null }) { const uniforms = { ...this.u, uSacs: { value: soft.list }, uThreads: { value: soft.ropes } }; return ([[SACK_V, SACK_F, THREE.BackSide], [SACK_V, SACK_F, THREE.FrontSide], [FINE_V, FINE_F, THREE.FrontSide]] as const).map(([vertexShader, fragmentShader, side]) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms: uniforms as never, side, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); }
+  /** what its sheets are drawn with */
+  private webs(soft: { sheets: Soft['sheets'] | null }) { return new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: WEBS_V, fragmentShader: WEBS_F, uniforms: { ...this.u, ...Object.fromEntries(Object.entries(soft.sheets ?? { uLay: null, uLaws: null, uOwns: null, uHoles: null, uBreath: new THREE.Vector4(), uEnds: new Array(48).fill(0) }).map(([k, value]) => [k, { value }])) } as never, side: THREE.DoubleSide }); }
   /** what comes out of the body, its sacs and its threads: how they are is said in `soft`. (Whenever that goes on, the photograph has to be begun again) */
   comes(o: Out, soft: Soft): THREE.Mesh[] {
-    const all = this.live.comes(o, soft), [sacs, threads] = all, [far, near, fine] = this.outs(soft), m = new THREE.Mesh(sacs.geometry, near); sacs.material = far; sacs.renderOrder = 3; m.renderOrder = 4; m.frustumCulled = false; sacs.add(m); threads.material = fine; threads.renderOrder = 5; this.out.add(...all); this.begin(); return all;
+    const all = this.live.comes(o, soft), [sacs, threads, webs] = all, [far, near, fine] = this.outs(soft), m = new THREE.Mesh(sacs.geometry, near); sacs.material = far; sacs.renderOrder = 3; m.renderOrder = 4; m.frustumCulled = false; sacs.add(m); threads.material = fine; threads.renderOrder = 5; if (webs) { const w = new THREE.Mesh(patched(o.webs!.patches), this.webs(soft)); w.frustumCulled = false; webs.geometry.addEventListener('dispose', () => w.geometry.dispose()); webs.material = new THREE.Material(); webs.material.visible = false; webs.add(w); } this.out.add(...all); this.begin(); return all;
   }
   /** room on the card for one surface of a body, as it stands at three times; `fill` puts a part of one of them there */
   lay(as: 'bone' | 'flesh' | 'film', corners: number, index: Uint32Array, being: Being, round?: Still['round']): Laid {
@@ -196,8 +211,8 @@ export class LookAt {
   }
   /** makes ready all that it draws with, before there is anything to draw: what one body takes that can be photographed, or what those in a room take */
   warm(times = false): Promise<unknown> {
-    const r = this.renderer, g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['kind', 4]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n)); const all = new THREE.Scene(), last = new THREE.Scene(); for (const m of times ? [this.avg] : [...Object.values(this.stuffs), ...this.outs({ list: null, ropes: null }), this.shadeStuff, this.avg]) all.add(new THREE.Mesh(g, m)); last.add(new THREE.Mesh(g, this.finish));
-    const live = this.live.warm(times); r.setRenderTarget(this.one); const a = r.compileAsync(all, this.none); r.setRenderTarget(null); return Promise.all([live, a, r.compileAsync(last, this.none), this.air.warm()]);
+    const r = this.renderer, g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['kind', 4]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n)); const all = new THREE.Scene(), last = new THREE.Scene(); for (const m of times ? [this.avg] : [...Object.values(this.stuffs), ...this.outs({ list: null, ropes: null }), this.webs({ sheets: null }), this.shadeStuff, this.avg]) all.add(new THREE.Mesh(g, m)); last.add(new THREE.Mesh(g, this.finish));
+    const live = this.live.warm(times); r.setRenderTarget(this.one); const a = readied(r, all, this.none); r.setRenderTarget(null); return Promise.all([live, a, readied(r, last, this.none), this.air.warm(), this.drifts.warm()]);
   }
   /** a surface that is in it already stands otherwise: these take the place of what it had. `used` is how many of its corners count, and `many` how much of its index */
   renew(mesh: THREE.Mesh, m: Partial<Matter> & { raw?: Float32Array; used?: number; many?: number; faces?: number }) {

@@ -32,14 +32,14 @@ bool laid() { return laidAs(0.); }`;
 export const THREAD_STUFF = /* glsl */ `
 struct Fine { vec3 N, c, ink, own; float f, wall, core, seen, root; };
 float lensed = 0.;   // (how far the lens spreads it there)
-// \`turn\` is how far round it one is, \`long_\` how long it is, \`beat\` how far the light in it has run, and \`lit\` how strong that is
-Fine fineOf(vec3 P, vec3 N, vec3 V, vec4 kind, vec2 turn, float long_, float beat, float lit) {
+// \`turn\` is how far round it one is, \`long_\` how long it is, \`beat\` how far the light in it has run, \`lit\` how strong that is, and \`step_\` how far one goes along it from one point of the picture to the next
+Fine fineOf(vec3 P, vec3 N, vec3 V, vec4 kind, vec2 turn, float long_, float beat, float lit, float step_) {
   Fine s; s.N = N; float a = max(kind.x, 0.), l = a * long_, root = smoothstep(.055, -.015, kind.x), nv = max(dot(N, V), 0.), on = step(0., kind.x); s.f = 1. - nv; s.root = root;
   // It is a thread of clear flesh: one sees through its middle, and its edges are bright. There is a fine canal in it, that keeps the colour of the body for longer than the rest
   vec3 own = mix(uHigh, uAmber, .3 * kind.z), pale = mix(uPale, vec3(1.), .55); own = mix(own, uGift, kind.w * .9); pale = mix(pale, mix(uGift, vec3(1.), .45), kind.w * .8);
   s.core = smoothstep(.80, .97, nv) * mix(.55, .06, pow(a, .5)); s.wall = mix(.04, .80, pow(s.f, 2.2)); s.c = mix(mix(own, pale, clamp(.30 + 1.6 * a, 0., 1.)), own, max(.85 * root, .8 * s.core)); s.ink = mix(vec3(1.), inked(kind.w * .9), max(.6 * root, s.core));
   // (its skin has fine bands about it, none like the next, that catch the light: one sees them from quite near)
-  float px = fwidth(l) + 1e-5, fine = smoothstep(.0060, .0018, max(px, lensed)), band = cloud(vec3(l * 190. + .55 * turn.x, kind.z * 40. + .35 * turn.y, 3.7), 2, .5) - .5; s.wall = max(0., s.wall + .30 * band * fine * on * (1. - root)); s.N = normalize(N + .16 * band * fine * on * (N - V * nv));
+  float px = step_ + 1e-5, fine = smoothstep(.0060, .0018, max(px, lensed)), band = cloud(vec3(l * 190. + .55 * turn.x, kind.z * 40. + .35 * turn.y, 3.7), 2, .5) - .5; s.wall = max(0., s.wall + .30 * band * fine * on * (1. - root)); s.N = normalize(N + .16 * band * fine * on * (N - V * nv));
   s.seen = clamp(mix(mix(.95, .40, pow(a, .7)) * s.wall + s.core + .05, .90, root), 0., 1.) * mix(smoothstep(-1., -.35, kind.x), 1., on);
   // (and there are lights in its canal, each at its place: a beat runs along them from the body outward)
   float x = (fract(l / .085 - .8) - .5) * .085, w = max(max(.0041, .7 * px), .55 * lensed), dot_ = exp(-x * x / (w * w)) * (.0041 / w) * smoothstep(.35, .92, nv), halo = .16 * exp(-x * x / (.017 * .017)), wave = pow(.5 + .5 * cos(6.2832 * (a * 1.25 - beat + kind.z)), 4.), k = (dot_ + halo) * (.30 + 1.8 * lit * wave) * mix(1., .55, a) * smoothstep(.02, .09, a) * smoothstep(1., .93, a);

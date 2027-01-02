@@ -8,10 +8,11 @@
 
 import { dayOf, lifeOf, poser } from './life.ts';
 import { netOf, type Net } from './net.ts';
+import { isRaw, rawSkeleton } from './rawbody.ts';
 import { rounded, shapeOf } from './shape.ts';
 import type { Grown } from './sim.ts';
 
-export interface Print { pos: Float32Array; index: Uint32Array; /** how many of its pores are open, and how many were as it was grown */ open: number; were: number; /** how many of its threads had to be made stouter, of how many */ stouter: number; threads: number }
+export interface Print { pos: Float32Array; index: Uint32Array; /** how many of its pores are open, and how many were as it was grown */ open: number; were: number; /** how many of its threads had to be made stouter, of how many */ stouter: number; threads: number; /** what is printed with its bone as closed pieces that go into it: its sheets, and the flakes of salt on it; and how many pieces that comes to. (`both`: it is two that have grown together, so there is the other one, and the net between them, besides) */ set?: { sheets: number; salt: number; parts: number; both?: boolean } }
 
 /** `mm` is how long its longest side is to be, and `least` the thinnest a thread may be, both in millimetres. */
 export function printOf(net: Net, mm: number, least: number): Print {
@@ -30,7 +31,7 @@ export function printOf(net: Net, mm: number, least: number): Print {
 }
 
 /** the same of a body as it stands on its last day. Nothing is worked out of what lives in it, so this takes a few seconds only */
-export const skeletonOf = (g: Grown, mm: number, least: number): Print => { const net = netOf(g), life = lifeOf(g, net); return printOf(dayOf(g, net, poser(g, net, life)(life.days[life.days.length - 1])), mm, least); };
+export const skeletonOf = (g: Grown, mm: number, least: number): Print => { if (isRaw(g.build)) return rawSkeleton(g, mm, least); const net = netOf(g), life = lifeOf(g, net); return printOf(dayOf(g, net, poser(g, net, life)(life.days[life.days.length - 1])), mm, least); };
 
 /** how wide a round hole goes through a pore between its walls: half its width, or less than nothing where the walls meet */
 function clear({ J, Jn, M, wide, loop, walls }: Net, i: number): number {

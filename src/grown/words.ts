@@ -4,9 +4,11 @@ import type { Sign } from './body.ts';
 import type { Deed, Tie, Why } from './course.ts';
 import { CALLED, sendsOf } from './kinds.ts';
 import { HEAVY, type Laid } from './laid.ts';
-import type { Made } from './made.ts';
+import { daysMade, habitMade, threaded, type Made } from './made.ts';
 import { climate, driveOf, thirst, type Row } from './nature.ts';
 import { drives, placeOf, warms, type Place } from './places.ts';
+import { hasSkin } from './skin.ts';
+import { speedOf } from './speed.ts';
 import { isMeasured, isUnseen, MEASURED, toldOf } from './water.ts';
 
 export const number = (v: number, digits = 1): string => (Math.abs(v) < 0.5 * 10 ** -digits ? '0' : v.toFixed(digits).replace('-', '−'));
@@ -23,16 +25,21 @@ export interface Said { name: string; value: string; unit: string; does: string 
 /** whether what fell that day fell as snow */
 const snowy = (r: Row) => r.snow > 0.05 && r.snow >= r.rain * 0.5;
 /** what the rain does to each kind (laid.ts) */
-const falls = (kind: Laid) => (kind === 'basket' ? 'spines of its crown' : kind === 'slit' ? 'how closed it is' : 'windows');
+const falls = (kind: Laid) => (kind === 'basket' ? 'size of its meshes' : kind === 'waist' ? 'room between its streams' : isLace(kind) ? 'size of its pores' : 'windows');
+/** the kinds in which every day's rain has a say in how wide the pores of that day are (raw.ts) */
+const isLace = (kind?: Laid) => kind === 'rooms' || kind === 'mantle' || kind === 'waist' || kind === 'shield' || kind === 'slit' || kind === 'ledges';
 /** and what the water of its place does, in as few words: the first of its readings */
-const DRAWS: Record<Laid, string> = { rooms: 'how large its rooms are', mantle: 'how wide its sheets are', waist: 'where its waist is', basket: 'how broad it is', shield: 'how broad it is', slit: 'how far it is open', ledges: 'how far its plates stand off' };
+const DRAWS: Record<Laid, string> = { rooms: 'its chambers, and its necks', mantle: 'how much its sheets fold', waist: 'how far its streams run', basket: 'how broad it is', shield: 'how large its bubbles are', slit: 'how often its cracks fork', ledges: 'how large its flakes of salt are' };
+/** and what the wind does */
+const LEANS: Record<Laid, string> = { rooms: 'its lean', mantle: 'how its sheets lie', waist: 'its lean', basket: 'its curve', shield: 'slant of its bubbles', slit: 'depth of its flutes', ledges: 'its lean' };
 export function readingsOf(m: Made, i: number): Said[] {
   const p = placeOf(m.place)!, r = m.days[i]; if (m.kind) {
     const t = toldOf(p.id, m.kind, m.days, p.year), v = t.values[i], all: Said[] = [
-      { name: t.name, value: v === null ? (isUnseen(p.id, m.kind, m.days) ? UNSEEN : '—') : signed(v, t.digits, m.kind, t.measured), unit: v === null ? '' : t.unit, does: DRAWS[m.kind] }, { name: 'Wind', value: number(r.wind, 0), unit: 'km/h', does: 'its curve' },
-      snowy(r) ? { name: 'Snow', value: number(r.snow), unit: 'cm', does: falls(m.kind) } : { name: 'Rain', value: number(r.wet), unit: 'mm', does: falls(m.kind) }, { name: 'Air', value: number(r.air), unit: '°C', does: 'thickness of its wall' },
+      { name: t.name, value: v === null ? (isUnseen(p.id, m.kind, m.days) ? UNSEEN : '—') : signed(v, t.digits, m.kind, t.measured), unit: v === null ? '' : t.unit, does: DRAWS[m.kind] }, { name: 'Wind', value: number(r.wind, 0), unit: 'km/h', does: LEANS[m.kind] },
+      snowy(r) ? { name: 'Snow', value: number(r.snow), unit: 'cm', does: falls(m.kind) } : { name: 'Rain', value: number(r.wet), unit: 'mm', does: falls(m.kind) }, { name: 'Air', value: number(r.air), unit: '°C', does: m.kind === 'mantle' || m.kind === 'waist' ? 'thickness of its bone' : m.kind === 'basket' ? 'thickness of its threads' : 'thickness of its wall' },
     ];
-    if (shaken(r)) all.push({ name: 'Earthquake', value: number(r.magnitude), unit: '', does: 'a seam that stays' }); return all;
+    if (typeof r.humid === 'number') all.push({ name: 'Humidity', value: number(r.humid, 0), unit: '%', does: 'how full its soft body is' });
+    if (shaken(r)) all.push({ name: 'Earthquake', value: number(r.magnitude), unit: '', does: hasSkin(m.kind) ? 'dark shapes on its skin' : 'a seam that stays' }); return all;
   }
   const d = drives(p), f = d.of(r), all: Said[] = [
     { name: 'Wind', value: number(r.wind, 0), unit: 'km/h', does: 'points' },
@@ -83,27 +90,27 @@ export const BEING = { attract: 'Attracting', hesitate: 'Hesitating', repel: 'Re
 export function between(tie: Tie, made: [Made, Made], rows: [Row, Row], names: [string, string]): string {
   const all = [0, 1].filter((i) => (tie.be === 'attract' ? tie.open[i] > 0 : tie.be === 'repel' ? tie.open[i] < 0 : true)).map((i) => said(made[i], names[i], rows[i], tie.open[i], tie.why[i])).filter((s) => s !== null);
   if (all.length === 2 && all[0].what === all[1].what && all[0].does === all[1].does) return `${all[0].what} ${all[0].does} both.`;
-  if (!all.length) return { attract: 'They stay by each other.', hesitate: 'Neither of them is sure.', repel: 'They stay apart.' }[tie.be];
+  // (where no reading of that day makes them so, the word stands by itself: what they do is to be seen)
   return all.map((s) => `${s.what} ${s.does} ${s.who}.`).join(' ');
 }
 
 /** what of a body its kind stands for, when a new one has that from it */
-const SHAPES: Record<Laid, string> = { rooms: 'grows room by room', mantle: 'has the folded sheets', waist: 'stands on long arms', basket: 'stands open', shield: 'spreads as a shield', slit: 'curls up as a pod', ledges: 'winds up as a shell' }, WALLS: Record<Laid, string> = { rooms: 'the sieve', mantle: 'the lace', waist: 'the fluted bone', basket: 'the long pores', shield: 'the cracked plates', slit: 'the bands', ledges: 'the crust of plates' };
-const ofPh = (v: number) => `pH ${number(v)}`;
+const SHAPES: Record<Laid, string> = { rooms: 'winds outward in chambers', mantle: 'has the folded sheets', waist: 'runs in streams', basket: 'grows as a net', shield: 'sets as foam', slit: 'cracks from its middle outward', ledges: 'winds as it grows' }, WALLS: Record<Laid, string> = { rooms: 'the lace', mantle: 'the bars', waist: 'the streams', basket: 'the meshes', shield: 'the bubbles', slit: 'the clear ice', ledges: 'the flakes' };
+export const ofPh = (v: number) => `pH ${number(v)}`;
 /** What comes of it when two are together (course.ts), for whoever hears the page and cannot see it, in two short sentences: why that comes of it, and what there is to be seen. `days` is how many of their days they had been together when it began, and `on` how far it has gone: of a new one, from its first day (0) to when its skin is gone (1). `feeds`: they are drawn to that, and it lives on them */
 export function comingOf(d: Deed, made: [Made, Made], names: [string, string], days: number, on = 0, feeds = false): string {
   const [a, b] = made, { who } = d, two = a.ph !== undefined && b.ph !== undefined ? `, ${ofPh(a.ph)} and ${ofPh(b.ph)}` : '';
   switch (d.does) {
     case 'gives': return `${names[who]} was the fuller of the two when they met, so it gives. It shrinks, and ${names[1 - who]} grows.`;
     case 'pales': return `Their waters do not agree${two}. Where they touch, both lose their colour.`;
-    case 'joins': return on < 0.5 ? `Their waters are alike${two}, and they have stayed together for ${days} days. One skin closes round both.` : 'They have one skin, one colour and one beat, and do not part again.';
+    case 'joins': if (d.even && made.some(threaded)) return on < 0.5 ? `Their waters are in balance${two}, and they have stayed together for ${days} days. Tendrils reach over from one to the other, and turn to bone.` : 'A net of bone joins the two. They have one skin, one colour and one beat, and do not part again.'; return on < 0.5 ? `Their waters are alike${two}, and they have stayed together for ${days} days. One skin closes round both.` : 'They have one skin, one colour and one beat, and do not part again.';
     case 'makes': { if (feeds) return 'Both of them feed the new body. It grows, and they shrink a little.'; const [s, w] = [1 - who, who], k = made[s].kind!, q = made[w].kind!; return on < 0 ? `Their waters are far apart${two}, and they have stayed together for ${days} days. Something begins between them.` : `${on < 1 ? 'It grows in a clear skin' : 'It has come out of its skin'}, and is like neither: it ${SHAPES[k]} like ${names[s]}, in ${WALLS[q]} of ${names[w]}.`; }
   }
 }
 /** What comes of a whole meeting, for whoever has only one of the two before them (`me`): in a sentence or two */
-export function comesOf(deeds: Deed[], me: 0 | 1, other: string): string {
+export function comesOf(deeds: Deed[], me: 0 | 1, other: string, made: [Made, Made]): string {
   const has = (what: Deed['does']) => deeds.filter((d) => d.does === what), gives = has('gives'), [mine, theirs] = [me, 1 - me].map((who) => gives.some((d) => d.who === who));
-  if (has('joins').length) return 'Their waters are alike. In the end the two become one.'; if (has('makes').length) return 'Their waters are far apart. Both lose their colour where they touch, and between them a new body begins.';
+  if (has('joins').length) return has('joins')[0].even && made.some(threaded) ? 'Their waters are in balance. In the end a net of bone joins the two.' : 'Their waters are alike. In the end the two become one.'; if (has('makes').length) return 'Their waters are far apart. Both lose their colour where they touch, and between them a new body begins.';
   if (has('pales').length) return 'Their waters are far apart. Both lose their colour where they touch.'; return mine && theirs ? `By turns the one gives and shrinks, and the other grows.` : mine ? `It gives, and shrinks. ${other} grows.` : theirs ? `${other} gives, and shrinks. This one grows.` : 'They keep apart.';
 }
 /** how a body gets at the other one: with threads, or by the water that both of them are in */
@@ -125,7 +132,7 @@ export function kindOf(p: Place): string {
 
 /** one reading through all of a body's days, for whoever draws it */
 export interface Through {
-  key: 'own' | 'wind' | 'flow' | 'wet' | 'warm' | 'cold' | 'quake'; name: string; unit: string; digits: number; /** whether it is measured from where it stood at first, so that more than that is written with a plus */ plus?: boolean; /** as a line, or as a column to each day; or as pools, where they lay */ as: 'line' | 'columns' | 'pools';
+  key: 'own' | 'wind' | 'flow' | 'wet' | 'warm' | 'cold' | 'humid' | 'quake' | 'growth'; name: string; unit: string; digits: number; /** whether it is measured from where it stood at first, so that more than that is written with a plus */ plus?: boolean; /** as a line, or as a column to each day; or as pools, where they lay */ as: 'line' | 'columns' | 'pools';
   values: (number | null)[]; /** what is said of a day on which nothing was read (else a dash) */ blank?: string; /** the ends of its scale, and a line across it that means something */ from: number; to: number; at?: { v: number; says: string }; /** what it does to any body, and what it did in this month */ does: string; said: string;
   /** where the pools lay: on which of its days each stands on the body, how far to its one side or the other (-1 to 1), and how large (to 1) */ pools?: number[][]; /** who measured it, and where that can be looked up */ by?: { who: string; link: string; live?: { says: string; link: string } };
 }
@@ -150,27 +157,29 @@ export function monthOf(p: Place, rows: Row[]): Through[] {
   return all;
 }
 
-// --- a body that is a month lying on its side: laid.ts ---
+// --- a body of one of the seven kinds: laid.ts ---
 
 export const many = (v: number, digits = 0): string => v.toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace('-', '−');
 const month = (rows: Row[]) => dated(rows[0].date, { month: 'long' });
 /** from where the wind came */
 export const windFrom = (r: Row): string => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(((Math.atan2(-r.u, -r.v) * 180) / Math.PI + 360) / 45) % 8];
-/** how one reads such a body, whatever its kind */
-export const reading = (rows: Row[]): string => `It is a month lying on its side. Its tail is ${dated(rows[0].date)} and its front ${dated(rows.at(-1)!.date)}.`;
+/** how one reads such a body: from its tail to its front; or, if it has grown on at both its ends, or round itself, from its middle outward */
+export const reading = (rows: Row[], kind?: Laid): string => (kind === 'mantle' || kind === 'waist' ? `It is a month. It began in its middle on ${dated(rows[0].date)}, and went on from there at both its ends until ${dated(rows.at(-1)!.date)}.` : kind === 'rooms' ? `It is a month. The spiral begins in its middle on ${dated(rows[0].date)}, and its last chamber is ${dated(rows.at(-1)!.date)}.` : kind === 'basket' ? `It is a month. Its roots are ${dated(rows[0].date)}, and its wide hem is ${dated(rows.at(-1)!.date)}.` : kind === 'slit' ? `It is a month. It began in its middle on ${dated(rows[0].date)}, and went on outward from there. Its rolled edge was laid last, until ${dated(rows.at(-1)!.date)}.` : kind === 'shield' ? `It is a month. Its tail is ${dated(rows[0].date)}, and its round front is ${dated(rows.at(-1)!.date)}.` : `It is a month lying on its side. Its tail is ${dated(rows[0].date)} and its front ${dated(rows.at(-1)!.date)}.`);
 
 const DOES: Record<Laid, string> = {
-  rooms: 'Each time it has risen the body buds one more room, with two arms. The higher it rose, the larger.',
-  mantle: 'The further the two are apart, the wider the sheets at both its sides, and the closer they fold.',
-  waist: 'The waist lies where the surface is: the higher the river stands, the further along the body. For as long as it is below that it puts out one pair of long arms after another.',
-  basket: 'It is broad where much rain had come down, and slim where little had.',
-  shield: 'The more water the air could take, the further its shield spreads, all round at once.',
-  slit: 'The pod stays closed in the frost, and opens along its back as far as that lets go.',
-  ledges: 'The further it moves in a day, the further the plates of that day stand off the shell; and a long way in one day drives out a pair of thorns.',
+  rooms: 'Where it stands high a wide chamber is laid, with horns, and where it sinks a neck. The further it moves in a few days, up or down, the wider the spiral opens there.',
+  mantle: 'The further the two are apart, the longer each row of its sheets is than the one before, and the more they fold. Each time that begins to widen again, the body goes on at its other end, and leaves two thorns.',
+  waist: 'The higher the river stands, the further its streams run that day, the wider they open, and the sooner they fork.',
+  basket: 'The more rain had come down in four days, the broader the net is there, and the higher its crests stand.',
+  shield: 'The more water the air could take, the broader the body, and the larger the bubbles of its foam.',
+  slit: 'The milder a day is, the more often the cracks fork that run out on it, and the wider they are. In the hardest frost a few thin ones go on alone.',
+  ledges: 'The further it moves in a day, the further the ridges turn there, and the larger the flakes of salt are that set on them.',
 };
+/** what the stain of iron does, where that is measured */
+const STAIN = 'The larger the stain, the more often the cracks fork that run out on that day, and the wider they are.';
 /** what the water did there, as the first of its readings */
 function ownOf(m: Made & { kind: Laid }, p: Place): Through {
-  if (isUnseen(p.id, m.kind, m.days)) { const { name, by, link } = MEASURED[p.id]; return { key: 'own', name, unit: '', digits: 0, as: 'line', values: m.days.map(() => null), from: 0, to: 20000, blank: UNSEEN, does: 'The pod is open along its back, as wide as the stain was large.', said: 'There is no picture of it from these days, so the pod stays closed.', by: { who: by, link } }; }
+  if (isUnseen(p.id, m.kind, m.days)) { const { name, by, link } = MEASURED[p.id]; return { key: 'own', name, unit: '', digits: 0, as: 'line', values: m.days.map(() => null), from: 0, to: 20000, blank: UNSEEN, does: STAIN, said: 'There is no picture of it from these days, so its cracks are few, and stay shut.', by: { who: by, link } }; }
   const { days: rows, kind } = m, t = toldOf(p.id, kind, rows, p.year), v = t.values, on = (i: number) => dated(rows[i].date), top = v.reduce<number>((a, x, i) => (x !== null && (v[a] === null || x > v[a]!) ? i : a), 0), low = v.reduce<number>((a, x, i) => (x !== null && (v[a] === null || x < v[a]!) ? i : a), 0), first = v.find((x) => x !== null) ?? 0, last = v.findLast((x) => x !== null) ?? 0, whole = v.filter((x) => x !== null).reduce((a, x) => a! + x!, 0)! / v.filter((x) => x !== null).length, s = MEASURED[p.id];
   const nought = kind !== 'ledges' && kind !== 'slit' && !(kind === 'rooms' && t.measured) && !(kind === 'waist' && t.measured), least = { rooms: t.measured ? 4 : 1, mantle: 5, waist: t.measured ? 2 : 1, basket: 20, shield: t.measured ? 100 : 5, slit: t.measured ? 1000 : 6, ledges: t.measured ? 5 : 10 }[kind], pools = kind === 'shield' && t.measured && m.marks?.length ? m.marks : null;
   let [from, to] = ends(v, nought, least), does = DOES[kind], said = '';
@@ -178,14 +187,14 @@ function ownOf(m: Made & { kind: Laid }, p: Place): Through {
     case 'rooms': said = `It stood highest on ${on(top)}, ${number(v[top]!)} cm above where it was in the first days, and lowest on ${on(low)}, ${v[low]! < 0 ? `${number(-v[low]!)} cm below that` : `${number(v[low]!)} cm`}.`; break;
     case 'mantle': said = `The river was ${number(whole)} °C warmer on the whole, and most on ${on(top)}: ${number(v[top]!)} °C.`; break;
     case 'waist': said = `It stood at ${number(first, 2)} m on ${on(0)} and at ${number(last, 2)} m on ${on(v.length - 1)}.`; break;
-    case 'shield': does = 'The more ground the pools cover, the broader the shield. Where they lay, from south to north, it opens in basins, and a spine stands up for them.'; said = whole < 1 ? `None was left in ${month(rows)}, seen from space.` : `They covered ${many(whole)} m² in ${month(rows)}, seen from space.`; if (pools) { from = -1; to = 1; } break;
-    case 'slit': does = 'The pod is open along its back, as wide as the stain was large.'; said = `It covered ${many(whole)} m² in ${month(rows)}, seen from space.`; from = 0; to = Math.max(20000, to); break;
-    case 'ledges': does = 'The further the shore moves in a day, the further the plates of that day stand off the shell; and a long way in one day drives out a pair of thorns.'; said = `It ${last >= first ? 'rose' : 'fell'} by ${number(Math.abs(last - first))} cm in these days, to ${many(rows.findLast((r) => typeof r.own === 'number')!.own!, 2)} m above the sea.`; break;
+    case 'shield': does = 'The more ground the pools cover, the broader the body, and the fewer and larger its bubbles. Where a large pool lay, from south to north, its bubbles have burst, and what lives in it swells out there.'; said = whole < 1 ? `None was left in ${month(rows)}, seen from space.` : `They covered ${many(whole)} m² in ${month(rows)}, seen from space.`; if (pools) { from = -1; to = 1; } break;
+    case 'slit': does = STAIN; said = `It covered ${many(whole)} m² in ${month(rows)}, seen from space.`; from = 0; to = Math.max(20000, to); break;
+    case 'ledges': does = 'The further the lake moves in a day, up or down, the further the ridges turn there, and the larger the flakes of salt are that set on them. And the higher it stands, the broader the body.'; said = `It ${last >= first ? 'rose' : 'fell'} by ${number(Math.abs(last - first))} cm in these days, to ${many(rows.findLast((r) => typeof r.own === 'number')!.own!, 2)} m above the sea.`; break;
   } else switch (kind) {
     case 'rooms': said = `Half its tide and its waves together: it came up highest on ${on(top)}, ${number(v[top]!)} m.`; break;
     case 'basket': said = `The most came in the four days up to ${on(top)}: ${number(v[top]!, 0)} mm.`; break;
     case 'mantle': said = whole > 0 ? `It was ${number(whole)} °C warmer on the whole, and most on ${on(top)}: ${number(v[top]!)} °C.` : `It was hardly ever warmer than the air; most on ${on(top)}, by ${number(Math.max(0, v[top]!))} °C.`; break;
-    case 'waist': if (t.unit === '%') { does = 'The wetter the ground, the further along the body its waist lies. Before it the arms are long, after it short.'; said = `It was wettest on ${on(top)}.`; } else said = `It ran highest on ${on(top)}, ${number(v[top]!, v[top]! < 1 ? 2 : 1)} m³/s.`; break;
+    case 'waist': if (t.unit === '%') { does = DOES.waist.replace('The higher the river stands', 'The wetter the ground'); said = `It was wettest on ${on(top)}.`; } else said = `It ran highest on ${on(top)}, ${number(v[top]!, v[top]! < 1 ? 2 : 1)} m³/s.`; break;
     case 'shield': said = `The air could have taken ${number(v.reduce<number>((a, x) => a + (x ?? 0), 0), 0)} mm in all its days, and ${number(rows.reduce((a, r) => a + r.wet, 0), 0)} mm fell.`; break;
     case 'slit': said = `It was mildest on ${on(top)}, ${number(v[top]!)} °C, and coldest on ${on(low)}, ${number(v[low]!)} °C.`; break;
     case 'ledges': said = `What fell, less what the air took of it: ${last >= 0 ? `${number(last, 0)} mm more` : `${number(-last, 0)} mm less`} at the end than on the first day.`; break;
@@ -197,10 +206,14 @@ export function monthLaid(m: Made & { kind: Laid }): Through[] {
   const p = placeOf(m.place)!, rows = m.days, on = (i: number) => dated(rows[i].date), top = (v: (number | null)[]) => v.reduce<number>((a, x, i) => (x !== null && (v[a] === null || x > v[a]!) ? i : a), 0), all: Through[] = [ownOf(m, p)], u = m.usual?.[rows[0].date.slice(5, 7)], usual = (steps: number[] | undefined) => (steps ? { v: steps[5], says: 'usual' } : undefined);
   const wind = rows.map((r) => r.wind), wet = rows.map((r) => r.wet), air = rows.map((r) => r.air), quake = rows.map((r) => (shaken(r) ? r.magnitude : null)), sum = wet.reduce((a, v) => a + v, 0), snows = rows.some((r) => r.snow > 0.05), rains = rows.some((r) => r.rain > 0.05), windy = top(wind), wets = top(wet), coldest = top(air.map((v) => -v)), mean = air.reduce((a, v) => a + v, 0) / air.length;
   const add = (key: Through['key'], name: string, unit: string, digits: number, as: Through['as'], values: (number | null)[], nought: boolean, least: number, does: string, said: string, at?: Through['at']) => { const [from, to] = ends(values, nought, least); all.push({ key, name, unit, digits, as, values, from, to, ...(at && at.v > from && at.v < to ? { at } : {}), does, said }); };
-  add('wind', 'Wind', 'km/h', 0, 'line', wind, true, 5, m.kind === 'slit' ? 'It bends the body the way it blows, and each day that is windy for that place draws a spine out of its side.' : 'It bends the body the way it blows.', `It blew hardest on ${on(windy)}: ${number(wind[windy], 0)} km/h, from the ${windFrom(rows[windy])}.`, usual(u?.wind));
-  add('wet', snows && rains ? 'Rain and snow' : snows ? 'Snow' : 'Rain', 'mm', 1, 'columns', wet, true, 5, m.kind === 'slit' ? 'Where nothing falls its bands close.' : m.kind === 'basket' ? `Each day of ${HEAVY} mm or more puts a spine in its crown, for as long as there is room.` : m.kind === 'shield' && !m.marks?.length ? 'Every rain raises a pair of spines, and a hard one opens windows too. Where nothing falls the wall closes.' : 'A hard rain opens windows in its sides, and where nothing falls the wall closes.', sum < 0.05 ? 'Nothing fell in all its days.' : sum < 3 ? `Hardly any fell: ${number(sum)} mm in all its days.` : `${number(sum, 0)} mm ${snows ? `of water fell as ${rains ? 'rain and snow' : 'snow'}` : 'fell'}, ${fellOn(wet[wets]! / sum, on(wets))}.`);
-  add('cold', 'Air', '°C', 1, 'line', air, false, 4, 'The colder a day is for its month, the thicker the wall that is laid on it.', `It was ${number(mean)} °C on the whole${u ? `, ${Math.abs(mean - u.air[5]) < 0.5 ? 'as usual' : `${number(Math.abs(mean - u.air[5]))} °C ${mean < u.air[5] ? 'colder' : 'warmer'} than usual`}` : ''}, and coldest on ${on(coldest)}: ${number(air[coldest])} °C.`, usual(u?.air));
-  if (quake.some((v) => v !== null)) { const k = top(quake), n = quake.filter((v) => v !== null).length; add('quake', n === 1 ? 'Earthquake' : 'Earthquakes', '', 1, 'columns', quake, true, 5, 'Whatever sets on the day of an earthquake comes out thicker: a seam, that stays.', shook(n, on(k), rows[k])); }
+  add('wind', 'Wind', 'km/h', 0, 'line', wind, true, 5, m.kind === 'slit' ? 'The harder it blows, the deeper the flutes that it cuts into the shell. And the shell reaches further the way it blows.' : m.kind === 'mantle' ? 'It carries the sheets the way it blows, and the hardest days draw a thorn out of the bone.' : m.kind === 'ledges' ? 'Its fine end leans the way it blows, and the hardest days draw a thorn out of a ridge.' : m.kind === 'shield' ? 'It draws all the bubbles out slantwise, and the hardest days draw a thorn out where three of them meet.' : m.kind === 'waist' ? 'All its streams lean the way it blows.' : m.kind === 'rooms' ? 'It carries what is laid later the way it blows, and the hardest days draw a longer horn out of their chamber.' : 'It bends the body the way it blows.', `It blew hardest on ${on(windy)}: ${number(wind[windy], 0)} km/h, from the ${windFrom(rows[windy])}.`, usual(u?.wind));
+  add('wet', snows && rains ? 'Rain and snow' : snows ? 'Snow' : 'Rain', 'mm', 1, 'columns', wet, true, 5, m.kind === 'basket' ? `The more falls, the wider the meshes of that day. And each day of ${HEAVY} mm or more draws a thorn out of a crest.` : m.kind === 'shield' && !m.marks?.length ? 'Every rain that dries again leaves a swelling with thorns about it, and after a hard one its bubbles burst there. And the more falls, the wider the pores of that day.' : m.kind === 'shield' ? 'The more falls, the wider the pores of that day, and the more bubbles burst where a pool lies.' : m.kind === 'waist' ? 'The more falls, the more room its streams leave between them on that day.' : isLace(m.kind) ? 'The more falls, the wider the pores of that day.' : 'A hard rain opens windows in its sides, and where nothing falls the wall closes.', sum < 0.05 ? 'Nothing fell in all its days.' : sum < 3 ? `Hardly any fell: ${number(sum)} mm in all its days.` : `${number(sum, 0)} mm ${snows ? `of water fell as ${rains ? 'rain and snow' : 'snow'}` : 'fell'}, ${fellOn(wet[wets]! / sum, on(wets))}.`);
+  const humid = rows.map((r) => (typeof r.humid === 'number' ? r.humid : null)), some = humid.filter((v): v is number => v !== null);
+  if (some.length) { const damp = top(humid), dry = humid.indexOf(Math.min(...some)); add('humid', 'Humidity', '%', 0, 'line', humid, false, 20, m.kind === 'waist' ? 'The damper the air, the fuller what lives in its streams.' : 'The damper the air, the fuller what lives in it, and the more of that comes out through its pores.', `It was dampest on ${on(damp)}: ${number(humid[damp]!, 0)}%, and driest on ${on(dry)}: ${number(humid[dry]!, 0)}%.`); }
+  add('cold', 'Air', '°C', 1, 'line', air, false, 4, m.kind === 'mantle' || m.kind === 'waist' ? 'The colder a day is for its month, the thicker the bone that is laid on it.' : m.kind === 'basket' ? 'The colder a day is for its month, the thicker the threads that are laid on it.' : 'The colder a day is for its month, the thicker the wall that is laid on it.', `It was ${number(mean)} °C on the whole${u ? `, ${Math.abs(mean - u.air[5]) < 0.5 ? 'as usual' : `${number(Math.abs(mean - u.air[5]))} °C ${mean < u.air[5] ? 'colder' : 'warmer'} than usual`}` : ''}, and coldest on ${on(coldest)}: ${number(air[coldest])} °C.`, usual(u?.air));
+  if (quake.some((v) => v !== null)) { const k = top(quake), n = quake.filter((v) => v !== null).length; add('quake', n === 1 ? 'Earthquake' : 'Earthquakes', '', 1, 'columns', quake, true, 5, hasSkin(m.kind) ? 'Its skin answers as a squid’s does to a shock: dark shapes run over it, and for some days it does not come to rest.' : 'Whatever sets on the day of an earthquake comes out thicker: a seam, that stays.', shook(n, on(k), rows[k])); }
+  // (and what all of them together come to: how fast it grew on each day. It is no reading, but what follows from them: speed.ts)
+  const fast = speedOf(daysMade(m), habitMade(m).build), most = top(fast), least_ = top(fast.map((v) => -v)); if (fast.length === rows.length) add('growth', 'Growth', '× usual', 1, 'line', fast, true, 1.5, 'Warm, damp days let it grow faster, cold and dry ones slower. High water helps it on, and sour water holds it back.', `It grew fastest on ${on(most)}, ${number(fast[most])} times as fast as is usual, and slowest on ${on(least_)}, ${number(fast[least_])} times.`, { v: 1, says: 'usual' });
   return all;
 }
 /** on how many days it rained hard */
@@ -213,20 +226,20 @@ export function happened(m: Made): string {
   return { rooms: `With its tide and its waves the sea came up by as much as ${number(hi)} m.`, basket: `${sum((r) => r.wet)} mm of rain fell${heavy(m.days) ? `, much of it on ${heavy(m.days)} day${heavy(m.days) === 1 ? '' : 's'}` : ''}.`, mantle: whole > 0 ? `The ${p.year.sea >= 0.5 ? 'sea' : 'ground'} was ${number(whole)} °C warmer than the air.` : `The ${p.year.sea >= 0.5 ? 'sea' : 'ground'} was hardly ever warmer than the air.`, waist: t.unit === '%' ? `${sum((r) => r.wet)} mm of rain and melting snow went into the ground.` : `The river ran up to ${number(hi, hi < 1 ? 2 : hi < 100 ? 1 : 0)} m³/s.`, shield: `The air could have taken ${sum(thirst)} mm of water, and ${sum((r) => r.wet)} mm fell.`, slit: lo < 0 ? `It froze, down to ${number(lo, 0)} °C.` : `It was never colder than ${number(lo, 0)} °C.`, ledges: by >= 0 ? `More fell than the air took: ${number(by, 0)} mm stayed.` : `The air took ${number(-by, 0)} mm more than fell.` }[m.kind];
 }
 /** whether such a place says what its water did: the same reading that the breadth of the body is measured by */
-export const byWater = (m: Made, s: Sign): boolean => s.what === 'arm' && (m.kind === 'rooms' || m.kind === 'mantle' || m.kind === 'waist' || m.kind === 'ledges');
-/** What a day did to it, in a few words, for the place on the body where it did that: a window that the rain opened, or an arm that began as the water turned */
+export const byWater = (m: Made, s: Sign): boolean => s.what === 'arm' && !s.wind && !s.shook && (m.kind === 'rooms' || m.kind === 'mantle' || m.kind === 'waist' || m.kind === 'slit' || m.kind === 'ledges');
+/** What a day did to it, in a few words, for the place on the body where it did that: an opening that the rain made, or a thorn that began as the water turned */
 export function signOf(m: Made, s: Sign): string {
-  // (the spines of a crown come together, one for every hard rain until then; and its feet are the doing of no day)
-  if (m.kind === 'basket') { const until = heavy(m.days.slice(0, Math.floor(s.day * (m.each ?? 1)))); return s.what === 'window' || s.day < 5 || !until ? '' : `${until} hard rain${until === 1 ? '' : 's'}`; }
-  // (the readings that it was begun by: an arm sets out a moment after them, and a window lies a little further on than the day that opens it, see laid.ts)
+  // (the readings that it was begun by: a thorn sets out a moment after them, and an opening lies a little further on than the day that makes it)
   if (!m.kind) return ''; const each = m.each ?? 1, a = Math.min(m.days.length - 1, Math.max(0, Math.floor(s.day - (s.what === 'window' ? 0.6 : 0.08)) * each)), rows = m.days.slice(a, a + each), sum = (f: (r: Row) => number) => rows.reduce((q, r) => q + f(r), 0);
-  if (s.pools) return s.pools > 1 ? `${s.pools} acid pools` : 'an acid pool'; if (s.what === 'window' || (m.kind === 'shield' && !m.marks?.length)) { const wet = sum((r) => r.wet), snow = sum((r) => r.snow), white = sum((r) => (snowy(r) ? r.wet : 0)) > wet / 2, much = white ? number(snow, snow < 10 ? 1 : 0) : number(wet, 0); return Number(much) > 0 ? `${much} ${white ? 'cm of snow' : 'mm of rain'}` : ''; }
-  if (m.kind === 'shield') return ''; if (m.kind === 'slit') return `wind ${number(Math.max(...rows.map((r) => r.wind)), 0)} km/h`;
+  if (s.shook) return `earthquake ${number(Math.max(...rows.filter(shaken).map((r) => r.magnitude), 0))}`;
+  if (s.pools) return s.pools > 1 ? `${s.pools} acid pools` : 'an acid pool'; if (s.what === 'window' || (m.kind === 'basket' && !s.wind) || (m.kind === 'shield' && !m.marks?.length && !s.wind)) { const wet = sum((r) => r.wet), snow = sum((r) => r.snow), white = sum((r) => (snowy(r) ? r.wet : 0)) > wet / 2, much = white ? number(snow, snow < 10 ? 1 : 0) : number(wet, 0); return Number(much) > 0 ? `${much} ${white ? 'cm of snow' : 'mm of rain'}` : ''; }
+  if (s.wind) return `wind ${number(Math.max(...rows.map((r) => r.wind)), 0)} km/h`; if (m.kind === 'shield' || m.kind === 'basket') return '';
   const p = placeOf(m.place)!, t = toldOf(p.id, m.kind, m.days, p.year), v = t.values.slice(a, a + each).filter((x) => x !== null).at(-1); if (v === undefined || v === null) return ''; const said = `${signed(v, t.digits, m.kind, t.measured)} ${t.unit}`, much = `${number(Math.abs(v), t.digits)} ${t.unit}`;
   switch (m.kind) {
     case 'rooms': return t.measured ? `seafloor ${said}` : `sea up ${said}`;
     case 'mantle': return `${much} ${v < 0 ? 'below' : 'above'} the air`;
     case 'waist': return t.unit === '%' ? `ground ${said} wet` : `river ${said}`;
+    case 'slit': return t.measured ? `stain ${many(v)} ${t.unit}` : `${number(v, t.digits)} ${t.unit}`;
     case 'ledges': return t.measured ? `lake ${said}` : `${much} ${v < 0 ? 'gone' : 'held'}`;
   }
 }
@@ -235,8 +248,10 @@ export const through = (m: Made): Through[] => (m.kind ? monthLaid(m as Made & {
 /** and what kind of body it is */
 export function looksOf(m: Made): string {
   const p = placeOf(m.place)!; if (!m.kind) return kindOf(p); const { looks } = CALLED[m.kind];
-  if (isUnseen(m.place, m.kind, m.days)) return 'It is a closed pod: nobody could see whether anything thawed there.';
-  if (m.kind === 'basket' && !heavy(m.days)) return 'It stands open, as a basket of long pores: the more rain fell, the broader it is and the wider they stand. No rain was hard enough to put a spine in its crown.';
-  if (m.kind === 'shield' && !m.marks?.length) return m.days.some((r) => r.wet >= 1) ? 'It widens all round at once, in plates, as ground does that dries, with a pair of spines for every rain that fell on it and was gone again.' : 'It widens all round at once, in plates, as ground does that dries. It is bare: no rain fell that could have left a pool.';
+  if (isUnseen(m.place, m.kind, m.days)) return 'It has cracked as ice does. Nobody could see from space how far the red had come in these days, so its cracks are few, and stay shut.';
+  if (m.kind === 'basket' && !heavy(m.days)) return looks.replace(/ Days of heavy rain [^.]*\./, ' No rain was hard enough to draw a thorn out of its crests.');
+  if (m.kind === 'shield' && !m.marks?.length) return m.days.some((r) => r.wet >= 1) ? 'It is foam that has set hard. It swells for every rain that fell on it and was gone again, and where that was a hard one its bubbles have burst.' : 'It is foam that has set hard. All its bubbles are closed: no rain fell that could have left a pool.';
+  if (m.kind === 'rooms' && isMeasured(m.place, m.kind, m.days)) return looks.replace('Where the water stood high', 'Where the seafloor stood high');
+  if (m.kind === 'slit' && isMeasured(m.place, m.kind, m.days)) return looks.replace('The further the frost let go, the more often it forks.', 'The larger the red stain was, the more often it forks.');
   return m.kind === 'mantle' && !isMeasured(m.place, m.kind, m.days) ? looks.replace('the water was', p.year.sea >= 0.5 ? 'the sea was' : 'the ground was') : looks;
 }
